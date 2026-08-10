@@ -99,6 +99,16 @@ describe('finalizeCoverLetterOutput', () => {
         expect(finalizeCoverLetterOutput('Dear Hiring Manager,\n\nBody.', 'Alex Morgan'))
             .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
+
+    it('repairs a saved letter that has no salutation', () => {
+        expect(finalizeCoverLetterOutput('Body.', 'Alex Morgan'))
+            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nAlex Morgan');
+    });
+
+    it('preserves an existing non-default salutation', () => {
+        expect(finalizeCoverLetterOutput('Dear Ms. Chen,\n\nBody.', 'Alex Morgan'))
+            .toBe('Dear Ms. Chen,\n\nBody.\n\nSincerely,\nAlex Morgan');
+    });
 });
 
 describe('cover-letter candidate signals', () => {
