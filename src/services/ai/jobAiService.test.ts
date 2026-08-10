@@ -109,6 +109,31 @@ describe('finalizeCoverLetterOutput', () => {
         expect(finalizeCoverLetterOutput('Dear Ms. Chen,\n\nBody.', 'Alex Morgan'))
             .toBe('Dear Ms. Chen,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
+
+    it('uses a clearly named recipient when the parser found one', () => {
+        expect(finalizeCoverLetterOutput('Body.', 'Alex Morgan', { recipientName: 'Jane Smith' }))
+            .toBe('Dear Jane Smith,\n\nBody.\n\nSincerely,\nAlex Morgan');
+    });
+
+    it('updates an older generic greeting when a named recipient is available', () => {
+        expect(finalizeCoverLetterOutput('Dear Hiring Manager,\n\nBody.', 'Alex Morgan', { recipientName: 'Jane Smith' }))
+            .toBe('Dear Jane Smith,\n\nBody.\n\nSincerely,\nAlex Morgan');
+    });
+
+    it('uses a clearly stated hiring group when no person was named', () => {
+        expect(finalizeCoverLetterOutput('Body.', 'Alex Morgan', { recipientTitle: 'Hiring Committee' }))
+            .toBe('Dear Hiring Committee,\n\nBody.\n\nSincerely,\nAlex Morgan');
+    });
+
+    it('keeps the generic greeting when recipient data is absent or uncertain', () => {
+        expect(finalizeCoverLetterOutput('Body.', 'Alex Morgan', { recipientName: 'Hiring Team' }))
+            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nAlex Morgan');
+    });
+
+    it('preserves legacy hiring-management salutations instead of duplicating them', () => {
+        expect(finalizeCoverLetterOutput('To Hiring Management, City of Richmond Hill\n\nBody.', 'Alex Morgan'))
+            .toBe('To Hiring Management, City of Richmond Hill\n\nBody.\n\nSincerely,\nAlex Morgan');
+    });
 });
 
 describe('cover-letter candidate signals', () => {
