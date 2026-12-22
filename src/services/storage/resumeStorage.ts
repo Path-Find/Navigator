@@ -20,9 +20,25 @@ const mergeBlocks = (next: ResumeProfile, loaded: ResumeProfile, stored: ResumeP
     return [...kept, ...addedOutside];
 };
 
+/** This tab's items, minus those removed elsewhere, with those added or changed elsewhere. */
+const mergeList = <T extends { id: string }>(tab: T[] = [], loaded: T[] = [], stored: T[] = []): T[] => {
+    const loadedById = new Map(loaded.map(item => [item.id, item]));
+    const storedById = new Map(stored.map(item => [item.id, item]));
+    return [
+        ...tab.flatMap(item => {
+            const before = loadedById.get(item.id);
+            const current = storedById.get(item.id);
+            if (!before) return [item];
+            if (!current) return [];
+            return [JSON.stringify(before) === JSON.stringify(item) ? current : item];
+        }),
+        ...stored.filter(item => !loadedById.has(item.id) && !tab.some(({ id }) => id === item.id)),
+    ];
+};
+
 /**
- * The profile can also change outside this tab: Claude edits resume entries and
- * facts through the MCP server. Keep those changes when saving what this tab changed.
+ * The profile can also change outside this tab: Claude edits resume entries,
+ * facts and stories through the MCP server. Keep those changes when saving what this tab changed.
  */
 const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?: ResumeProfile): ResumeProfile => {
     if (!loaded || !stored) return tab;
@@ -31,15 +47,10 @@ const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?:
     if (JSON.stringify(next.candidateProfile) === JSON.stringify(loaded.candidateProfile)) {
         return { ...next, candidateProfile: stored.candidateProfile };
     }
-    const loadedIds = new Set((loaded.candidateProfile?.facts ?? []).map(fact => fact.id));
-    const storedFacts = stored.candidateProfile?.facts ?? [];
-    const storedIds = new Set(storedFacts.map(fact => fact.id));
-    const facts = [
-        ...(next.candidateProfile?.facts ?? []).filter(fact => storedIds.has(fact.id) || !loadedIds.has(fact.id)),
-        ...storedFacts.filter(fact => !loadedIds.has(fact.id)),
-    ];
-    if (!next.candidateProfile && facts.length === 0) return next;
-    return { ...next, candidateProfile: { signals: [], stories: [], ...next.candidateProfile, facts } };
+    const facts = mergeList(tab.candidateProfile?.facts, loaded.candidateProfile?.facts, stored.candidateProfile?.facts);
+    const stories = mergeList(tab.candidateProfile?.stories, loaded.candidateProfile?.stories, stored.candidateProfile?.stories);
+    if (!next.candidateProfile && facts.length === 0 && stories.length === 0) return next;
+    return { ...next, candidateProfile: { signals: [], ...next.candidateProfile, facts, stories } };
 };
 
 export const ResumeStorage = {
