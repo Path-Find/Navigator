@@ -142,6 +142,43 @@ describe('scoring', () => {
     });
 });
 
+describe('learning what the user wants', () => {
+    it('remembers facts beside existing ones, where the app shows them, and forgets on request', async () => {
+        const { saved } = await call('remember', { facts: [{ category: 'preference', value: 'Prefers public-sector teams' }] });
+        await call('remember', { facts: [{ category: 'direction', value: 'Moving toward transit planning' }] });
+        const profile = async () => (await call('get_profile')).resumes[0];
+        const context = (await profile()).candidateProfile;
+        expect(context).toMatchObject({ signals: [], stories: [] });
+        expect(context.facts).toMatchObject([
+            { value: 'Prefers public-sector teams', status: 'confirmed', source: 'profile_interview' },
+            { value: 'Moving toward transit planning' },
+        ]);
+        await call('forget', { factId: saved[0].id });
+        expect((await profile()).candidateProfile.facts).toMatchObject([{ value: 'Moving toward transit planning' }]);
+        expect((await profile()).blocks).toEqual(resume.blocks);
+        await expect(call('forget', { factId: saved[0].id })).rejects.toThrow('No remembered fact');
+    });
+
+    it('keeps reactions through a rescore and uses them, with the facts, for the next job', async () => {
+        const { job } = await save();
+        await call('react_to_job', { id: job.id, verdict: 'pass', reason: 'Too much driving' });
+        await call('save_score', { id: job.id, job: parsed, result, interest: { level: 'low', reason: 'Lots of driving' } });
+        expect((await call('list_jobs')).jobs).toMatchObject([{ reaction: 'pass', interest: 'low', score: 72 }]);
+        expect((await call('get_profile')).jobReactions).toMatchObject([{ verdict: 'pass', company: 'Metro', reason: 'Too much driving' }]);
+
+        await call('remember', { facts: [{ category: 'preference', value: 'Wants hybrid work' }] });
+        const next = await save({ company: 'City' });
+        const brief = await call('prepare_scoring', { id: next.job.id });
+        expect(brief).toContain('Passed on Transit Planner at Metro: Too much driving');
+        expect(brief).toContain('Wants hybrid work');
+    });
+
+    it('does not ask for a guess when nothing is known yet', async () => {
+        const { job } = await save();
+        expect(await call('prepare_scoring', { id: job.id })).toContain('Leave out the `interest` argument');
+    });
+});
+
 describe('cover letters', () => {
     it('needs a score first', async () => {
         const { job } = await save();

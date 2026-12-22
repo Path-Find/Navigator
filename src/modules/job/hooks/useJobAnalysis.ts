@@ -87,7 +87,7 @@ export const useJobAnalysis = (
                     signal
                 );
 
-                const finalJob: SavedJob = { ...job, analysis: result, status: 'saved' as const };
+                const finalJob: SavedJob = { ...job, analysis: { ...result, reaction: job.analysis?.reaction }, status: 'saved' as const };
                 await Storage.updateJob(finalJob);
                 onUpdateJob(finalJob);
             }
