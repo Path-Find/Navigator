@@ -137,4 +137,12 @@ describe('useAcademicLogic', () => {
             expect(result.current.progressPercentage).toBe(2.5);
         });
     });
+
+    it('keeps saved program requirements until the program changes', () => {
+        mockStorage['NAVIGATOR_PROGRAM_REQUIREMENTS'] = { probability: 'High' };
+        const { result } = renderHook(() => useAcademicLogic());
+        expect(result.current.programRequirements).toEqual({ probability: 'High' });
+        act(() => { result.current.handleVerificationSave(JSON.parse(JSON.stringify(mockTranscript))); });
+        expect(result.current.programRequirements).toBeNull();
+    });
 });

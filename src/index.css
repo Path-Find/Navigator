@@ -320,27 +320,3 @@ textarea::-webkit-scrollbar-thumb {
 textarea::-webkit-scrollbar-thumb:hover {
   background: #a3a3a3;
 }
-
-/* PRINT STYLES FOR RESUME */
-@media print {
-  body * {
-    visibility: hidden;
-  }
-
-  #resume-preview,
-  #resume-preview * {
-    visibility: visible;
-  }
-
-  #resume-preview {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    margin: 0;
-    padding: 20px 40px !important;
-    /* Standard printable margins */
-    box-shadow: none !important;
-    background: white !important;
-  }
-}

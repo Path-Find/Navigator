@@ -4,38 +4,24 @@ import { Card } from '../../../components/ui/Card';
 import { SkillPill } from '../../../components/ui/SkillPill';
 import { toTitleCase, toSentenceCase } from '../../../utils/stringUtils';
 import { SCORE_THRESHOLDS } from '../utils/jobUtils';
-import { useJobAnalysis } from '../hooks/useJobAnalysis';
-import { useJobContext } from '../context/JobContext';
-import { useResumeContext } from '../../resume/context/ResumeContext';
 import { useSkillContext } from '../../skills/context/SkillContext';
-import { useToast } from '../../../contexts/ToastContext';
 import type { SavedJob } from '../types';
 import type { ModalType, ModalData } from '../../../contexts/ModalContext';
 
 interface AnalysisTabProps {
     job: SavedJob;
+    analysisProgress: string | null;
     userTier: string | undefined;
     openModal: (type: ModalType, data?: ModalData | null) => void;
 }
 
 export const AnalysisTab: React.FC<AnalysisTabProps> = ({
     job,
+    analysisProgress,
     userTier,
     openModal
 }) => {
-    const { handleUpdateJob: onUpdateJob, handleAnalyzeJob } = useJobContext();
-    const { resumes } = useResumeContext();
     const { skills: userSkills } = useSkillContext();
-    const { showError } = useToast();
-
-    const { analysisProgress } = useJobAnalysis(
-        job,
-        resumes,
-        userSkills,
-        onUpdateJob,
-        showError,
-        (j) => handleAnalyzeJob(j, { resumes, skills: userSkills })
-    );
 
     const analysis = job.analysis;
 

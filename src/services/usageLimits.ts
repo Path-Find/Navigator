@@ -81,7 +81,8 @@ export const incrementAnalysisCount = async (userId: string): Promise<void> => {
 export const checkInterviewLimit = async (userId: string): Promise<UsageLimitResult> => {
     try {
         const stats = await getUsageStats(userId);
-        if (stats.tier === 'admin' || stats.tier === 'tester') return { allowed: true };
+        // Usage we couldn't read isn't a reached limit; the server still enforces its own.
+        if (stats.isFallback || stats.tier === 'admin' || stats.tier === 'tester') return { allowed: true };
 
         if (stats.monthInterviews >= stats.interviewLimit) {
             return {
@@ -104,7 +105,8 @@ export const checkInterviewLimit = async (userId: string): Promise<UsageLimitRes
 export const checkRoleModelLimit = async (userId: string): Promise<UsageLimitResult> => {
     try {
         const stats = await getUsageStats(userId);
-        if (stats.tier === 'admin' || stats.tier === 'tester') return { allowed: true };
+        // Usage we couldn't read isn't a reached limit; the server still enforces its own.
+        if (stats.isFallback || stats.tier === 'admin' || stats.tier === 'tester') return { allowed: true };
 
         if (stats.roleModelCount >= stats.roleModelLimit) {
             return {
@@ -165,13 +167,19 @@ export const getUsageStats = async (userId: string): Promise<UsageStats> => {
                 .eq('event_type', 'job_extraction')
                 .eq('status', 'success')
                 .gte('created_at', weekAgo.toISOString()))(),
-            // Monthly interview count: count the START of sessions, not individual analyses
-            (async () => dataClient
-                .from('logs')
-                .select('*', { count: 'exact', head: true })
-                .eq('user_id', userId)
-                .in('event_type', ['interview_generation', 'interview_generation_general', 'profile_interview_summary', 'resume_interview_generation', 'unified_skill_interview_generation', 'skill_interview_generation'])
-                .gte('created_at', firstOfMonth.toISOString()))(),
+            // Monthly interviews: one interview makes many AI calls, which share an interview_id.
+            // Same rule as MONTHLY INTERVIEW LIMIT in api/gemini-proxy.ts.
+            (async () => {
+                const { data } = await dataClient
+                    .from('logs')
+                    .select('id, metadata')
+                    .eq('user_id', userId)
+                    .eq('event_type', 'interview_generation')
+                    .eq('metadata->>source', 'proxy')
+                    .gte('created_at', firstOfMonth.toISOString());
+                const rows = (data || []) as { id: string; metadata?: { interview_id?: string } }[];
+                return { count: new Set(rows.map(row => row.metadata?.interview_id ?? row.id)).size };
+            })(),
             (async () => dataClient
                 .from('role_models')
                 .select('*', { count: 'exact', head: true })

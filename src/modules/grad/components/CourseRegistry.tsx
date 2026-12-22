@@ -21,12 +21,18 @@ export const CourseRegistry: React.FC<CourseRegistryProps> = ({
     const [searchQuery, setSearchQuery] = React.useState('');
 
     const filteredSemesters = React.useMemo(() => {
-        if (!searchQuery.trim()) return transcript.semesters;
+        // Edits and deletes go by position in the full transcript, so keep it while searching.
+        const semesters = transcript.semesters.map((sem, semIndex) => ({
+            ...sem,
+            semIndex,
+            courses: sem.courses.map((course, courseIndex) => ({ course, courseIndex })),
+        }));
+        if (!searchQuery.trim()) return semesters;
 
         const query = searchQuery.toLowerCase();
-        return transcript.semesters.map(sem => ({
+        return semesters.map(sem => ({
             ...sem,
-            courses: sem.courses.filter(c =>
+            courses: sem.courses.filter(({ course: c }) =>
                 c.title.toLowerCase().includes(query) ||
                 c.code.toLowerCase().includes(query) ||
                 (c.grade && c.grade.toLowerCase().includes(query))
@@ -79,8 +85,8 @@ export const CourseRegistry: React.FC<CourseRegistryProps> = ({
             <div className="grid gap-6">
                 <div className="grid gap-8">
                     {filteredSemesters.length > 0 ? (
-                        filteredSemesters.map((sem, i) => (
-                            <div key={i} className="bg-white dark:bg-neutral-900 rounded-[2.5rem] p-1 border border-neutral-100 dark:border-white/5 shadow-sm group/sem overflow-hidden">
+                        filteredSemesters.map(sem => (
+                            <div key={sem.semIndex} className="bg-white dark:bg-neutral-900 rounded-[2.5rem] p-1 border border-neutral-100 dark:border-white/5 shadow-sm group/sem overflow-hidden">
                                 {/* Term Header */}
                                 <div className="flex justify-between items-center px-4 py-3">
                                     <div className="flex items-center gap-3">
@@ -96,7 +102,7 @@ export const CourseRegistry: React.FC<CourseRegistryProps> = ({
 
                                     <div className="flex items-center gap-2">
                                         <Button
-                                            onClick={() => addCourse(i)}
+                                            onClick={() => addCourse(sem.semIndex)}
                                             variant="subtle"
                                             size="sm"
                                             icon={<Plus className="w-3.5 h-3.5" />}
@@ -104,8 +110,8 @@ export const CourseRegistry: React.FC<CourseRegistryProps> = ({
                                             Add
                                         </Button>
                                         <div className="w-px h-4 bg-neutral-100 dark:bg-neutral-800 mx-1" />
-                                        <Button
-                                            onClick={() => deleteSemester(i)}
+                                        <Button aria-label="Delete semester"
+                                            onClick={() => deleteSemester(sem.semIndex)}
                                             variant="subtle"
                                             size="sm"
                                             className="text-neutral-400 hover:text-rose-500"
@@ -117,10 +123,10 @@ export const CourseRegistry: React.FC<CourseRegistryProps> = ({
                                 {/* Courses List */}
                                 <div className="px-2 pb-2">
                                     <div className="bg-neutral-50 dark:bg-neutral-950/50 rounded-2xl p-2 space-y-1">
-                                        {sem.courses.map((c, j) => (
+                                        {sem.courses.map(({ course: c, courseIndex }) => (
                                             <div
-                                                key={j}
-                                                onClick={() => setEditingCourse({ semIndex: i, courseIndex: j, course: c })}
+                                                key={courseIndex}
+                                                onClick={() => setEditingCourse({ semIndex: sem.semIndex, courseIndex, course: c })}
                                                 className="group/course flex items-center justify-between p-3 bg-white dark:bg-neutral-900 rounded-xl hover:shadow-sm hover:border-amber-100 dark:hover:border-amber-900 border border-transparent transition-all cursor-pointer relative overflow-hidden"
                                             >
                                                 {/* Hover indicator */}
@@ -135,7 +141,7 @@ export const CourseRegistry: React.FC<CourseRegistryProps> = ({
                                                     <div className="flex-1 truncate">
                                                         <h5 className="text-sm font-semibold text-neutral-900 dark:text-white truncate group-hover/course:text-neutral-600 transition-colors">{c.title}</h5>
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-[10px] font-medium text-neutral-400">{c.credits || 3.0} Credits</span>
+                                                            <span className="text-[10px] font-medium text-neutral-400">{c.credits || 0} Credits</span>
                                                             {c.term && (
                                                                 <>
                                                                     <span className="w-1 h-1 rounded-full bg-neutral-200 dark:bg-neutral-800" />
@@ -148,7 +154,7 @@ export const CourseRegistry: React.FC<CourseRegistryProps> = ({
 
                                                 <div className="flex items-center gap-4">
                                                     {c.grade ? (
-                                                        <div className={`min-w-[36px] h-8 flex items-center justify-center rounded-lg font-bold text-xs shadow-sm transition-all group-hover/course:scale-110 ${['A+', 'A', 'A-'].some(g => c.grade.includes(g))
+                                                        <div className={`min-w-[36px] h-8 flex items-center justify-center rounded-lg font-bold text-xs shadow-sm transition-all group-hover/course:scale-110 ${/^A[+-]?$/i.test(c.grade.trim())
                                                             ? 'bg-emerald-500 text-white shadow-emerald-500/10'
                                                             : 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
                                                             }`}>
@@ -165,7 +171,7 @@ export const CourseRegistry: React.FC<CourseRegistryProps> = ({
 
                                         {sem.courses.length === 0 && (
                                             <div
-                                                onClick={() => addCourse(i)}
+                                                onClick={() => addCourse(sem.semIndex)}
                                                 className="flex flex-col items-center justify-center py-6 text-neutral-400 hover:text-neutral-500 cursor-pointer transition-colors"
                                             >
                                                 <div className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center mb-2">

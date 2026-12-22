@@ -87,6 +87,19 @@ describe('useJobAnalysis', () => {
         expect(analyzeJobFit).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['a score of 0', { ...mockAnalysis, compatibilityScore: 0 }],
+        ['a job waiting for Claude to score it', { ...mockAnalysis, compatibilityScore: undefined, awaitingClaude: true }],
+    ])('does not start a paid analysis for %s', async (_name, analysis) => {
+        const job = { ...makeJob('saved'), analysis } as unknown as SavedJob;
+        const onAnalyze = vi.fn().mockResolvedValue(job);
+
+        renderHook(() => useJobAnalysis(job, [], [], noopUpdate, noopError, onAnalyze));
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+
+        expect(onAnalyze).not.toHaveBeenCalled();
+    });
+
     it('re-analyzes a saved job with an older analysis version', async () => {
         vi.mocked(analyzeJobFit).mockResolvedValue(mockAnalysis as any);
         const job = {

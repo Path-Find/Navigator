@@ -76,3 +76,9 @@ describe('formatSalary', () => {
         expect(formatSalary(1000)).toBe('$1K');
     });
 });
+
+it('applies a shared K, and reads "an hour"', () => {
+    expect(parseSalary('$90-110K')).toMatchObject({ min: 90000, max: 110000 });
+    expect(parseSalary('$90,000 - $110K')).toMatchObject({ min: 90000, max: 110000 });
+    expect(parseSalary('$30 an hour')).toMatchObject({ min: 62400 });
+});

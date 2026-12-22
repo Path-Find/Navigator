@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../utils/errorMessages';
 import React, { useState } from 'react';
 import { School, Search, AlertTriangle, Loader2, Sparkles, Target, ArrowRight } from 'lucide-react';
 import { analyzeMAEligibility } from '../../services/ai/eduAiService';
@@ -19,6 +20,8 @@ export const MAEligibility: React.FC<MAEligibilityProps> = ({ transcript, initia
     React.useEffect(() => {
         if (initialProgram) {
             setTargetProgram(initialProgram);
+            // The last result was for a different program.
+            setResult(null);
         }
     }, [initialProgram]);
 
@@ -29,7 +32,7 @@ export const MAEligibility: React.FC<MAEligibilityProps> = ({ transcript, initia
             const analysis = await analyzeMAEligibility(transcript, targetProgram);
             setResult(analysis);
         } catch (err: unknown) {
-            showError(err instanceof Error ? err.message : "Failed to analyze eligibility");
+            showError(getUserFriendlyError(err));
         } finally {
             setIsAnalyzing(false);
         }
@@ -88,7 +91,7 @@ export const MAEligibility: React.FC<MAEligibilityProps> = ({ transcript, initia
 
                             <div className="flex flex-col items-center md:items-start">
                                 <span className="text-xs font-bold text-rose-500 mb-2">Current Standing (A)</span>
-                                <div className="text-2xl font-black">{transcript.cgpa || '8.2'}/10.0</div>
+                                <div className="text-2xl font-black">{transcript.cgpa ?? 'Not listed'}</div>
                                 <div className="text-[10px] text-neutral-400 font-bold uppercase mt-1">{transcript.university || 'Your University'}</div>
                             </div>
 
@@ -98,8 +101,8 @@ export const MAEligibility: React.FC<MAEligibilityProps> = ({ transcript, initia
                                     <div className={`w-28 h-28 rounded-full border-4 flex flex-col items-center justify-center bg-black transition-colors ${result.probability === 'High' ? 'border-emerald-500' :
                                         result.probability === 'Medium' ? 'border-amber-500' : 'border-rose-500'
                                         }`}>
-                                        <div className="text-3xl font-black leading-none">{result.probability === 'High' ? '85' : result.probability === 'Medium' ? '65' : '45'}%</div>
-                                        <div className="text-[9px] font-bold text-white/70 tracking-tight mt-1">Match Score</div>
+                                        <div className="text-xl font-black leading-none">{result.probability}</div>
+                                        <div className="text-[9px] font-bold text-white/70 tracking-tight mt-1">Match</div>
                                     </div>
                                     <div className="absolute -right-4 top-1/2 -translate-y-1/2 md:hidden">
                                         <ArrowRight className="w-6 h-6 text-neutral-500" />

@@ -1,0 +1,562 @@
+/**
+ * The tools Claude gets for Navigator. No AI provider is ever called from here:
+ * the `prepare_*` tools hand Claude the app's own instructions and evidence,
+ * Claude does the thinking, and the `save_*` tools store the result.
+ */
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { CURRENT_JOB_ANALYSIS_VERSION } from '../src/constants';
+import { COVER_LETTER_PROMPTS, COVER_LETTER_STYLE_METADATA, JOB_ANALYSIS_PROMPTS } from '../src/prompts/index';
+import {
+    buildJobCandidateContext,
+    checkKnownEmployerBan,
+    deriveCoverLetterSignals,
+    detectAiBan,
+    finalizeCoverLetterOutput,
+    formatParsedJobContext,
+    getHardEligibilityRequirements,
+    normalizeJobRequirements,
+    preCleanJobText,
+    sanitizeInput,
+    stringifyProfile,
+} from '../src/services/ai/jobContext';
+import { focusResume, getFitNote } from '../src/services/ai/coverLetterContext';
+import {
+    createCandidateEducationContext,
+    createCandidateProfileFact,
+    formatCandidateProfileContext,
+    formatJourneyContext,
+    formatVerifiedSkills,
+} from '../src/services/candidateProfileContext';
+import type { CustomSkill, DistilledJob, JobAnalysis, ResumeProfile, Transcript } from '../src/types';
+
+/** Runs one parameterised statement and returns its rows. */
+export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+
+const STATUSES = ['saved', 'applied', 'interview', 'offer', 'rejected', 'ghosted'] as const;
+const MAX_DESCRIPTION = 25_000;
+
+interface JobRow {
+    id: string;
+    job_title: string | null;
+    company: string | null;
+    location: string | null;
+    url: string | null;
+    status: string | null;
+    fit_score: number | null;
+    original_text: string | null;
+    description: string | null;
+    analysis: JobAnalysis | null;
+    cover_letter: string | null;
+    cover_letter_critique: unknown;
+    resume_id: string | null;
+    date_added: string | Date;
+}
+
+interface Profile {
+    id: string;
+    full_name: string | null;
+    cover_letter_preferences: string | null;
+    journey: string | null;
+}
+
+const jobId = z.string().uuid().describe('Job ID from list_jobs or save_job');
+const text = (max: number) => z.string().trim().min(1).max(max);
+const lines = z.array(text(2000)).max(20);
+
+const requirement = z.object({
+    text: text(1000),
+    category: z.enum(['skill', 'education', 'coursework', 'experience', 'hard_gate', 'other']),
+    priority: z.enum(['required', 'preferred', 'hard_gate']),
+});
+
+const parsedJob = z.object({
+    roleTitle: text(300),
+    companyName: text(300),
+    recipientName: z.string().max(120).nullish(),
+    recipientTitle: z.string().max(120).nullish(),
+    location: z.string().max(300).nullish(),
+    referenceCode: z.string().max(120).nullish(),
+    category: z.enum(['technical', 'managerial', 'trades', 'healthcare', 'creative', 'general']).optional(),
+    canonicalTitle: text(200),
+    keySkills: z.array(text(200)).max(20),
+    requiredSkills: z.array(z.object({
+        name: text(200),
+        level: z.enum(['learning', 'comfortable', 'expert']),
+    })).max(30).optional(),
+    coreResponsibilities: z.array(text(1000)).max(20),
+    applicationDeadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+    salaryRange: z.string().max(200).nullish(),
+    coverLetterHooks: z.array(text(1000)).max(3).optional(),
+    requirements: z.array(requirement).max(60),
+});
+
+const scoreResult = z.object({
+    compatibilityScore: z.number().int().min(0).max(100),
+    reasoning: text(1000),
+    strengths: lines,
+    weaknesses: lines,
+    resumeTailoringInstructions: lines,
+    coverLetterTailoringInstructions: lines,
+    recommendedBlockIds: z.array(z.string()).max(60),
+});
+
+const interest = z.object({
+    level: z.enum(['high', 'medium', 'low']),
+    reason: text(500),
+});
+
+const review = z.object({
+    decision: z.enum(['Reject', 'Weak', 'Average', 'Strong', 'Exceptional']),
+    feedback: lines,
+    strengths: lines.default([]),
+    hallucinationAlerts: lines.default([]),
+});
+
+export function createTools(query: Query) {
+    let profileRead: Promise<Profile> | null = null;
+
+    /** The one person this server answers for: the single admin profile. */
+    const owner = (): Promise<Profile> => {
+        profileRead ??= query('SELECT id, full_name, cover_letter_preferences, journey FROM profiles WHERE is_admin = true')
+            .then(rows => {
+                if (rows.length !== 1) throw new Error(`Expected exactly one admin profile, found ${rows.length}.`);
+                return rows[0] as unknown as Profile;
+            })
+            .finally(() => { profileRead = null; });
+        return profileRead;
+    };
+
+    const getJob = async (userId: string, id: string): Promise<JobRow> => {
+        const rows = await query('SELECT * FROM jobs WHERE id = $1 AND user_id = $2', [id, userId]);
+        if (!rows[0]) throw new Error('No job with that ID. Use list_jobs to find it.');
+        return rows[0] as unknown as JobRow;
+    };
+
+    const getResumes = async (userId: string): Promise<ResumeProfile[]> => {
+        const rows = await query('SELECT profile_id, content FROM resumes WHERE user_id = $1 ORDER BY profile_id', [userId]);
+        return rows.map(row => ({
+            ...(typeof row.content === 'string' ? JSON.parse(row.content) : row.content) as ResumeProfile,
+            id: row.profile_id as string,
+        }));
+    };
+
+    const getSkills = async (userId: string): Promise<CustomSkill[]> =>
+        await query('SELECT * FROM user_skills WHERE user_id = $1 ORDER BY name', [userId]) as unknown as CustomSkill[];
+
+    const getTranscript = async (userId: string): Promise<Transcript | null> => {
+        const rows = await query('SELECT content FROM transcripts WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1', [userId])
+            .catch((error: { code?: string }) => {
+                // The live database does not have this table yet; a transcript is optional evidence.
+                if (error.code === '42P01') return [];
+                throw error;
+            });
+        return (rows[0]?.content as Transcript | undefined) ?? null;
+    };
+
+    /** Jobs the user liked or passed on, newest first: the evidence for what they want. */
+    const getReactions = async (userId: string) => {
+        const rows = await query(
+            `SELECT job_title, company, location, analysis->'reaction' AS reaction FROM jobs
+             WHERE user_id = $1 AND analysis->'reaction' IS NOT NULL
+             ORDER BY (analysis->'reaction'->>'at')::bigint DESC LIMIT 60`,
+            [userId],
+        );
+        return rows.map(row => {
+            const { verdict, reason } = row.reaction as NonNullable<JobAnalysis['reaction']>;
+            return { verdict, position: row.job_title, company: row.company, location: row.location, reason };
+        });
+    };
+
+    const posting = (job: JobRow): string => {
+        const value = job.original_text || job.description;
+        if (!value) throw new Error('This job has no posting text. Add it with update_job first.');
+        return value;
+    };
+
+    const summary = (job: JobRow) => ({
+        id: job.id,
+        position: job.job_title,
+        company: job.company,
+        location: job.location,
+        status: job.status,
+        score: job.analysis?.compatibilityScore ?? job.fit_score,
+        interest: job.analysis?.interest?.level ?? null,
+        reaction: job.analysis?.reaction?.verdict ?? null,
+        deadline: job.analysis?.distilledJob?.applicationDeadline ?? null,
+        hasCoverLetter: Boolean(job.cover_letter),
+        url: job.url,
+        dateAdded: new Date(job.date_added).toISOString().slice(0, 10),
+    });
+
+    const readOnly = { readOnlyHint: true, openWorldHint: false };
+    const writes = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+
+    return {
+        get_profile: {
+            description: "Read the user's career profile from Navigator: resume, skills, what they have said they want (candidateProfile.facts), the jobs they liked or passed on and why, and cover-letter preferences. Read this before giving any job advice.",
+            annotations: readOnly,
+            input: z.object({}),
+            run: async () => {
+                const me = await owner();
+                const [resumes, skills, reactions] = await Promise.all([getResumes(me.id), getSkills(me.id), getReactions(me.id)]);
+                return {
+                    name: me.full_name,
+                    coverLetterPreferences: me.cover_letter_preferences,
+                    resumes,
+                    jobReactions: reactions,
+                    skills: skills.map(({ name, proficiency, evidence }) => ({ name, proficiency, evidence })),
+                };
+            },
+        },
+
+        remember: {
+            description: "Add what the user tells you about what they want from work to their career profile: direction, likes, dislikes, limits, or a story worth reusing. Save only what they said or agreed to, one plain fact per entry. When several job reactions show a pattern, suggest it and save it once they agree. Read get_profile first so you don't repeat a fact; use forget to drop one that has changed.",
+            annotations: writes,
+            input: z.object({
+                facts: z.array(z.object({
+                    category: z.enum(['direction', 'preference', 'story']),
+                    value: text(1000).describe('For example: "Prefers public-sector planning teams over consultancies"'),
+                })).min(1).max(20),
+            }),
+            run: async ({ facts }: { facts: { category: 'direction' | 'preference' | 'story'; value: string }[] }) => {
+                const me = await owner();
+                const saved = facts.map(fact => createCandidateProfileFact(
+                    fact.value, fact.category, [], 'profile_interview', 'Told to Claude', '',
+                ));
+                const rows = await query(
+                    `UPDATE resumes SET content = jsonb_set(content, '{candidateProfile}',
+                        '{"signals": [], "stories": []}'::jsonb || coalesce(nullif(content->'candidateProfile', 'null'), '{}')
+                        || jsonb_build_object('facts', coalesce(nullif(content->'candidateProfile'->'facts', 'null'), '[]') || $2::jsonb))
+                     WHERE user_id = $1 AND profile_id = (SELECT min(profile_id) FROM resumes WHERE user_id = $1)
+                     RETURNING profile_id`,
+                    [me.id, JSON.stringify(saved)],
+                );
+                if (!rows[0]) throw new Error('Navigator has no resume yet, so there is no profile to add to. Add one in the app first.');
+                return { saved: saved.map(({ id, category, value }) => ({ id, category, value })) };
+            },
+        },
+
+        forget: {
+            description: 'Remove one remembered fact from the career profile, when the user says it is wrong or has changed. Fact IDs are in get_profile.',
+            annotations: { ...writes, destructiveHint: true },
+            input: z.object({ factId: text(100) }),
+            run: async ({ factId }: { factId: string }) => {
+                const rows = await query(
+                    `UPDATE resumes SET content = jsonb_set(content, '{candidateProfile,facts}',
+                        (SELECT coalesce(jsonb_agg(fact ORDER BY position), '[]')
+                         FROM jsonb_array_elements(content->'candidateProfile'->'facts') WITH ORDINALITY AS item(fact, position)
+                         WHERE fact->>'id' <> $2))
+                     WHERE user_id = $1 AND content->'candidateProfile'->'facts' @> jsonb_build_array(jsonb_build_object('id', $2::text))
+                     RETURNING profile_id`,
+                    [(await owner()).id, factId],
+                );
+                if (!rows[0]) throw new Error('No remembered fact with that ID. Use get_profile to find it.');
+                return { forgotten: factId };
+            },
+        },
+
+        list_jobs: {
+            description: "List the user's saved jobs in Navigator, newest first, with status, match score and deadline.",
+            annotations: readOnly,
+            input: z.object({
+                status: z.enum(STATUSES).optional(),
+                search: z.string().trim().max(200).optional().describe('Text in the job title or company'),
+                limit: z.number().int().min(1).max(100).default(25),
+            }),
+            run: async ({ status, search, limit }: { status?: string; search?: string; limit: number }) => {
+                const me = await owner();
+                const rows = await query(
+                    `SELECT *, COUNT(*) OVER()::int AS total FROM jobs
+                     WHERE user_id = $1 AND status IS DISTINCT FROM 'feed'
+                       AND ($2::text IS NULL OR status = $2)
+                       AND ($3::text IS NULL OR strpos(lower(coalesce(job_title, '') || ' ' || coalesce(company, '')), lower($3)) > 0)
+                     ORDER BY date_added DESC LIMIT $4`,
+                    [me.id, status ?? null, search || null, limit],
+                );
+                return { total: rows[0]?.total ?? 0, jobs: rows.map(row => summary(row as unknown as JobRow)) };
+            },
+        },
+
+        get_job: {
+            description: 'Read one saved job in full: the posting, match analysis and cover letter.',
+            annotations: readOnly,
+            input: z.object({ id: jobId }),
+            run: async ({ id }: { id: string }) => {
+                const job = await getJob((await owner()).id, id);
+                return {
+                    ...summary(job),
+                    posting: job.original_text || job.description,
+                    analysis: job.analysis,
+                    coverLetter: job.cover_letter,
+                    coverLetterReview: job.cover_letter_critique,
+                };
+            },
+        },
+
+        save_job: {
+            description: 'Save a job posting to Navigator. Pass the full posting text. If the same link, or the same title and company, is already saved, that job is returned instead of a duplicate. To give it a match score, call prepare_scoring next.',
+            annotations: writes,
+            input: z.object({
+                position: text(300),
+                company: text(300),
+                posting: text(MAX_DESCRIPTION).describe('Full text of the job posting'),
+                url: z.string().url().max(2000).regex(/^https?:/i, 'Must be a web link').optional(),
+                location: text(300).optional(),
+                status: z.enum(STATUSES).default('saved'),
+            }),
+            run: async (input: { position: string; company: string; posting: string; url?: string; location?: string; status: string }) => {
+                const me = await owner();
+                const existing = await query(
+                    `SELECT * FROM jobs WHERE user_id = $1 AND status IS DISTINCT FROM 'feed'
+                       AND (($2::text IS NOT NULL AND url = $2)
+                         OR (($2::text IS NULL OR url IS NULL) AND lower(job_title) = lower($3) AND lower(company) = lower($4)))
+                     ORDER BY date_added DESC LIMIT 1`,
+                    [me.id, input.url ?? null, input.position, input.company],
+                );
+                if (existing[0]) return { alreadySaved: true, job: summary(existing[0] as unknown as JobRow) };
+
+                // Without this marker the app would score the job itself, through the paid API, the first time it is opened.
+                const placeholder: JobAnalysis = {
+                    analysisVersion: CURRENT_JOB_ANALYSIS_VERSION,
+                    awaitingClaude: true,
+                    reasoning: 'Not scored yet.',
+                    strengths: [],
+                    weaknesses: [],
+                    distilledJob: {
+                        roleTitle: input.position,
+                        companyName: input.company,
+                        location: input.location ?? null,
+                        applicationDeadline: null,
+                        keySkills: [],
+                        coreResponsibilities: [],
+                    },
+                };
+                const rows = await query(
+                    `INSERT INTO jobs (id, user_id, job_title, company, original_text, url, location, status, analysis, source_type)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, 'manual') RETURNING *`,
+                    [randomUUID(), me.id, input.position, input.company, input.posting, input.url ?? null,
+                        input.location ?? null, input.status, JSON.stringify(placeholder)],
+                );
+                return { alreadySaved: false, job: summary(rows[0] as unknown as JobRow) };
+            },
+        },
+
+        update_job: {
+            description: "Change a saved job's status or details. Only the fields you pass change.",
+            annotations: writes,
+            input: z.object({
+                id: jobId,
+                status: z.enum(STATUSES).optional(),
+                position: text(300).optional(),
+                company: text(300).optional(),
+                location: text(300).optional(),
+                url: z.string().url().max(2000).regex(/^https?:/i, 'Must be a web link').optional(),
+                posting: text(MAX_DESCRIPTION).optional(),
+            }),
+            run: async ({ id, ...changes }: { id: string; status?: string; position?: string; company?: string; location?: string; url?: string; posting?: string }) => {
+                if (Object.values(changes).every(value => value === undefined)) throw new Error('Nothing to change.');
+                const me = await owner();
+                // The app shows the copies inside `analysis` first, so both have to move together.
+                const details = Object.fromEntries(Object.entries({
+                    roleTitle: changes.position,
+                    companyName: changes.company,
+                    location: changes.location,
+                }).filter(([, value]) => value !== undefined));
+                const rows = await query(
+                    `UPDATE jobs SET
+                        status = COALESCE($3, status), job_title = COALESCE($4, job_title), company = COALESCE($5, company),
+                        location = COALESCE($6, location), url = COALESCE($7, url), original_text = COALESCE($8, original_text),
+                        analysis = CASE WHEN analysis->'distilledJob' IS NULL THEN analysis
+                            ELSE jsonb_set(analysis, '{distilledJob}', (analysis->'distilledJob') || $9::jsonb) END,
+                        updated_at = now()
+                     WHERE id = $1 AND user_id = $2 RETURNING *`,
+                    [id, me.id, changes.status ?? null, changes.position ?? null, changes.company ?? null,
+                        changes.location ?? null, changes.url ?? null, changes.posting ?? null, JSON.stringify(details)],
+                );
+                if (!rows[0]) throw new Error('No job with that ID. Use list_jobs to find it.');
+                return { job: summary(rows[0] as unknown as JobRow) };
+            },
+        },
+
+        react_to_job: {
+            description: "Record that the user likes a saved job or is passing on it, and why, in their words. These reactions teach Navigator what they want. This does not change the job's status.",
+            annotations: writes,
+            input: z.object({
+                id: jobId,
+                verdict: z.enum(['like', 'pass']),
+                reason: text(1000).optional().describe("Why, in the user's words. Ask if they did not say."),
+            }),
+            run: async ({ id, verdict, reason }: { id: string; verdict: 'like' | 'pass'; reason?: string }) => {
+                const me = await owner();
+                const job = await getJob(me.id, id);
+                if (!job.analysis) throw new Error('Score this job first: prepare_scoring, then save_score.');
+                const rows = await query(
+                    `UPDATE jobs SET analysis = jsonb_set(analysis, '{reaction}', $3::jsonb), updated_at = now()
+                     WHERE id = $1 AND user_id = $2 RETURNING *`,
+                    [id, me.id, JSON.stringify({ verdict, reason, at: Date.now() })],
+                );
+                return { job: summary(rows[0] as unknown as JobRow) };
+            },
+        },
+
+        prepare_scoring: {
+            description: "Get Navigator's scoring instructions, the posting and the user's evidence for one job. Do both steps yourself, then call save_score. No AI service is called.",
+            annotations: readOnly,
+            input: z.object({ id: jobId }),
+            run: async ({ id }: { id: string }) => {
+                const me = await owner();
+                const [job, resumes, skills, transcript, reactions] = await Promise.all([
+                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id), getReactions(me.id),
+                ]);
+                const wants = (resumes[0]?.candidateProfile?.facts ?? [])
+                    .filter(fact => fact.status === 'confirmed' && ['direction', 'preference'].includes(fact.category))
+                    .map(fact => `- ${fact.value}`);
+                const cleaned = preCleanJobText(posting(job));
+                // The posting is not parsed yet, so match evidence against its whole text.
+                const evidence = buildJobCandidateContext(resumes, skills, transcript, {
+                    roleTitle: job.job_title ?? '',
+                    companyName: job.company ?? '',
+                    applicationDeadline: null,
+                    keySkills: [],
+                    coreResponsibilities: [cleaned],
+                });
+                if (!evidence.hasGrounding) throw new Error('Navigator has no resume to score against. Add one in the app first.');
+                return [
+                    `STEP 1. Produce the \`job\` argument for save_score.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.PARSE(cleaned)}`,
+                    `STEP 2. Produce the \`result\` argument for save_score. Omit internalAnalysis.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.SCORE('(Use the JSON you produced in step 1.)', evidence.prompt)}`,
+                    wants.length || reactions.length
+                        ? `STEP 3. Produce the \`interest\` argument: would this person want the job, judged only from what they have said and how they reacted to other jobs? This is separate from the match score: never raise or lower the score for it.\nWHAT THEY SAID:\n${wants.join('\n') || '- Nothing yet'}\nPAST REACTIONS:\n${reactions.map(item => `- ${item.verdict === 'like' ? 'Liked' : 'Passed on'} ${item.position} at ${item.company}${item.reason ? `: ${item.reason}` : ''}`).join('\n') || '- None yet'}`
+                        : 'Leave out the `interest` argument: Navigator does not know what this person wants yet. After scoring, ask what they think of the job and save it with react_to_job.',
+                    `Then call save_score with id ${job.id}. "JSON only" above describes those arguments, not your reply to the user.`,
+                ].join('\n\n');
+            },
+        },
+
+        save_score: {
+            description: 'Save the match score and analysis you produced from prepare_scoring. Replaces any earlier score for that job.',
+            annotations: writes,
+            input: z.object({ id: jobId, job: parsedJob, result: scoreResult, interest: interest.optional() }),
+            run: async ({ id, job: parsed, result, interest: wanted }: { id: string; job: z.infer<typeof parsedJob>; result: z.infer<typeof scoreResult>; interest?: z.infer<typeof interest> }) => {
+                const me = await owner();
+                const [row, resumes, skills, transcript] = await Promise.all([
+                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id),
+                ]);
+                const cleaned = preCleanJobText(posting(row));
+                const textBan = detectAiBan(cleaned);
+                const ban = textBan.isBanned ? textBan : checkKnownEmployerBan(parsed.companyName);
+                const distilledJob: DistilledJob = {
+                    ...parsed,
+                    recipientName: parsed.recipientName || null,
+                    recipientTitle: parsed.recipientTitle || null,
+                    applicationDeadline: parsed.applicationDeadline || null,
+                    ...normalizeJobRequirements(parsed),
+                    isAiBanned: ban.isBanned,
+                    aiBanReason: ban.reason || undefined,
+                };
+                const blockOwner = new Map(resumes.flatMap(resume => resume.blocks.map(block => [block.id, resume.id] as const)));
+                const recommendedBlockIds = result.recommendedBlockIds.filter(blockId => blockOwner.has(blockId));
+                const resumeId = blockOwner.get(recommendedBlockIds[0]) ?? resumes[0]?.id ?? null;
+                const analysis: JobAnalysis = {
+                    ...result,
+                    recommendedBlockIds,
+                    analysisVersion: CURRENT_JOB_ANALYSIS_VERSION,
+                    distilledJob,
+                    cleanedDescription: cleaned,
+                    selectedAcademicEvidence: buildJobCandidateContext(resumes, skills, transcript, distilledJob).academicEvidence,
+                    bestResumeProfileId: resumeId ?? undefined,
+                    interest: wanted,
+                    reaction: row.analysis?.reaction,
+                };
+                const rows = await query(
+                    `UPDATE jobs SET analysis = $3::jsonb, fit_score = $4, job_title = $5, company = $6,
+                        location = COALESCE($7, location), canonical_role = $8, resume_id = $9,
+                        status = CASE WHEN status IN ('new', 'analyzing', 'error') THEN 'saved' ELSE status END,
+                        updated_at = now()
+                     WHERE id = $1 AND user_id = $2 RETURNING *`,
+                    [id, me.id, JSON.stringify(analysis), result.compatibilityScore, parsed.roleTitle, parsed.companyName,
+                        parsed.location ?? null, parsed.canonicalTitle, resumeId],
+                );
+                return {
+                    job: summary(rows[0] as unknown as JobRow),
+                    ...(ban.isBanned ? { warning: `This employer may not allow AI-written applications: ${ban.reason}` } : {}),
+                };
+            },
+        },
+
+        prepare_cover_letter: {
+            description: "Get Navigator's cover-letter instructions and the user's evidence for a scored job. Write the letter and review it yourself, then call save_cover_letter. No AI service is called.",
+            annotations: readOnly,
+            input: z.object({
+                id: jobId,
+                style: z.enum(['direct', 'storytelling', 'strategic']).default('direct'),
+                notes: z.string().trim().max(5000).optional().describe('Anything the user wants the letter to include'),
+            }),
+            run: async ({ id, style, notes }: { id: string; style: string; notes?: string }) => {
+                const me = await owner();
+                const [job, resumes, skills, transcript] = await Promise.all([
+                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id),
+                ]);
+                const analysis = job.analysis;
+                if (analysis?.compatibilityScore == null) throw new Error('Score this job first: prepare_scoring, then save_score.');
+                const resume = resumes.find(item => item.id === analysis.bestResumeProfileId) ?? resumes[0];
+                if (!resume) throw new Error('Navigator has no resume to write from. Add one in the app first.');
+
+                const jobContext = formatParsedJobContext(analysis.distilledJob, analysis.selectedAcademicEvidence);
+                const version = (Object.keys(COVER_LETTER_STYLE_METADATA) as (keyof typeof COVER_LETTER_STYLE_METADATA)[])
+                    .find(key => COVER_LETTER_STYLE_METADATA[key].category === style) ?? 'v1_direct';
+                const profile: ResumeProfile = transcript
+                    ? { ...resume, candidateProfile: { ...(resume.candidateProfile ?? { signals: [], stories: [] }), education: createCandidateEducationContext(transcript) } }
+                    : resume;
+                const focused = focusResume(resume, analysis.recommendedBlockIds);
+                const gates = getHardEligibilityRequirements(analysis.distilledJob);
+
+                return [
+                    analysis.distilledJob.isAiBanned
+                        ? `STOP: this employer may not allow AI-written applications (${analysis.distilledJob.aiBanReason}). Tell the user, and only continue if they want a draft for reference.` : '',
+                    gates.length
+                        ? `ASK FIRST: the posting has must-have conditions. Ask the user whether they meet them before writing:\n${gates.map(gate => `- ${gate}`).join('\n')}` : '',
+                    COVER_LETTER_PROMPTS.COVER_LETTER.GENERATE(
+                        COVER_LETTER_PROMPTS.COVER_LETTER.STYLE_MODULES[version],
+                        jobContext,
+                        stringifyProfile(focused, jobContext),
+                        analysis.coverLetterTailoringInstructions ?? analysis.tailoringInstructions ?? [],
+                        [getFitNote(analysis.compatibilityScore), notes].filter(Boolean).join('\n'),
+                        undefined, undefined, undefined,
+                        me.cover_letter_preferences ?? undefined,
+                        deriveCoverLetterSignals(resume, analysis.distilledJob),
+                        [
+                            formatCandidateProfileContext(profile, jobContext),
+                            formatVerifiedSkills(skills, jobContext),
+                            formatJourneyContext(me.journey),
+                        ].filter(Boolean).join('\n\n') || undefined,
+                    ),
+                    `REVIEW BEFORE SAVING. What the user wants or avoids is background for you; never state it in the letter as a demand or complaint. Check your draft as a strict hiring manager: every tool, credential and result must be supported by the evidence above, and it must read as an argument, not a list. Rewrite until it does. If a real gap remains, name it honestly instead of arguing past it. Then call save_cover_letter with id ${job.id}, the body text only, and your review.`,
+                ].filter(Boolean).join('\n\n');
+            },
+        },
+
+        save_cover_letter: {
+            description: 'Save a cover letter to a job. Navigator adds the greeting and sign-off. If the job already has a letter, this fails unless replace is true; only replace one when the user has agreed.',
+            annotations: { ...writes, destructiveHint: true },
+            input: z.object({
+                id: jobId,
+                text: text(20_000).describe('Letter body, without greeting or sign-off'),
+                review: review.optional(),
+                replace: z.boolean().default(false),
+            }),
+            run: async ({ id, text: body, review: critique, replace }: { id: string; text: string; review?: z.infer<typeof review>; replace: boolean }) => {
+                const me = await owner();
+                const job = await getJob(me.id, id);
+                const letter = finalizeCoverLetterOutput(sanitizeInput(body), me.full_name ?? undefined, job.analysis?.distilledJob);
+                const rows = await query(
+                    `UPDATE jobs SET cover_letter = $3, cover_letter_critique = $4::jsonb, updated_at = now()
+                     WHERE id = $1 AND user_id = $2 AND ($5::boolean OR coalesce(cover_letter, '') = '') RETURNING id`,
+                    [id, me.id, letter, critique ? JSON.stringify(critique) : null, replace],
+                );
+                if (!rows[0]) throw new Error('This job already has a cover letter. Ask the user before replacing it, then pass replace: true.');
+                return { saved: true, coverLetter: letter };
+            },
+        },
+    };
+}

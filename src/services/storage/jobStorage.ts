@@ -43,6 +43,7 @@ export const JobStorage = {
                         position: row.job_title || row.position || 'Untitled Role',
                         location: row.location,
                         description: row.original_text || row.description,
+                        url: row.url ?? undefined,
                         fitScore: row.fit_score,
                         status: row.status as SavedJob['status'],
                         dateAdded: new Date(row.date_added || row.created_at || Date.now()).getTime(),
@@ -173,10 +174,23 @@ export const JobStorage = {
                     date_added: new Date(job.dateAdded).toISOString(),
                     updated_at: new Date(job.updatedAt || job.dateAdded).toISOString()
                 })
-            ).catch(err => console.error('Cloud Sync Error (Add Job):', err));
+            ).then(({ error }) => { if (error) throw error; })
+                .catch(err => console.error('Cloud Sync Error (Add Job):', err));
         }
 
         return updated;
+    },
+
+    /**
+     * Saves only the given fields onto the job as it is now. Use this when slow work
+     * finishes, so edits made in the meantime aren't replaced by an older copy.
+     */
+    async patchJob(job: SavedJob, change: (current: SavedJob) => Partial<SavedJob>): Promise<SavedJob> {
+        const saved = await Vault.getSecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY);
+        const current = saved?.find(j => j.id === job.id) ?? job;
+        const patched = { ...current, ...change(current) };
+        await JobStorage.updateJob(patched);
+        return patched;
     },
 
     async updateJob(updatedJob: SavedJob) {
@@ -203,11 +217,12 @@ export const JobStorage = {
                     resume_id: updatedJob.resumeId,
                     cover_letter: updatedJob.coverLetter,
                     cover_letter_critique: updatedJob.coverLetterCritique,
-                    fit_score: updatedJob.fitScore || updatedJob.analysis?.compatibilityScore,
+                    fit_score: updatedJob.analysis?.compatibilityScore ?? updatedJob.fitScore,
                     updated_at: new Date().toISOString()
                 }).eq('id', updatedJob.id)
                     .eq('user_id', userId)
-            ).catch(err => console.error('Cloud Sync Error (Update Job):', err));
+            ).then(({ error }) => { if (error) throw error; })
+                .catch(err => console.error('Cloud Sync Error (Update Job):', err));
         }
 
         return updated;
@@ -270,24 +285,17 @@ export const JobStorage = {
 
     async deleteJob(id: string) {
         const userId = await getUserId();
-        
+
+        // Server first: a job removed only here would come back on the next load.
+        if (userId) {
+            const { error } = await withTimeout(dataClient.from('jobs').delete().eq('id', id).eq('user_id', userId));
+            if (error) throw error;
+        }
+
         // Use atomic modify to prevent race conditions during deletion
-        const updated = await Vault.modifySecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY, (current) => {
+        return Vault.modifySecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY, (current) => {
             const localJobs = current || [];
             return localJobs.filter(j => j.id !== id);
         });
-
-        if (userId) {
-            (async () => {
-                try {
-                    const { error } = await dataClient.from('jobs').delete().eq('id', id);
-                    if (error) throw error;
-                } catch (err) {
-                    console.error('Cloud Sync Error (Delete Job):', err);
-                }
-            })();
-        }
-
-        return updated;
     }
 };

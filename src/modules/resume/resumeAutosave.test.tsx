@@ -1,0 +1,90 @@
+import React from 'react';
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ResumeProfile } from './types';
+
+const storage = vi.hoisted(() => ({ getResumes: vi.fn(), saveResumes: vi.fn(), addResume: vi.fn() }));
+const showError = vi.hoisted(() => vi.fn());
+vi.mock('../../services/storageService', () => ({ Storage: storage }));
+vi.mock('../../services/geminiService', () => ({ parseResumeFile: vi.fn() }));
+vi.mock('../../services/eventService', () => ({ EventService: { trackUsage: vi.fn() } }));
+vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({ showError, showSuccess: vi.fn() }) }));
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: { id: 'user-1' } }) }));
+
+import { ResumeProvider, useResumeContext } from './context/ResumeContext';
+import { useResumeEditor } from './hooks/useResumeEditor';
+
+const block = (id: string, title: string) => ({ id, type: 'work' as const, title, organization: 'City', dateRange: '2024', bullets: ['Did work'], isVisible: true });
+const primary: ResumeProfile = { id: 'primary', name: 'Primary', blocks: [block('a', 'Planner')] };
+const second: ResumeProfile = { id: 'second', name: 'Second', blocks: [block('b', 'Analyst')] };
+
+// Wired the same way ResumeEditor wires them, without its page layout.
+const Editor: React.FC = () => {
+    const { resumes, handleUpdateResumes } = useResumeContext();
+    const initial = resumes[0] ?? { id: 'primary', name: 'Primary Experience', blocks: [] };
+    const { blocks, updateBlock } = useResumeEditor(initial, resumes, handleUpdateResumes);
+    return <>
+        <output>{blocks.map(b => b.title).join(',')}</output>
+        <i data-testid="all">{resumes.map(r => r.id).join(',')}</i>
+        <button onClick={() => updateBlock('a', 'title', 'Senior Planner')}>edit</button>
+    </>;
+};
+const open = () => render(<ResumeProvider><Editor /></ResumeProvider>);
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+describe('resume autosave', () => {
+    beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); storage.saveResumes.mockResolvedValue(undefined); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('does not save a blank resume while the real one is still loading', async () => {
+        storage.getResumes.mockReturnValue(new Promise(resolve => setTimeout(() => resolve([primary]), 3000)));
+        open();
+        await wait(2000);
+        expect(storage.saveResumes).not.toHaveBeenCalled();
+        await wait(3000);
+        expect(screen.getByRole('status')).toHaveTextContent('Planner');
+        expect(storage.saveResumes).not.toHaveBeenCalled();
+    });
+
+    it('does not save anything after the resume failed to load', async () => {
+        storage.getResumes.mockRejectedValue(new Error('offline'));
+        open();
+        await wait(3000);
+        expect(showError).toHaveBeenCalledWith(expect.stringContaining('Failed to load'));
+        expect(storage.saveResumes).not.toHaveBeenCalled();
+    });
+
+    it('saves an edit once, without dropping the other resumes', async () => {
+        storage.getResumes.mockResolvedValue([primary, second]);
+        open();
+        await wait(0);
+        act(() => screen.getByText('edit').click());
+        await wait(3000);
+        expect(storage.saveResumes).toHaveBeenCalledOnce();
+        expect(storage.saveResumes.mock.calls[0][0][0].blocks[0].title).toBe('Senior Planner');
+        expect(screen.getByTestId('all')).toHaveTextContent('primary,second');
+    });
+
+    it('tries again when a save failed', async () => {
+        storage.getResumes.mockResolvedValue([primary]);
+        storage.saveResumes.mockRejectedValueOnce(new Error('offline'));
+        const { unmount } = open();
+        await wait(0);
+        act(() => screen.getByText('edit').click());
+        await wait(1000);
+        expect(showError).toHaveBeenCalledOnce();
+        unmount();
+        expect(storage.saveResumes).toHaveBeenCalledTimes(2);
+        expect(storage.saveResumes.mock.calls[1][0][0].blocks[0].title).toBe('Senior Planner');
+    });
+
+    it('saves an edit made just before leaving the page', async () => {
+        storage.getResumes.mockResolvedValue([primary]);
+        const { unmount } = open();
+        await wait(0);
+        act(() => screen.getByText('edit').click());
+        await wait(100);
+        unmount();
+        expect(storage.saveResumes).toHaveBeenCalledOnce();
+    });
+});

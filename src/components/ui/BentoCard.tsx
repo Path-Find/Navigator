@@ -94,7 +94,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
 
             {/* Dismiss Button */}
             {onDismiss && (
-                <button
+                <button aria-label="Close"
                     onClick={(e) => {
                         e.stopPropagation();
                         onDismiss(e);

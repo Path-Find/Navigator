@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ScraperService } from '../../../services/scraperService';
 import { dataClient } from '../../../lib/data-client';
-import { analyzeJobFit } from '../../../services/geminiService';
-import type { JobFeedItem, ResumeRow } from '../../../types';
+import type { JobFeedItem } from '../../../types';
 import { STORAGE_KEYS } from '../../../constants';
 import { SCORE_THRESHOLDS } from '../utils/jobUtils';
 import { LocalStorage } from '../../../utils/localStorage';
@@ -14,32 +13,6 @@ export const useJobFeed = () => {
     const [filterClosingSoon, setFilterClosingSoon] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [sort, setSort] = useState<'date' | 'match'>('date');
-
-    useEffect(() => {
-        loadFeedWithCache();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    const loadFeedWithCache = async () => {
-        const ONE_DAY = 24 * 60 * 60 * 1000;
-        const cachedData = LocalStorage.get(STORAGE_KEYS.FEED_CACHE);
-        const cachedTimestamp = LocalStorage.get(STORAGE_KEYS.FEED_CACHE_TIMESTAMP);
-
-        if (cachedData && cachedTimestamp) {
-            const age = Date.now() - (parseInt(cachedTimestamp) || 0);
-            if (age < ONE_DAY) {
-                try {
-                    setFeed(JSON.parse(cachedData));
-                    setLoading(false);
-                    return;
-                } catch {
-                    LocalStorage.remove(STORAGE_KEYS.FEED_CACHE);
-                    LocalStorage.remove(STORAGE_KEYS.FEED_CACHE_TIMESTAMP);
-                }
-            }
-        }
-        await loadFeed();
-    };
 
     const loadFeed = async () => {
         setLoading(true);
@@ -71,7 +44,6 @@ export const useJobFeed = () => {
             LocalStorage.set(STORAGE_KEYS.FEED_CACHE, JSON.stringify(combinedFeed));
             LocalStorage.set(STORAGE_KEYS.FEED_CACHE_TIMESTAMP, Date.now().toString());
 
-            setTimeout(() => analyzeJobsInBackground(scraperData), 100);
         } catch (e) {
             console.error(e);
         } finally {
@@ -79,67 +51,31 @@ export const useJobFeed = () => {
         }
     };
 
-    const analyzeJobsInBackground = async (jobs: JobFeedItem[]) => {
-        try {
-            const { data: resumes } = await dataClient
-                .from('resumes')
-                .select('*')
-                .order('created_at', { ascending: false })
-                .limit(1);
+    const loadFeedWithCache = async () => {
+        const ONE_DAY = 24 * 60 * 60 * 1000;
+        const cachedData = LocalStorage.get(STORAGE_KEYS.FEED_CACHE);
+        const cachedTimestamp = LocalStorage.get(STORAGE_KEYS.FEED_CACHE_TIMESTAMP);
 
-            if (!resumes?.length) return;
-            const resume = resumes[0] as ResumeRow;
-
-            const jobUrls = jobs.map(j => j.url);
-            const { data: existingJobs } = await dataClient
-                .from('jobs')
-                .select('url, analysis')
-                .in('url', jobUrls);
-
-            const jobsToAnalyze: JobFeedItem[] = [];
-            for (const job of jobs) {
-                const existing = existingJobs?.find(j => j.url === job.url);
-                if (existing?.analysis?.compatibilityScore) {
-                    setFeed(prev => prev.map(f =>
-                        f.id === job.id ? { ...f, matchScore: existing.analysis.compatibilityScore } : f
-                    ));
-                } else {
-                    jobsToAnalyze.push(job);
+        if (cachedData && cachedTimestamp) {
+            const age = Date.now() - (parseInt(cachedTimestamp) || 0);
+            if (age < ONE_DAY) {
+                try {
+                    setFeed(JSON.parse(cachedData));
+                    setLoading(false);
+                    return;
+                } catch {
+                    LocalStorage.remove(STORAGE_KEYS.FEED_CACHE);
+                    LocalStorage.remove(STORAGE_KEYS.FEED_CACHE_TIMESTAMP);
                 }
             }
-
-            const CONCURRENCY = 3;
-            for (let i = 0; i < jobsToAnalyze.length; i += CONCURRENCY) {
-                const batch = jobsToAnalyze.slice(i, i + CONCURRENCY);
-                await Promise.all(batch.map(job => analyzeAndCacheJob(job, resume)));
-            }
-        } catch (error) {
-            console.error("Background analysis failed:", error);
         }
+        await loadFeed();
     };
 
-    const analyzeAndCacheJob = async (job: JobFeedItem, resume: ResumeRow) => {
-        try {
-            const jobText = await ScraperService.scrapeJobContent(job.url);
-            if (!jobText) return;
-
-            const analysis = await analyzeJobFit(jobText, [resume.content], undefined, undefined);
-            const matchScore = analysis.compatibilityScore;
-
-            setFeed(prev => prev.map(f => f.id === job.id ? { ...f, matchScore } : f));
-
-            await dataClient.from('jobs').upsert({
-                user_id: resume.user_id,
-                job_title: job.title,
-                company: job.company,
-                url: job.url,
-                analysis,
-                status: 'feed'
-            }, { onConflict: 'url' });
-        } catch (error) {
-            console.error(`Failed to analyze job ${job.title}:`, error);
-        }
-    };
+    useEffect(() => {
+        loadFeedWithCache();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const getProcessedFeed = () => {
         let processed = [...feed];

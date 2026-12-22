@@ -33,7 +33,7 @@ export const SkillPill: React.FC<SkillPillProps> = ({ name, proficiency, variant
 
     return (
         <div className={`flex items-center gap-2.5 px-3.5 py-1.5 bg-white dark:bg-neutral-900 border rounded-xl ${borderColor}`}>
-            <span className="text-sm font-bold text-neutral-800 dark:text-neutral-200 tracking-tight whitespace-nowrap">
+            <span className="text-sm font-bold text-neutral-800 dark:text-neutral-200 tracking-tight min-w-0">
                 {name}
             </span>
             <div className={`w-2 h-2 rounded-full flex-shrink-0 ${dotColor}`} />

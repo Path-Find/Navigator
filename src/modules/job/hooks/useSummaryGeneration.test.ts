@@ -11,7 +11,7 @@ vi.mock('../../../services/geminiService', () => ({
 
 vi.mock('../../../services/storageService', () => ({
     Storage: {
-        updateJob: vi.fn().mockResolvedValue(undefined),
+        patchJob: vi.fn(async (job, change) => ({ ...job, ...change(job) })),
     },
 }));
 
@@ -64,7 +64,7 @@ describe('useSummaryGeneration', () => {
         expect(summaryResume.blocks).toHaveLength(2);
         expect(summaryResume.blocks.some(block => block.id === 'work-2')).toBe(false);
         expect(summaryResume.blocks.some(block => block.id === 'secondary-1')).toBe(false);
-        expect(Storage.updateJob).toHaveBeenCalledOnce();
+        expect(Storage.patchJob).toHaveBeenCalledOnce();
         expect(onUpdateJob).toHaveBeenCalledOnce();
     });
 });

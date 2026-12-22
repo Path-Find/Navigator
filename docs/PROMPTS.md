@@ -4,14 +4,7 @@ Technical specification for the prompt orchestration layer and inference strateg
 
 ## Inference Strategy
 
-Strategic model mapping based on task complexity and token efficiency:
-
-- **Gemini 1.5 Pro**: Primary reasoning engine for high-entropy tasks.
-  - **Context Window**: 2M tokens, utilized for zero-shot cross-referencing of $N$ resume versions against full-text JDs.
-  - **Tasks**: `JOB_FIT_ANALYSIS`, `COVER_LETTER_STREERING`, `INTERVIEW_SIMULATION`.
-- **Gemini 1.5 Flash**: Classification and triage engine.
-  - **Latency Target**: < 500ms for atomic extraction tasks.
-  - **Tasks**: `INGEST_TRIAGE`, `SCHEMA_EXTRACTION`, `NARRATIVE_TAGGING`.
+Models are chosen by task in `TIER_MODELS` in `api/gemini-proxy.ts`. The current list, and why versions are never pinned, is in [Technical](./roadmap/TECHNICAL.md#ai-model-strategy).
 
 ## Prompt Orchestration Patterns
 

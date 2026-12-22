@@ -8,7 +8,8 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { ROUTES } from '../../constants';
-import { getScoreLabel, getScoreColorClasses, getDeadlineInfo } from './utils/jobUtils';
+import { useUser } from '../../contexts/UserContext';
+import { canSeeExactScore, getScoreLabel, getScoreColorClasses, getDeadlineInfo } from './utils/jobUtils';
 
 import { useJobContext } from './context/JobContext';
 
@@ -26,6 +27,7 @@ type StatusFilter = typeof FILTER_OPTIONS[number]['id'];
 
 export default function History() {
     const { jobs, setActiveJobId: onSelectJob, handleDeleteJob: onDeleteJob } = useJobContext();
+    const { userTier } = useUser();
     const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -100,8 +102,8 @@ export default function History() {
                     placeholder="Search"
                     themeColor="indigo"
                     rightElement={
-                        <div className="relative">
-                            <select
+                        <div className="relative w-fit">
+                            <select aria-label="Filter by status"
                                 value={statusFilter}
                                 onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
                                 className="h-10 pl-3 pr-8 text-xs font-bold rounded-2xl border border-neutral-200/50 dark:border-neutral-800 bg-neutral-100/50 dark:bg-neutral-900/40 text-neutral-700 dark:text-neutral-300 appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-neutral-500/20 transition-colors"
@@ -266,7 +268,7 @@ export default function History() {
                                                 ) : (score !== undefined && score !== null) ? (
                                                     <div className={`px-3 py-1 rounded-full text-[10px] font-black border flex items-center gap-2 w-fit ${getScoreColorClasses(score)}`}>
                                                         <span>{getScoreLabel(score)}</span>
-                                                        <span className="opacity-60">{score}%</span>
+                                                        {canSeeExactScore(userTier) && <span className="opacity-60">{score}%</span>}
                                                     </div>
                                                 ) : null}
                                             </div>

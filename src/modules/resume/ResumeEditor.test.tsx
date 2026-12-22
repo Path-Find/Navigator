@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ResumeEditor from './ResumeEditor';
@@ -27,6 +27,7 @@ vi.mock('../skills/context/SkillContext', () => ({
 
 vi.mock('react-router', () => ({
     useNavigate: () => vi.fn(),
+    useSearchParams: () => [new URLSearchParams(), vi.fn()],
 }));
 
 // Mock SharedPageLayout to simplify DOM
@@ -35,7 +36,7 @@ vi.mock('../../components/common/SharedPageLayout', () => ({
 }));
 
 describe('ResumeEditor', () => {
-    const mockOnSave = vi.fn();
+    const mockOnSave = vi.fn().mockResolvedValue(true);
     const mockOnImport = vi.fn();
 
     const makeContext = (overrides = {}) => ({
@@ -43,7 +44,6 @@ describe('ResumeEditor', () => {
         handleUpdateResumes: mockOnSave,
         handleImportResume: mockOnImport,
         handleUpdateResume: vi.fn(),
-        handleDeleteResume: vi.fn(),
         setImportError: vi.fn(),
         isParsingResume: false,
         isLoading: false,
@@ -128,17 +128,23 @@ describe('ResumeEditor', () => {
         expect(screen.getByText('Foundation')).toBeInTheDocument();
     });
 
-    it('tracks usage when saving', async () => {
+    it('saves and tracks usage after an edit, but not just from opening the page', () => {
         vi.useFakeTimers();
         vi.mocked(useResumeContext).mockReturnValue(makeContext({
-            resumes: [{ id: '1', name: 'Test Resume', blocks: [] }]
+            resumes: [{
+                id: '1',
+                name: 'Test Resume',
+                blocks: [{ id: 'b1', type: 'work' as const, title: 'Engineer', organization: 'Tech Corp', dateRange: '2020', bullets: ['Did work'], isVisible: true }],
+            }]
         }));
 
         render(<ResumeEditor />);
+        act(() => { vi.runAllTimers(); });
+        expect(mockOnSave).not.toHaveBeenCalled();
 
-        vi.runAllTimers();
-
-        expect(mockOnSave).toHaveBeenCalled();
+        fireEvent.change(screen.getByDisplayValue('Engineer'), { target: { value: 'Senior Engineer' } });
+        act(() => { vi.runAllTimers(); });
+        expect(mockOnSave).toHaveBeenCalledOnce();
         expect(EventService.trackUsage).toHaveBeenCalledWith(TRACKING_EVENTS.RESUMES);
 
         vi.useRealTimers();
@@ -175,7 +181,7 @@ describe('ResumeEditor', () => {
 });
 
 describe('ResumeEditor — block editing', () => {
-    const mockOnSave = vi.fn();
+    const mockOnSave = vi.fn().mockResolvedValue(true);
     const mockOnImport = vi.fn();
 
     const makeContext = (overrides = {}) => ({
@@ -183,7 +189,6 @@ describe('ResumeEditor — block editing', () => {
         handleUpdateResumes: mockOnSave,
         handleImportResume: mockOnImport,
         handleUpdateResume: vi.fn(),
-        handleDeleteResume: vi.fn(),
         setImportError: vi.fn(),
         isParsingResume: false,
         isLoading: false,
@@ -298,7 +303,7 @@ describe('ResumeEditor — block editing', () => {
 });
 
 describe('ResumeEditor — sidebar', () => {
-    const mockOnSave = vi.fn();
+    const mockOnSave = vi.fn().mockResolvedValue(true);
     const mockOnImport = vi.fn();
 
     const makeContext = (overrides = {}) => ({
@@ -306,7 +311,6 @@ describe('ResumeEditor — sidebar', () => {
         handleUpdateResumes: mockOnSave,
         handleImportResume: mockOnImport,
         handleUpdateResume: vi.fn(),
-        handleDeleteResume: vi.fn(),
         setImportError: vi.fn(),
         isParsingResume: false,
         isLoading: false,
@@ -386,7 +390,7 @@ describe('ResumeEditor — sidebar', () => {
 });
 
 describe('ResumeEditor — preview modal', () => {
-    const mockOnSave = vi.fn();
+    const mockOnSave = vi.fn().mockResolvedValue(true);
     const mockOnImport = vi.fn();
 
     const makeContext = (overrides = {}) => ({
@@ -394,7 +398,6 @@ describe('ResumeEditor — preview modal', () => {
         handleUpdateResumes: mockOnSave,
         handleImportResume: mockOnImport,
         handleUpdateResume: vi.fn(),
-        handleDeleteResume: vi.fn(),
         setImportError: vi.fn(),
         isParsingResume: false,
         isLoading: false,

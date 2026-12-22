@@ -5,6 +5,9 @@ import History from './History';
 import type { SavedJob } from '../../types';
 import { JobContext } from './context/JobContext';
 
+let userTier = 'pro';
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ userTier }) }));
+
 describe('History', () => {
   const mockJobs: SavedJob[] = [
     {
@@ -181,6 +184,17 @@ describe('History', () => {
     expect(screen.getByText('70%')).toBeInTheDocument();
   });
 
+  it('should show Free and Plus the label without the exact score', () => {
+    for (const tier of ['free', 'plus']) {
+      userTier = tier;
+      const { unmount } = renderHistory(mockJobs);
+      expect(screen.getByText('Strong')).toBeInTheDocument();
+      expect(screen.queryByText('85%')).not.toBeInTheDocument();
+      unmount();
+    }
+    userTier = 'pro';
+  });
+
   it('should show analyzing and error states in saved filter', () => {
     const statusJobs: SavedJob[] = [
       { id: '3', status: 'analyzing', position: 'Analyzing Role', company: 'Startup', dateAdded: Date.now(), description: '...', resumeId: 'r1' },
@@ -218,27 +232,23 @@ describe('History', () => {
     expect(screen.getByText('45%')).toBeInTheDocument();
   });
 
-  it('should filter jobs by Applied status when the Applied tab is clicked', () => {
+  it('should filter jobs by Applied status when Applied is chosen', () => {
     renderHistory(mockJobs);
 
-    // "Applied" appears in both the filter tab and the status badge — click the button
-    const appliedTab = screen.getAllByRole('button', { name: /Applied/i })[0];
-    fireEvent.click(appliedTab);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'applied' } });
 
     // Only the applied job (Meta) should show
     expect(screen.queryByText('Software Engineer')).not.toBeInTheDocument();
     expect(screen.getByText('Frontend Developer')).toBeInTheDocument();
   });
 
-  it('should show all jobs when the All tab is clicked after a status filter', () => {
+  it('should show all jobs when All is chosen after a status filter', () => {
     renderHistory(mockJobs);
 
-    const appliedTab = screen.getAllByRole('button', { name: /Applied/i })[0];
-    fireEvent.click(appliedTab);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'applied' } });
     expect(screen.queryByText('Software Engineer')).not.toBeInTheDocument();
 
-    const allTab = screen.getAllByRole('button', { name: /^All/i })[0];
-    fireEvent.click(allTab);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'all' } });
     expect(screen.getByText('Software Engineer')).toBeInTheDocument();
     expect(screen.getByText('Frontend Developer')).toBeInTheDocument();
   });

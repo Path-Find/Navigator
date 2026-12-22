@@ -1,0 +1,35 @@
+# Navigator MCP
+
+Lets Claude read and update your Navigator data. Claude does the scoring and writing itself, so no paid AI service is called.
+
+Navigator holds two things that grow as you use it: a database of jobs, and a profile of who you are and what you want. Each job gets a match score (are you qualified?) and, once there is something to go on, an interest level (would you want it?).
+
+It runs on this Mac only and answers for the single admin account.
+
+## Set up
+
+Needs `NEON_DATABASE_URL` in the repo's `.env`, then:
+
+```sh
+claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/server.ts"
+```
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `get_profile` | Reads the career profile: resume, skills, what you want, and jobs you liked or passed on |
+| `remember`, `forget` | Adds or removes a fact about what you want. These also show in Settings, under Application preferences |
+| `react_to_job` | Records that you like or are passing on a job, and why |
+| `list_jobs`, `get_job` | Finds and reads saved jobs |
+| `save_job`, `update_job` | Saves a posting (no duplicates) or changes its status and details |
+| `prepare_scoring`, `save_score` | Gives Claude the scoring rules and evidence, then stores the score |
+| `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, then stores the letter |
+
+There is no tool to delete a job, and resume entries are read-only.
+
+The scoring and letter rules come from `src/prompts/` and `src/services/ai/jobContext.ts`, the same files the app uses.
+
+## Tests
+
+`npx vitest run mcp` runs against an in-memory database.

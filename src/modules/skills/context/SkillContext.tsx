@@ -3,6 +3,7 @@ import type { CustomSkill } from '../../../types';
 import { TRACKING_EVENTS } from '../../../constants';
 import { Storage } from '../../../services/storageService';
 import { EventService } from '../../../services/eventService';
+import { canonicalSkillKey } from '../skillUtils';
 import { useToast } from '../../../contexts/ToastContext';
 
 interface SkillContextType {
@@ -56,11 +57,11 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             const updatedSkill = await Storage.saveSkill({ name: skillToUpdate, proficiency, evidence });
             EventService.trackUsage(TRACKING_EVENTS.SKILLS);
             setSkills(prev => {
-                const exists = prev.some(s => s.name === skillToUpdate);
-                if (exists) {
-                    return prev.map(s => s.name === skillToUpdate ? updatedSkill : s);
-                }
-                return [...prev, updatedSkill];
+                // Storage may tidy the name ("Excel" becomes "Microsoft Excel").
+                const key = canonicalSkillKey(skillToUpdate);
+                return prev.some(s => canonicalSkillKey(s.name) === key)
+                    ? prev.map(s => canonicalSkillKey(s.name) === key ? updatedSkill : s)
+                    : [...prev, updatedSkill];
             });
 
             if (!skillNameOverride) {

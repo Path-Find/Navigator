@@ -1,5 +1,7 @@
 import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router';
 import { Search, Sparkles, Filter } from 'lucide-react';
+import { ROUTES } from '../../../constants';
 import { ProgramDiscoveryService } from '../services/ProgramDiscoveryService';
 import { ProgramCard } from './ProgramCard';
 import type { Program } from '../types/discovery';
@@ -9,6 +11,7 @@ interface ProgramExplorerProps {
 }
 
 export const ProgramExplorer: React.FC<ProgramExplorerProps> = ({ onSelect }) => {
+    const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
     const [isAnalyzing, setIsAnalyzing] = useState<string | null>(null);
 
@@ -97,7 +100,7 @@ export const ProgramExplorer: React.FC<ProgramExplorerProps> = ({ onSelect }) =>
                         <h4 className="text-2xl font-black text-white">Missing a program?</h4>
                         <p className="text-neutral-400 font-medium max-w-md">Our index is curated by hand. If you know of a program we've missed, let us know and we'll vet it.</p>
                     </div>
-                    <button className="px-8 py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-sm transition-all shadow-xl shadow-emerald-500/20 active:scale-95 flex items-center gap-2 shrink-0">
+                    <button onClick={() => navigate(ROUTES.CONTACT)} className="px-8 py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-sm transition-all shadow-xl shadow-emerald-500/20 active:scale-95 flex items-center gap-2 shrink-0">
                         Request Addition
                         <Sparkles className="w-4 h-4" />
                     </button>

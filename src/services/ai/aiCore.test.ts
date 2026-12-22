@@ -1,5 +1,40 @@
-import { describe, it, expect } from 'vitest';
-import { cleanJsonOutput } from './aiCore';
+import { describe, it, expect, vi } from 'vitest';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
+
+const insert = vi.hoisted(() => vi.fn().mockResolvedValue({ error: null }));
+vi.mock('../../lib/data-client', () => ({ dataClient: { from: () => ({ insert }) } }));
+vi.mock('../../lib/auth-client', () => ({ authClient: { getSession: async () => ({ data: { session: { user: { id: 'u' } } } }) } }));
+
+import { callWithRetry, cleanJsonOutput } from './aiCore';
+
+const context = { event_type: 'job_extraction', prompt: 'p', model: 'm', job_id: 'job-1' };
+
+describe('callWithRetry', () => {
+    it.each([
+        ['monthly_interview_limit', ERROR_MESSAGES.MONTHLY_INTERVIEWS_REACHED],
+        ['weekly_limit_reached', ERROR_MESSAGES.WEEKLY_QUOTA_EXCEEDED],
+        ['free_limit_reached', ERROR_MESSAGES.FREE_LIMIT_REACHED],
+        ['email_unverified', ERROR_MESSAGES.AUTH_EMAIL_UNVERIFIED],
+    ])('says so at once when the plan limit is reached (%s)', async (reason, shown) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const call = vi.fn().mockRejectedValue(new Error(`Proxy Error: 429 429 - {"error":"Limit reached","reason":"${reason}","used":3}`));
+        await expect(callWithRetry(call, context, 3, 1)).rejects.toThrow(shown);
+        expect(call).toHaveBeenCalledOnce();
+    });
+
+    it('still retries when the AI is busy', async () => {
+        const call = vi.fn().mockRejectedValueOnce(new Error('Proxy Error: 429')).mockResolvedValue('ok');
+        await expect(callWithRetry(call, context, 3, 1)).resolves.toBe('ok');
+    });
+
+    it('logs the job inside metadata, because logs has no job_id column', async () => {
+        insert.mockClear();
+        await callWithRetry(async () => 'ok', context);
+        await vi.waitFor(() => expect(insert).toHaveBeenCalled());
+        expect(insert.mock.calls[0][0]).not.toHaveProperty('job_id');
+        expect(insert.mock.calls[0][0].metadata).toMatchObject({ job_id: 'job-1' });
+    });
+});
 
 describe('cleanJsonOutput', () => {
     it('should return valid JSON string as is', () => {

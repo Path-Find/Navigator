@@ -1,6 +1,6 @@
 # Navigator Audit Folder
 
-This directory contains the complete audit documentation for the Navigator platform.
+This directory contains the April 2026 audit of the Navigator platform. It describes the app before its July 2026 move from Supabase to Neon and Vercel Functions, so check the code before relying on file paths, models or backend details.
 
 ## Documents
 

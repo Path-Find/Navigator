@@ -46,34 +46,31 @@ export const printElement = async (
         })
         .join('\n');
 
-    printWindow.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <title>${title}</title>
-            <style>
-                ${styles}
-                ${options.css || ''}
-                @media print {
-                    @page { margin: 1cm; size: auto; }
-                    body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                }
-            </style>
-        </head>
-        <body class="bg-white">
-            <div class="print-container p-4">
-                ${clone.innerHTML}
-            </div>
-            <script>
-                // Wait for any images to load
-                window.onload = () => {
-                    window.print();
-                    // Optional: window.close();
-                };
-            </script>
-        </body>
-        </html>
-    `);
+    // Built from here, not with a script in the new window: the site's security
+    // policy also covers that window and blocks inline scripts.
+    const doc = printWindow.document;
+    doc.title = title;
+    document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href^="https://fonts.googleapis.com"]')
+        .forEach(link => doc.head.append(doc.importNode(link)));
+    const style = doc.createElement('style');
+    style.textContent = `
+        ${styles}
+        ${options.css || ''}
+        @media print {
+            @page { margin: 1cm; size: auto; }
+            body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+    `;
+    doc.head.append(style);
+    doc.body.className = 'bg-white';
+    const container = doc.createElement('div');
+    container.className = 'print-container p-4';
+    container.append(...Array.from(clone.childNodes, node => doc.importNode(node, true)));
+    doc.body.append(container);
 
-    printWindow.document.close();
+    // Let the font load, but never hold the dialog up for long.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await Promise.race([doc.fonts?.ready, new Promise(resolve => setTimeout(resolve, 3000))]);
+    printWindow.focus();
+    printWindow.print();
 };

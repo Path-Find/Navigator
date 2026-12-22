@@ -17,14 +17,15 @@ The modern career path is fragmented. Job seekers juggle siloed resumes, navigat
 
 - **AI**: Google Gemini (Flash & Pro)
 - **Frontend**: React 19, Vite, Tailwind CSS, Framer Motion
-- **Backend**: Supabase + Vercel
+- **Backend**: Vercel Functions + Neon (Postgres and sign-in)
 - **Commerce**: Stripe
 
 ---
 
-- [Features](./docs/roadmap/FEATURES.md)
+- [Documentation](./docs/README.md)
 - [Roadmap](./ROADMAP.md)
 - [Changelog](./CHANGELOG.md)
 - [Security](./SECURITY.md)
+- [License](./LICENSE)
 
 Created by [Ryan Hanna](https://github.com/ryanphanna) | [ryanisnota.pro](https://ryanisnota.pro)

@@ -4,7 +4,7 @@ The Navigator platform is a suite of AI-powered tools designed to automate the m
 
 ## Current
 
-- **Instant Compatibility**: Real-time scoring (0–100) of how well your background aligns with a specific job description.
+- **Instant Compatibility**: Scores how well your background aligns with a specific job description. The exact number is for Pro; other plans see a label.
 - **Gap Analysis**: Detailed breakdown of missing skills, experience overlaps, and potential blind spots in your profile.
 - **Professional Insight**: AI-generated reasoning that explains *why* you are a fit (or why not).
 - **Resume Blocks**: Transform your experience into a library of blocks that can be hyper-tailored for every role.
@@ -20,7 +20,7 @@ The Navigator platform is a suite of AI-powered tools designed to automate the m
 
 ---
 
-See [Legacy](LEGACY.md) for previously built or planned features.
+See [Legacy](../LEGACY.md) for previously built or planned features.
 
 For a full history of completed features, see the [Changelog](../../CHANGELOG.md) and [Changelog Archive](../../CHANGELOG_ARCHIVE.md).
 

@@ -6,9 +6,17 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
-    environment: 'jsdom',
-    setupFiles: './src/test/setup.ts',
     css: true,
+    projects: [
+      {
+        extends: true,
+        test: { name: 'app', environment: 'jsdom', setupFiles: './src/test/setup.ts', exclude: ['mcp/**', 'tests/**', 'node_modules/**'] },
+      },
+      {
+        extends: true,
+        test: { name: 'server', environment: 'node', include: ['mcp/**/*.test.ts', 'tests/api/**/*.test.ts'], hookTimeout: 30_000 },
+      },
+    ],
     exclude: [
       '**/node_modules/**',
       '**/dist/**',
@@ -16,7 +24,8 @@ export default defineConfig({
       '**/.{idea,git,cache,output,temp}/**',
       '**/{karma,rollup,webpack,vite,vitest,jest,ava,babel,nyc,cypress,tsup,build}.config.*',
       'supabase/**',
-      'tests/**',
+      'tests/e2e/**',
+      'tests/runs/**',
     ],
     coverage: {
       provider: 'v8',

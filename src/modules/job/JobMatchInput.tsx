@@ -154,7 +154,8 @@ const JobMatchInput: React.FC = () => {
             return;
         }
 
-        const trimmedUrl = url.trim();
+        const { ScraperService, getScrapeErrorMessage, withScheme } = await import('../../services/scraperService');
+        const trimmedUrl = withScheme(url.trim());
         lastUrlRef.current = trimmedUrl;
 
         if (!trimmedUrl || isScrapingUrl) return;
@@ -169,40 +170,29 @@ const JobMatchInput: React.FC = () => {
 
         setError(null);
 
-        try {
-            const { ScraperService } = await import('../../services/scraperService');
-            if (!ScraperService.isUrlScrapable(trimmedUrl)) {
-                const wasUrlLike = isLikelyUrl;
-                lastUrlRef.current = '';
-                setUrl('');
-                setManualDescription(wasUrlLike ? '' : trimmedUrl);
-                setIsManualMode(true);
-                showError(
-                    wasUrlLike
-                        ? "This domain has a high failure rate for automatic scraping. Please paste the job description below."
-                        : "That doesn't look like a valid URL. Paste the full job description below instead."
-                );
-                return;
-            }
-        } catch {
-            // Service import failed, proceed to try scrape which will fail safely anyway
+        if (!ScraperService.isUrlScrapable(trimmedUrl)) {
+            // Keep a real link, so the job is still saved with it.
+            if (!isLikelyUrl) lastUrlRef.current = '';
+            setUrl('');
+            setManualDescription(isLikelyUrl ? '' : trimmedUrl);
+            setIsManualMode(true);
+            showError(
+                isLikelyUrl
+                    ? getScrapeErrorMessage('DOMAIN_BLOCKED')
+                    : "That doesn't look like a valid URL. Paste the full job description below instead."
+            );
+            return;
         }
 
         setIsScrapingUrl(true);
 
         try {
-            const { ScraperService } = await import('../../services/scraperService');
             const text = await ScraperService.scrapeJobContent(trimmedUrl);
             handleJobSubmission({ type: 'text', content: text });
-        } catch (err: any) {
-            const msg = err instanceof Error ? err.message : String(err);
+        } catch (err: unknown) {
             setIsManualMode(true);
 
-            const friendlyMessage =
-                msg === "DOMAIN_BLOCKED" ? "This domain has a high failure rate for automatic scraping. Please paste the job description below." :
-                msg.includes("403") || msg.includes("Forbidden") ? "This site blocks automated access. Please paste the job description below." :
-                msg.includes("timeout") ? "The connection timed out. Please paste the job description below." :
-                "We couldn't reach that URL. Please paste the job description below.";
+            const friendlyMessage = getScrapeErrorMessage(err);
 
             setError(friendlyMessage);
             showError(friendlyMessage);

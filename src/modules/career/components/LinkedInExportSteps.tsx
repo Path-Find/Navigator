@@ -22,7 +22,7 @@ export const LinkedInExportSteps: React.FC<LinkedInExportStepsProps> = ({ isOpen
                             <p className="text-[10px] font-black tracking-widest text-neutral-400">Desktop Instructions</p>
                         </div>
                     </div>
-                    <button
+                    <button aria-label="Close"
                         onClick={onClose}
                         className="p-2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors"
                     >
