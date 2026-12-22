@@ -14,7 +14,8 @@ interface ResumeContextType {
 
     // Actions
     handleImportResume: (file: File) => Promise<void>;
-    handleUpdateResume: (updatedResume: ResumeProfile) => Promise<void>;
+    /** Resolves to false when the change could not be saved; the error is already shown. */
+    handleUpdateResume: (updatedResume: ResumeProfile) => Promise<boolean>;
     /** Resolves to false when the change could not be saved. */
     handleUpdateResumes: (resumes: ResumeProfile[]) => Promise<boolean>;
     setImportError: (error: string | null) => void;
@@ -138,7 +139,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, [setResumes, showError]);
 
     const handleUpdateResume = useCallback(
-        async (updatedResume: ResumeProfile) => { await handleUpdateResumes([updatedResume]); },
+        (updatedResume: ResumeProfile) => handleUpdateResumes([updatedResume]),
         [handleUpdateResumes]
     );
 

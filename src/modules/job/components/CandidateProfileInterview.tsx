@@ -6,6 +6,7 @@ import type { ChatMessage } from '../../../components/common/InterviewChat';
 import { useResumeContext } from '../../resume/context/ResumeContext';
 import { summarizeCandidateProfile, type CandidateProfileDraft } from '../../../services/ai/interviewAiService';
 import { createCandidateProfileInsight, createCandidateStory, deriveCandidateProfileInsights, getCandidateProfileSourceVersion } from '../../../services/candidateProfileContext';
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { ROUTES } from '../../../constants';
 import { authClient } from '../../../lib/auth-client';
 import { checkInterviewLimit } from '../../../services/usageLimits';
@@ -118,7 +119,7 @@ export const CandidateProfileInterview: React.FC<CandidateProfileInterviewProps>
                     context?.insights?.find(existing => existing.key === reviewItem.key)?.id,
                     sourceVersion,
                 );
-                await handleUpdateResume({
+                const isSaved = await handleUpdateResume({
                     ...primaryResume,
                     candidateProfile: {
                         signals: context?.signals || [],
@@ -131,10 +132,11 @@ export const CandidateProfileInterview: React.FC<CandidateProfileInterviewProps>
                         completedAt: context?.completedAt,
                     },
                 });
+                if (!isSaved) return;
             }
             setReviewedInsightKeys(current => [...current, reviewItem.key]);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : 'Unable to save that profile choice.');
+            setError(getUserFriendlyError(err));
         } finally {
             setIsSavingReview(false);
         }
@@ -165,7 +167,10 @@ export const CandidateProfileInterview: React.FC<CandidateProfileInterviewProps>
             );
             setDraft(summary);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : 'Unable to organize your profile right now.');
+            // Put the last answer back so it can be sent again.
+            setAnswers(answers);
+            setAnswer(trimmed);
+            setError(getUserFriendlyError(err));
         } finally {
             setIsThinking(false);
         }
@@ -194,7 +199,7 @@ export const CandidateProfileInterview: React.FC<CandidateProfileInterviewProps>
         const existingStoryText = new Set((existing?.stories || []).map(story => story.text.trim().toLowerCase()));
         const storiesToAdd = newStories.filter(story => !existingStoryText.has(story.text.toLowerCase()));
 
-        await handleUpdateResume({
+        const isSaved = await handleUpdateResume({
             ...primaryResume,
             candidateProfile: {
                 signals: [...signalsByKey.values()],
@@ -207,7 +212,7 @@ export const CandidateProfileInterview: React.FC<CandidateProfileInterviewProps>
                 completedAt: approvedAt,
             },
         });
-        setSaved(true);
+        setSaved(isSaved);
     };
 
     if (isBlocked) {

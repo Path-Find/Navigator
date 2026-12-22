@@ -163,7 +163,7 @@ export const InterviewAdvisor: React.FC = () => {
                 [question.category, 'behavioral'],
                 question.question
             );
-            await handleUpdateResume({
+            const isSaved = await handleUpdateResume({
                 ...primaryResume,
                 candidateProfile: {
                     signals: [],
@@ -171,6 +171,7 @@ export const InterviewAdvisor: React.FC = () => {
                     stories: [...existingStories, story],
                 },
             });
+            if (!isSaved) return;
         }
         markStorySaved(questionId);
     };

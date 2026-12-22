@@ -53,6 +53,7 @@ export const ResumeInterviewModal: React.FC<ResumeInterviewModalProps> = ({ bloc
                     block.organization,
                     block.bullets.filter(b => b.trim())
                 );
+                if (!qs.length) throw new Error('No questions returned');
                 setQuestions(qs);
                 setMessages([
                     {
@@ -68,7 +69,7 @@ export const ResumeInterviewModal: React.FC<ResumeInterviewModalProps> = ({ bloc
                 ]);
                 setPhase('interviewing');
             } catch {
-                setError('Failed to generate questions. Please try again.');
+                setError('Failed to generate questions. Close this and try again.');
                 setPhase('interviewing');
             }
         };
@@ -108,6 +109,7 @@ export const ResumeInterviewModal: React.FC<ResumeInterviewModalProps> = ({ bloc
             // All questions answered — synthesize
             setIsThinking(true);
             setPhase('saving');
+            setError(null);
             try {
                 const context = await summarizeResumeInterview(
                     block.type,
@@ -127,6 +129,10 @@ export const ResumeInterviewModal: React.FC<ResumeInterviewModalProps> = ({ bloc
                 setPhase('done');
             } catch {
                 setIsThinking(false);
+                // Put the last answer back so it can be sent again.
+                setQaPairs(qaPairs);
+                setMessages(prev => prev.filter(message => message.id !== userMsg.id));
+                setInputValue(answer);
                 setError('Failed to save your story. Please try again.');
                 setPhase('interviewing');
             }
@@ -228,7 +234,7 @@ export const ResumeInterviewModal: React.FC<ResumeInterviewModalProps> = ({ bloc
                                     placeholder="Answer in your own words..."
                                     inputHint={phase === 'done' ? '' : `Question ${Math.min(currentQ + 1, questions.length)} of ${questions.length}`}
                                     inputDisabled={phase === 'saving' || phase === 'done'}
-                                    hideInput={phase === 'done'}
+                                    hideInput={phase === 'done' || questions.length === 0}
                         accentGradient="from-neutral-700 to-neutral-500"
                                 />
 
