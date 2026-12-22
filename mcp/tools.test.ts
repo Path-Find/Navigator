@@ -179,6 +179,18 @@ describe('learning what the user wants', () => {
     });
 });
 
+it('scores and drafts when the database has no transcripts table', async () => {
+    await db.exec('ALTER TABLE transcripts RENAME TO transcripts_away');
+    try {
+        const { job } = await save();
+        await call('prepare_scoring', { id: job.id });
+        await call('save_score', { id: job.id, job: parsed, result });
+        expect(await call('prepare_cover_letter', { id: job.id })).toContain('Mapped bus routes');
+    } finally {
+        await db.exec('ALTER TABLE transcripts_away RENAME TO transcripts');
+    }
+});
+
 describe('cover letters', () => {
     it('needs a score first', async () => {
         const { job } = await save();

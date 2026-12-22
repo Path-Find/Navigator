@@ -59,6 +59,22 @@ describe('JobStorage', () => {
         vi.clearAllMocks();
     });
 
+    it("shows Claude's newer cloud version of a job over this browser's old copy", async () => {
+        const local = { ...createMockJob(VALID_UUID), updatedAt: 1_000_000, analysis: { awaitingClaude: true } } as unknown as SavedJob;
+        const row = {
+            id: VALID_UUID, job_title: 'Developer', company: 'Tech', original_text: 'x', status: 'applied', url: 'https://example.com/1',
+            analysis: { compatibilityScore: 72, reaction: { verdict: 'like', at: 1 } }, date_added: new Date(1).toISOString(), updated_at: new Date(2_000_000).toISOString(),
+        };
+        vi.mocked(getUserId).mockResolvedValue('test-user');
+        vi.mocked(Vault.getSecure).mockResolvedValue([local]);
+        const { dataClient } = await import('../../lib/data-client');
+        const builder = dataClient.from('jobs') as unknown as { then: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
+        builder.then.mockImplementationOnce((callback: (value: unknown) => unknown) => Promise.resolve(callback({ data: [row], error: null })));
+
+        expect(await JobStorage.getJobs()).toMatchObject([{ status: 'applied', url: 'https://example.com/1', analysis: { compatibilityScore: 72, reaction: { verdict: 'like' } } }]);
+        expect(builder.update).not.toHaveBeenCalled();
+    });
+
     it('should add a job to local storage', async () => {
         const mockJob = createMockJob(VALID_UUID);
         vi.mocked(getUserId).mockResolvedValue('test-user');

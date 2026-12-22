@@ -5,6 +5,26 @@ import type { ResumeProfile } from '../../types';
 
 const DEFAULT_PROFILE: ResumeProfile = { id: 'primary', name: 'Primary Experience', blocks: [] };
 
+/**
+ * The profile can also change outside this tab: Claude adds and removes facts
+ * through the MCP server. Keep those changes when saving what this tab changed.
+ */
+const keepOutsideChanges = (next: ResumeProfile, loaded?: ResumeProfile, stored?: ResumeProfile): ResumeProfile => {
+    if (!loaded || !stored) return next;
+    if (JSON.stringify(next.candidateProfile) === JSON.stringify(loaded.candidateProfile)) {
+        return { ...next, candidateProfile: stored.candidateProfile };
+    }
+    const loadedIds = new Set((loaded.candidateProfile?.facts ?? []).map(fact => fact.id));
+    const storedFacts = stored.candidateProfile?.facts ?? [];
+    const storedIds = new Set(storedFacts.map(fact => fact.id));
+    const facts = [
+        ...(next.candidateProfile?.facts ?? []).filter(fact => storedIds.has(fact.id) || !loadedIds.has(fact.id)),
+        ...storedFacts.filter(fact => !loadedIds.has(fact.id)),
+    ];
+    if (!next.candidateProfile && facts.length === 0) return next;
+    return { ...next, candidateProfile: { signals: [], stories: [], ...next.candidateProfile, facts } };
+};
+
 export const ResumeStorage = {
     async getResumes(): Promise<ResumeProfile[]> {
         const userId = await getUserId();
@@ -28,13 +48,20 @@ export const ResumeStorage = {
         });
     },
 
-    /** Writes the given profiles. Profiles that are not in the list are left alone. */
-    async saveResumes(resumes: ResumeProfile[]) {
+    /**
+     * Writes the given profiles. Profiles that are not in the list are left alone.
+     * Pass the profiles as they were loaded to keep facts added elsewhere since then.
+     */
+    async saveResumes(resumes: ResumeProfile[], loaded: ResumeProfile[] = []) {
         const userId = await getUserId();
         if (!userId) return;
 
         const now = Date.now();
-        const updatedResumes = resumes.map(r => ({ ...r, updatedAt: now }));
+        const stored = loaded.length > 0 ? await this.getResumes() : [];
+        const updatedResumes = resumes.map(resume => ({
+            ...keepOutsideChanges(resume, loaded.find(r => r.id === resume.id), stored.find(r => r.id === resume.id)),
+            updatedAt: now,
+        }));
 
         const upserts = updatedResumes.map(profile =>
             withTimeout(

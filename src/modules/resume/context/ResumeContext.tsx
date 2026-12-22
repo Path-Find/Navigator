@@ -14,7 +14,8 @@ interface ResumeContextType {
     // Actions
     handleImportResume: (file: File) => Promise<void>;
     handleUpdateResume: (updatedResume: ResumeProfile) => Promise<void>;
-    handleUpdateResumes: (resumes: ResumeProfile[]) => Promise<void>;
+    /** Resolves to false when the change could not be saved. */
+    handleUpdateResumes: (resumes: ResumeProfile[]) => Promise<boolean>;
     setImportError: (error: string | null) => void;
     clearImportError: () => void;
 }
@@ -115,8 +116,9 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const handleUpdateResumes = useCallback(async (changed: ResumeProfile[]) => {
         if (!hasLoadedRef.current) {
             showError("Your resume hasn't loaded, so changes can't be saved. Please refresh.");
-            return;
+            return false;
         }
+        const before = resumesRef.current;
         const changedById = new Map(changed.map(resume => [resume.id, resume]));
         const existingIds = new Set(resumesRef.current.map(resume => resume.id));
         setResumes([
@@ -124,16 +126,18 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ...changed.filter(resume => !existingIds.has(resume.id)),
         ]);
         try {
-            await Storage.saveResumes(changed);
+            await Storage.saveResumes(changed, before);
+            return true;
         } catch (err) {
-            // Keep the edit on screen so it is not lost; the next save sends it again.
+            // Keep the edit on screen so it is not lost.
             console.error("Failed to save resumes:", err);
             showError("Failed to save resume changes");
+            return false;
         }
     }, [setResumes, showError]);
 
     const handleUpdateResume = useCallback(
-        (updatedResume: ResumeProfile) => handleUpdateResumes([updatedResume]),
+        async (updatedResume: ResumeProfile) => { await handleUpdateResumes([updatedResume]); },
         [handleUpdateResumes]
     );
 

@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ScraperService } from '../../../services/scraperService';
 import { dataClient } from '../../../lib/data-client';
-import { analyzeJobFit } from '../../../services/geminiService';
-import type { JobFeedItem, ResumeRow } from '../../../types';
+import type { JobFeedItem } from '../../../types';
 import { STORAGE_KEYS } from '../../../constants';
 import { SCORE_THRESHOLDS } from '../utils/jobUtils';
 import { LocalStorage } from '../../../utils/localStorage';
@@ -71,73 +70,10 @@ export const useJobFeed = () => {
             LocalStorage.set(STORAGE_KEYS.FEED_CACHE, JSON.stringify(combinedFeed));
             LocalStorage.set(STORAGE_KEYS.FEED_CACHE_TIMESTAMP, Date.now().toString());
 
-            setTimeout(() => analyzeJobsInBackground(scraperData), 100);
         } catch (e) {
             console.error(e);
         } finally {
             setLoading(false);
-        }
-    };
-
-    const analyzeJobsInBackground = async (jobs: JobFeedItem[]) => {
-        try {
-            const { data: resumes } = await dataClient
-                .from('resumes')
-                .select('*')
-                .order('created_at', { ascending: false })
-                .limit(1);
-
-            if (!resumes?.length) return;
-            const resume = resumes[0] as ResumeRow;
-
-            const jobUrls = jobs.map(j => j.url);
-            const { data: existingJobs } = await dataClient
-                .from('jobs')
-                .select('url, analysis')
-                .in('url', jobUrls);
-
-            const jobsToAnalyze: JobFeedItem[] = [];
-            for (const job of jobs) {
-                const existing = existingJobs?.find(j => j.url === job.url);
-                if (existing?.analysis?.compatibilityScore) {
-                    setFeed(prev => prev.map(f =>
-                        f.id === job.id ? { ...f, matchScore: existing.analysis.compatibilityScore } : f
-                    ));
-                } else {
-                    jobsToAnalyze.push(job);
-                }
-            }
-
-            const CONCURRENCY = 3;
-            for (let i = 0; i < jobsToAnalyze.length; i += CONCURRENCY) {
-                const batch = jobsToAnalyze.slice(i, i + CONCURRENCY);
-                await Promise.all(batch.map(job => analyzeAndCacheJob(job, resume)));
-            }
-        } catch (error) {
-            console.error("Background analysis failed:", error);
-        }
-    };
-
-    const analyzeAndCacheJob = async (job: JobFeedItem, resume: ResumeRow) => {
-        try {
-            const jobText = await ScraperService.scrapeJobContent(job.url);
-            if (!jobText) return;
-
-            const analysis = await analyzeJobFit(jobText, [resume.content], undefined, undefined);
-            const matchScore = analysis.compatibilityScore;
-
-            setFeed(prev => prev.map(f => f.id === job.id ? { ...f, matchScore } : f));
-
-            await dataClient.from('jobs').upsert({
-                user_id: resume.user_id,
-                job_title: job.title,
-                company: job.company,
-                url: job.url,
-                analysis,
-                status: 'feed'
-            }, { onConflict: 'url' });
-        } catch (error) {
-            console.error(`Failed to analyze job ${job.title}:`, error);
         }
     };
 

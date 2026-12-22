@@ -145,7 +145,12 @@ export function createTools(query: Query) {
         await query('SELECT * FROM user_skills WHERE user_id = $1 ORDER BY name', [userId]) as unknown as CustomSkill[];
 
     const getTranscript = async (userId: string): Promise<Transcript | null> => {
-        const rows = await query('SELECT content FROM transcripts WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1', [userId]);
+        const rows = await query('SELECT content FROM transcripts WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1', [userId])
+            .catch((error: { code?: string }) => {
+                // The live database does not have this table yet; a transcript is optional evidence.
+                if (error.code === '42P01') return [];
+                throw error;
+            });
         return (rows[0]?.content as Transcript | undefined) ?? null;
     };
 
