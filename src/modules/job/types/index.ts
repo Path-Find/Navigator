@@ -54,6 +54,8 @@ export interface CoverLetterVariant {
 
 export interface JobAnalysis {
     analysisVersion?: number;
+    reaction?: { verdict: 'like' | 'pass'; reason?: string; at: number }; // What the user thought of the job, and why
+    interest?: { level: 'high' | 'medium' | 'low'; reason: string }; // Whether they would want it; separate from the match score
     awaitingClaude?: boolean; // Saved through the MCP server and not scored yet; the app must not score it itself
     compatibilityScore?: number;
     bestResumeProfileId?: string;

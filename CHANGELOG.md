@@ -7,7 +7,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 ## [Unreleased]
 ### Added
 
-- **Added a Claude connection (MCP)**: Claude can save jobs, score them and write cover letters straight into Navigator, using a Claude subscription instead of a paid AI service.
+- **Added a Claude connection (MCP)**: Claude can save jobs, score them and write cover letters straight into Navigator, using a Claude subscription instead of a paid AI service. It also learns what you want from the jobs you like or pass on, and says whether a new job fits that.
 
 ### Fixed
 

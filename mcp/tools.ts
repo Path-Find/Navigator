@@ -23,6 +23,7 @@ import {
 import { focusResume, getFitNote } from '../src/services/ai/coverLetterContext';
 import {
     createCandidateEducationContext,
+    createCandidateProfileFact,
     formatCandidateProfileContext,
     formatJourneyContext,
     formatVerifiedSkills,
@@ -100,6 +101,11 @@ const scoreResult = z.object({
     recommendedBlockIds: z.array(z.string()).max(60),
 });
 
+const interest = z.object({
+    level: z.enum(['high', 'medium', 'low']),
+    reason: text(500),
+});
+
 const review = z.object({
     decision: z.enum(['Reject', 'Weak', 'Average', 'Strong', 'Exceptional']),
     feedback: lines,
@@ -143,6 +149,20 @@ export function createTools(query: Query) {
         return (rows[0]?.content as Transcript | undefined) ?? null;
     };
 
+    /** Jobs the user liked or passed on, newest first: the evidence for what they want. */
+    const getReactions = async (userId: string) => {
+        const rows = await query(
+            `SELECT job_title, company, location, analysis->'reaction' AS reaction FROM jobs
+             WHERE user_id = $1 AND analysis->'reaction' IS NOT NULL
+             ORDER BY (analysis->'reaction'->>'at')::bigint DESC LIMIT 60`,
+            [userId],
+        );
+        return rows.map(row => {
+            const { verdict, reason } = row.reaction as NonNullable<JobAnalysis['reaction']>;
+            return { verdict, position: row.job_title, company: row.company, location: row.location, reason };
+        });
+    };
+
     const posting = (job: JobRow): string => {
         const value = job.original_text || job.description;
         if (!value) throw new Error('This job has no posting text. Add it with update_job first.');
@@ -156,6 +176,8 @@ export function createTools(query: Query) {
         location: job.location,
         status: job.status,
         score: job.analysis?.compatibilityScore ?? job.fit_score,
+        interest: job.analysis?.interest?.level ?? null,
+        reaction: job.analysis?.reaction?.verdict ?? null,
         deadline: job.analysis?.distilledJob?.applicationDeadline ?? null,
         hasCoverLetter: Boolean(job.cover_letter),
         url: job.url,
@@ -167,18 +189,65 @@ export function createTools(query: Query) {
 
     return {
         get_profile: {
-            description: "Read the user's resume, skills, name and cover-letter preferences from Navigator.",
+            description: "Read the user's career profile from Navigator: resume, skills, what they have said they want (candidateProfile.facts), the jobs they liked or passed on and why, and cover-letter preferences. Read this before giving any job advice.",
             annotations: readOnly,
             input: z.object({}),
             run: async () => {
                 const me = await owner();
-                const [resumes, skills] = await Promise.all([getResumes(me.id), getSkills(me.id)]);
+                const [resumes, skills, reactions] = await Promise.all([getResumes(me.id), getSkills(me.id), getReactions(me.id)]);
                 return {
                     name: me.full_name,
                     coverLetterPreferences: me.cover_letter_preferences,
                     resumes,
+                    jobReactions: reactions,
                     skills: skills.map(({ name, proficiency, evidence }) => ({ name, proficiency, evidence })),
                 };
+            },
+        },
+
+        remember: {
+            description: "Add what the user tells you about what they want from work to their career profile: direction, likes, dislikes, limits, or a story worth reusing. Save only what they said or agreed to, one plain fact per entry. When several job reactions show a pattern, suggest it and save it once they agree. Read get_profile first so you don't repeat a fact; use forget to drop one that has changed.",
+            annotations: writes,
+            input: z.object({
+                facts: z.array(z.object({
+                    category: z.enum(['direction', 'preference', 'story']),
+                    value: text(1000).describe('For example: "Prefers public-sector planning teams over consultancies"'),
+                })).min(1).max(20),
+            }),
+            run: async ({ facts }: { facts: { category: 'direction' | 'preference' | 'story'; value: string }[] }) => {
+                const me = await owner();
+                const saved = facts.map(fact => createCandidateProfileFact(
+                    fact.value, fact.category, [], 'profile_interview', 'Told to Claude', '',
+                ));
+                const rows = await query(
+                    `UPDATE resumes SET content = jsonb_set(content, '{candidateProfile}',
+                        '{"signals": [], "stories": []}'::jsonb || coalesce(nullif(content->'candidateProfile', 'null'), '{}')
+                        || jsonb_build_object('facts', coalesce(nullif(content->'candidateProfile'->'facts', 'null'), '[]') || $2::jsonb))
+                     WHERE user_id = $1 AND profile_id = (SELECT min(profile_id) FROM resumes WHERE user_id = $1)
+                     RETURNING profile_id`,
+                    [me.id, JSON.stringify(saved)],
+                );
+                if (!rows[0]) throw new Error('Navigator has no resume yet, so there is no profile to add to. Add one in the app first.');
+                return { saved: saved.map(({ id, category, value }) => ({ id, category, value })) };
+            },
+        },
+
+        forget: {
+            description: 'Remove one remembered fact from the career profile, when the user says it is wrong or has changed. Fact IDs are in get_profile.',
+            annotations: { ...writes, destructiveHint: true },
+            input: z.object({ factId: text(100) }),
+            run: async ({ factId }: { factId: string }) => {
+                const rows = await query(
+                    `UPDATE resumes SET content = jsonb_set(content, '{candidateProfile,facts}',
+                        (SELECT coalesce(jsonb_agg(fact ORDER BY position), '[]')
+                         FROM jsonb_array_elements(content->'candidateProfile'->'facts') WITH ORDINALITY AS item(fact, position)
+                         WHERE fact->>'id' <> $2))
+                     WHERE user_id = $1 AND content->'candidateProfile'->'facts' @> jsonb_build_array(jsonb_build_object('id', $2::text))
+                     RETURNING profile_id`,
+                    [(await owner()).id, factId],
+                );
+                if (!rows[0]) throw new Error('No remembered fact with that ID. Use get_profile to find it.');
+                return { forgotten: factId };
             },
         },
 
@@ -305,15 +374,39 @@ export function createTools(query: Query) {
             },
         },
 
+        react_to_job: {
+            description: "Record that the user likes a saved job or is passing on it, and why, in their words. These reactions teach Navigator what they want. This does not change the job's status.",
+            annotations: writes,
+            input: z.object({
+                id: jobId,
+                verdict: z.enum(['like', 'pass']),
+                reason: text(1000).optional().describe("Why, in the user's words. Ask if they did not say."),
+            }),
+            run: async ({ id, verdict, reason }: { id: string; verdict: 'like' | 'pass'; reason?: string }) => {
+                const me = await owner();
+                const job = await getJob(me.id, id);
+                if (!job.analysis) throw new Error('Score this job first: prepare_scoring, then save_score.');
+                const rows = await query(
+                    `UPDATE jobs SET analysis = jsonb_set(analysis, '{reaction}', $3::jsonb), updated_at = now()
+                     WHERE id = $1 AND user_id = $2 RETURNING *`,
+                    [id, me.id, JSON.stringify({ verdict, reason, at: Date.now() })],
+                );
+                return { job: summary(rows[0] as unknown as JobRow) };
+            },
+        },
+
         prepare_scoring: {
             description: "Get Navigator's scoring instructions, the posting and the user's evidence for one job. Do both steps yourself, then call save_score. No AI service is called.",
             annotations: readOnly,
             input: z.object({ id: jobId }),
             run: async ({ id }: { id: string }) => {
                 const me = await owner();
-                const [job, resumes, skills, transcript] = await Promise.all([
-                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id),
+                const [job, resumes, skills, transcript, reactions] = await Promise.all([
+                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id), getReactions(me.id),
                 ]);
+                const wants = (resumes[0]?.candidateProfile?.facts ?? [])
+                    .filter(fact => fact.status === 'confirmed' && ['direction', 'preference'].includes(fact.category))
+                    .map(fact => `- ${fact.value}`);
                 const cleaned = preCleanJobText(posting(job));
                 // The posting is not parsed yet, so match evidence against its whole text.
                 const evidence = buildJobCandidateContext(resumes, skills, transcript, {
@@ -325,9 +418,12 @@ export function createTools(query: Query) {
                 });
                 if (!evidence.hasGrounding) throw new Error('Navigator has no resume to score against. Add one in the app first.');
                 return [
-                    `STEP 1 OF 2. Produce the \`job\` argument for save_score.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.PARSE(cleaned)}`,
-                    `STEP 2 OF 2. Produce the \`result\` argument for save_score. Omit internalAnalysis.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.SCORE('(Use the JSON you produced in step 1.)', evidence.prompt)}`,
-                    `Then call save_score with id ${job.id}. "JSON only" above describes those two arguments, not your reply to the user.`,
+                    `STEP 1. Produce the \`job\` argument for save_score.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.PARSE(cleaned)}`,
+                    `STEP 2. Produce the \`result\` argument for save_score. Omit internalAnalysis.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.SCORE('(Use the JSON you produced in step 1.)', evidence.prompt)}`,
+                    wants.length || reactions.length
+                        ? `STEP 3. Produce the \`interest\` argument: would this person want the job, judged only from what they have said and how they reacted to other jobs? This is separate from the match score: never raise or lower the score for it.\nWHAT THEY SAID:\n${wants.join('\n') || '- Nothing yet'}\nPAST REACTIONS:\n${reactions.map(item => `- ${item.verdict === 'like' ? 'Liked' : 'Passed on'} ${item.position} at ${item.company}${item.reason ? `: ${item.reason}` : ''}`).join('\n') || '- None yet'}`
+                        : 'Leave out the `interest` argument: Navigator does not know what this person wants yet. After scoring, ask what they think of the job and save it with react_to_job.',
+                    `Then call save_score with id ${job.id}. "JSON only" above describes those arguments, not your reply to the user.`,
                 ].join('\n\n');
             },
         },
@@ -335,8 +431,8 @@ export function createTools(query: Query) {
         save_score: {
             description: 'Save the match score and analysis you produced from prepare_scoring. Replaces any earlier score for that job.',
             annotations: writes,
-            input: z.object({ id: jobId, job: parsedJob, result: scoreResult }),
-            run: async ({ id, job: parsed, result }: { id: string; job: z.infer<typeof parsedJob>; result: z.infer<typeof scoreResult> }) => {
+            input: z.object({ id: jobId, job: parsedJob, result: scoreResult, interest: interest.optional() }),
+            run: async ({ id, job: parsed, result, interest: wanted }: { id: string; job: z.infer<typeof parsedJob>; result: z.infer<typeof scoreResult>; interest?: z.infer<typeof interest> }) => {
                 const me = await owner();
                 const [row, resumes, skills, transcript] = await Promise.all([
                     getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id),
@@ -364,6 +460,8 @@ export function createTools(query: Query) {
                     cleanedDescription: cleaned,
                     selectedAcademicEvidence: buildJobCandidateContext(resumes, skills, transcript, distilledJob).academicEvidence,
                     bestResumeProfileId: resumeId ?? undefined,
+                    interest: wanted,
+                    reaction: row.analysis?.reaction,
                 };
                 const rows = await query(
                     `UPDATE jobs SET analysis = $3::jsonb, fit_score = $4, job_title = $5, company = $6,
@@ -428,7 +526,7 @@ export function createTools(query: Query) {
                             formatJourneyContext(me.journey),
                         ].filter(Boolean).join('\n\n') || undefined,
                     ),
-                    `REVIEW BEFORE SAVING. Check your draft as a strict hiring manager: every tool, credential and result must be supported by the evidence above, and it must read as an argument, not a list. Rewrite until it does. If a real gap remains, name it honestly instead of arguing past it. Then call save_cover_letter with id ${job.id}, the body text only, and your review.`,
+                    `REVIEW BEFORE SAVING. What the user wants or avoids is background for you; never state it in the letter as a demand or complaint. Check your draft as a strict hiring manager: every tool, credential and result must be supported by the evidence above, and it must read as an argument, not a list. Rewrite until it does. If a real gap remains, name it honestly instead of arguing past it. Then call save_cover_letter with id ${job.id}, the body text only, and your review.`,
                 ].filter(Boolean).join('\n\n');
             },
         },
