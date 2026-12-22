@@ -1,4 +1,5 @@
 import React from 'react';
+import { canSeeExactScore, getScoreLabel } from '../modules/job/utils/jobUtils';
 import type { UsageLimitResult } from '../services/usageLimits';
 import { X, Sparkles, Zap, Check, Shield, Cpu, Loader2 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
@@ -139,7 +140,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ limitInfo, onClose, 
                                     </div>
                                     <div className="w-px h-10 bg-neutral-200 dark:bg-neutral-700" />
                                     <div className="text-center">
-                                        <div className="text-3xl font-black text-neutral-500 tracking-tight">{averageScore}%</div>
+                                        <div className="text-3xl font-black text-neutral-500 tracking-tight">{canSeeExactScore(userTier) ? `${averageScore}%` : getScoreLabel(averageScore)}</div>
                                         <div className="text-[11px] font-bold text-neutral-400 uppercase tracking-widest mt-1">Avg Match Score</div>
                                     </div>
                                 </div>

@@ -10,12 +10,15 @@ import {
 import { motion } from 'framer-motion';
 import { SharedPageLayout } from '../../components/common/SharedPageLayout';
 import { useJobContext } from './context/JobContext';
+import { useUser } from '../../contexts/UserContext';
+import { canSeeExactScore, getScoreLabel } from './utils/jobUtils';
 import { ROUTES } from '../../constants';
 import type { SavedJob } from '../../types';
 
 export const MinimalDashboard: React.FC = () => {
     const { jobs, setActiveJobId } = useJobContext();
     const [url, setUrl] = useState('');
+    const { userTier } = useUser();
     const navigate = useNavigate();
 
     const activeJobs = useMemo(() => {
@@ -118,7 +121,7 @@ export const MinimalDashboard: React.FC = () => {
                                             </div>
                                         </div>
                                         <div className="text-[11px] font-black text-neutral-900 dark:text-white tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
-                                            {job.analysis?.compatibilityScore ?? '—'}
+                                            {canSeeExactScore(userTier) ? job.analysis?.compatibilityScore ?? '—' : getScoreLabel(job.analysis?.compatibilityScore)}
                                         </div>
                                     </button>
                                 ))

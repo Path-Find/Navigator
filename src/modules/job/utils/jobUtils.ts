@@ -8,6 +8,10 @@ export const SCORE_THRESHOLDS = {
     FAIR: 60,
 } as const;
 
+/** The exact number is a Pro feature; Free and Plus see only the label. */
+export const canSeeExactScore = (tier?: string | null): boolean =>
+    tier === 'pro' || tier === 'admin' || tier === 'tester';
+
 export const getScoreLabel = (score?: number | null): string => {
     if (score === undefined || score === null) return 'Not Analyzed';
     if (score >= SCORE_THRESHOLDS.EXCEPTIONAL) return 'Exceptional';

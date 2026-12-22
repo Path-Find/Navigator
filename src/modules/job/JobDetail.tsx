@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Storage } from '../../services/storageService';
 import { useJobAnalysis } from './hooks/useJobAnalysis';
-import { getBestResume, copyResumeToClipboard, getDeadlineInfo, getScoreLabel, getScoreColorClasses } from './utils/jobUtils';
+import { getBestResume, copyResumeToClipboard, getDeadlineInfo, canSeeExactScore, getScoreLabel, getScoreColorClasses } from './utils/jobUtils';
 import {
     FileText, PenTool, ExternalLink,
     BookOpen, Sparkles, ChevronDown
@@ -175,7 +175,7 @@ export const JobDetail: React.FC = () => {
                 <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-[10px] font-black border ${getScoreColorClasses(job.analysis.compatibilityScore)}`}>
                     <span className="opacity-50 tracking-tight">Match</span>
                     <div className="flex items-center gap-1.5">
-                        {job.analysis.compatibilityScore} <span className="opacity-30">·</span> {getScoreLabel(job.analysis.compatibilityScore)}
+                        {canSeeExactScore(userTier) && <>{job.analysis.compatibilityScore} <span className="opacity-30">·</span></>} {getScoreLabel(job.analysis.compatibilityScore)}
                     </div>
                 </div>
             )}

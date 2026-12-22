@@ -8,7 +8,8 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { ROUTES } from '../../constants';
-import { getScoreLabel, getScoreColorClasses, getDeadlineInfo } from './utils/jobUtils';
+import { useUser } from '../../contexts/UserContext';
+import { canSeeExactScore, getScoreLabel, getScoreColorClasses, getDeadlineInfo } from './utils/jobUtils';
 
 import { useJobContext } from './context/JobContext';
 
@@ -26,6 +27,7 @@ type StatusFilter = typeof FILTER_OPTIONS[number]['id'];
 
 export default function History() {
     const { jobs, setActiveJobId: onSelectJob, handleDeleteJob: onDeleteJob } = useJobContext();
+    const { userTier } = useUser();
     const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -266,7 +268,7 @@ export default function History() {
                                                 ) : (score !== undefined && score !== null) ? (
                                                     <div className={`px-3 py-1 rounded-full text-[10px] font-black border flex items-center gap-2 w-fit ${getScoreColorClasses(score)}`}>
                                                         <span>{getScoreLabel(score)}</span>
-                                                        <span className="opacity-60">{score}%</span>
+                                                        {canSeeExactScore(userTier) && <span className="opacity-60">{score}%</span>}
                                                     </div>
                                                 ) : null}
                                             </div>

@@ -5,6 +5,9 @@ import History from './History';
 import type { SavedJob } from '../../types';
 import { JobContext } from './context/JobContext';
 
+let userTier = 'pro';
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ userTier }) }));
+
 describe('History', () => {
   const mockJobs: SavedJob[] = [
     {
@@ -179,6 +182,17 @@ describe('History', () => {
     // Score 70 → "Good" label (right at the Good threshold) + "70%"
     expect(screen.getByText('Good')).toBeInTheDocument();
     expect(screen.getByText('70%')).toBeInTheDocument();
+  });
+
+  it('should show Free and Plus the label without the exact score', () => {
+    for (const tier of ['free', 'plus']) {
+      userTier = tier;
+      const { unmount } = renderHistory(mockJobs);
+      expect(screen.getByText('Strong')).toBeInTheDocument();
+      expect(screen.queryByText('85%')).not.toBeInTheDocument();
+      unmount();
+    }
+    userTier = 'pro';
   });
 
   it('should show analyzing and error states in saved filter', () => {
