@@ -112,9 +112,10 @@ export const useJobAnalysis = (
         const isStale = Boolean(
             job.analysis && job.analysis.analysisVersion !== CURRENT_JOB_ANALYSIS_VERSION
         );
-        const isHollow = job.status === 'saved' && (
+        // 0 is a real score, so only a missing one counts as unscored.
+        const isHollow = job.status === 'saved' && !job.analysis?.awaitingClaude && (
             !job.analysis ||
-            !job.analysis.compatibilityScore ||
+            job.analysis.compatibilityScore == null ||
             isStale
         );
         if (job.status !== 'analyzing' && !isHollow) {

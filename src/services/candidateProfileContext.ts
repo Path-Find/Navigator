@@ -285,8 +285,13 @@ export const createCandidateProfileFact = (
 
 export const formatVerifiedSkills = (skills: CustomSkill[], jobContext = ''): string => {
     const jobTerms = new Set(normalize(jobContext));
+    // normalize() drops short words, so match names like GIS or SQL as whole phrases.
+    const toPhrase = (value: string) => ` ${value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+    const jobPhrases = toPhrase(jobContext);
     const relevantSkills = skills
         .filter(skill => {
+            const name = toPhrase(skill.name);
+            if (name.trim().length >= 2 && jobPhrases.includes(name)) return true;
             const skillTerms = normalize(`${skill.name} ${skill.evidence || ''}`);
             return !jobContext.trim() || skillTerms.some(term => jobTerms.has(term));
         })

@@ -54,6 +54,7 @@ export interface CoverLetterVariant {
 
 export interface JobAnalysis {
     analysisVersion?: number;
+    awaitingClaude?: boolean; // Saved through the MCP server and not scored yet; the app must not score it itself
     compatibilityScore?: number;
     bestResumeProfileId?: string;
     reasoning?: string;

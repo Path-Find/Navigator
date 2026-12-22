@@ -43,6 +43,7 @@ export const JobStorage = {
                         position: row.job_title || row.position || 'Untitled Role',
                         location: row.location,
                         description: row.original_text || row.description,
+                        url: row.url ?? undefined,
                         fitScore: row.fit_score,
                         status: row.status as SavedJob['status'],
                         dateAdded: new Date(row.date_added || row.created_at || Date.now()).getTime(),
