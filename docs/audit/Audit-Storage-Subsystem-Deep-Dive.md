@@ -304,6 +304,6 @@ This subsystem deserves its own dedicated test suite, a small internal design do
 **Related Documents**:
 - [Audit.md](./Audit.md)
 - [Audit-Deep-Dive.md](./Audit-Deep-Dive.md)
-- [ROADMAP_TECHNICAL.md](./ROADMAP_TECHNICAL.md) (many past storage fixes documented there)
+- [ROADMAP_TECHNICAL.md](../roadmap/TECHNICAL.md) (many past storage fixes documented there)
 
 *Produced via exhaustive reading of all 14 storage-related files, encryption service, promise utilities, usage sites in contexts, and relevant schema migrations.*
