@@ -76,7 +76,12 @@ export const useCoverLetterEditor = ({
     }, [analysis.distilledJob, job, fullName, onJobUpdate]);
 
     const handleCopy = useCallback(async (text: string) => {
-        await navigator.clipboard.writeText(text);
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            showError('Failed to copy cover letter');
+            return;
+        }
         setCopiedState('cl');
         setTimeout(() => setCopiedState(null), 2000);
         if (isNextGen && user) {
@@ -91,7 +96,7 @@ export const useCoverLetterEditor = ({
                 sensitiveValues: [fullName, localJob.company, analysis.distilledJob?.canonicalTitle],
             });
         }
-    }, [analysis.distilledJob?.canonicalTitle, fullName, isNextGen, localJob, user]);
+    }, [analysis.distilledJob?.canonicalTitle, fullName, isNextGen, localJob, user, showError]);
 
     const handleUpdateContext = useCallback(async (value: string) => {
         const updated = { ...localJob, contextNotes: value };

@@ -7,6 +7,7 @@ import { StandardSearchBar } from '../../components/common/StandardSearchBar';
 
 import { useJobContext } from './context/JobContext';
 import { LocalizedErrorBoundary } from '../../components/common/LocalizedErrorBoundary';
+import { useToast } from '../../contexts/ToastContext';
 import { useUser } from '../../contexts/UserContext';
 import { useNextGen } from '../../hooks/useNextGen';
 import { RdFeedbackService } from '../../services/ai/rd/feedbackService';
@@ -15,6 +16,7 @@ import { finalizeCoverLetterOutput } from '../../services/ai/jobAiService';
 export const CoverLetters: React.FC = () => {
     const { jobs, setActiveJobId: onSelectJob } = useJobContext();
     const { user, fullName } = useUser();
+    const { showError } = useToast();
     const isNextGen = useNextGen();
     const [searchQuery, setSearchQuery] = React.useState('');
 
@@ -33,7 +35,12 @@ export const CoverLetters: React.FC = () => {
 
     const handleCopy = async (e: React.MouseEvent, job: typeof jobs[number], text: string) => {
         e.stopPropagation();
-        await navigator.clipboard.writeText(text);
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            showError('Failed to copy cover letter');
+            return;
+        }
         if (isNextGen && user) {
             void RdFeedbackService.captureArtifactUsage(user.id, {
                 jobId: job.id,
