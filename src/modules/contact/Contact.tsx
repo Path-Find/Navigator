@@ -1,36 +1,15 @@
 import React, { useState } from 'react';
-import { MessageSquare, Send, CheckCircle, ArrowRight, User, AtSign, Building } from 'lucide-react';
+import { MessageSquare, Send, User, AtSign, Building } from 'lucide-react';
+import { Alert } from '../../components/ui/Alert';
 
 export const Contact: React.FC = () => {
-    const [status, setStatus] = useState<'idle' | 'sending' | 'success'>('idle');
+    const [notSent, setNotSent] = useState(false);
 
+    // Nothing receives these messages yet, so say so and keep what was typed.
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        setStatus('sending');
-        setTimeout(() => setStatus('success'), 1500);
+        setNotSent(true);
     };
-
-    if (status === 'success') {
-        return (
-            <div className="min-h-screen bg-white dark:bg-black pt-24 pb-20 flex items-center justify-center px-4">
-                <div className="max-w-md w-full text-center space-y-6 animate-in zoom-in-95 duration-500">
-                    <div className="mx-auto w-20 h-20 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-3xl flex items-center justify-center shadow-xl shadow-emerald-500/10">
-                        <CheckCircle className="w-10 h-10" />
-                    </div>
-                    <h1 className="text-3xl font-black text-neutral-900 dark:text-white">Message Received</h1>
-                    <p className="text-neutral-500 dark:text-neutral-400 font-medium">
-                        Thanks for reaching out! Our team will get back to you within 24 hours.
-                    </p>
-                    <button
-                        onClick={() => window.location.href = '/'}
-                        className="inline-flex items-center gap-2 px-6 py-3 bg-neutral-900 dark:bg-white text-white dark:text-black font-bold rounded-2xl hover:scale-105 transition-all shadow-xl"
-                    >
-                        Back Home <ArrowRight className="w-4 h-4" />
-                    </button>
-                </div>
-            </div>
-        );
-    }
 
     return (
         <div className="min-h-screen bg-white dark:bg-black text-neutral-900 dark:text-white pt-24 pb-20">
@@ -100,17 +79,20 @@ export const Contact: React.FC = () => {
                                 />
                             </div>
 
+                            {notSent && (
+                                <div role="alert">
+                                    <Alert
+                                        variant="error"
+                                        title="Not sent"
+                                        message="This form can't send messages yet. Please copy your message if you want to keep it."
+                                    />
+                                </div>
+                            )}
+
                             <button
-                                disabled={status === 'sending'}
-                                className="w-full py-4 bg-neutral-600 hover:bg-neutral-700 text-white font-black rounded-2xl shadow-xl shadow-neutral-500/20 flex items-center justify-center gap-2 group transition-all active:scale-[0.98] disabled:opacity-50"
+                                className="w-full py-4 bg-neutral-600 hover:bg-neutral-700 text-white font-black rounded-2xl shadow-xl shadow-neutral-500/20 flex items-center justify-center gap-2 group transition-all active:scale-[0.98]"
                             >
-                                {status === 'sending' ? (
-                                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                ) : (
-                                    <>
-                                        Send Message <Send className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                                    </>
-                                )}
+                                Send Message <Send className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                             </button>
                         </form>
                     </div>

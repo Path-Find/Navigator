@@ -64,13 +64,6 @@ export const RoleModelDetail: React.FC<RoleModelDetailProps> = ({
                     <div className="text-[10px] text-neutral-400 font-bold uppercase tracking-widest mb-1">Added On</div>
                     <div className="text-sm font-bold text-neutral-700 dark:text-neutral-300">{new Date(roleModel.dateAdded).toLocaleDateString()}</div>
                 </div>
-                <div className="p-4 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg border border-neutral-100 dark:border-neutral-700">
-                    <div className="text-[10px] text-neutral-400 font-bold uppercase tracking-widest mb-1">Verification Status</div>
-                    <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span className="text-sm font-bold">Verified LinkedIn Pattern</span>
-                    </div>
-                </div>
             </div>
         </div>
     );
