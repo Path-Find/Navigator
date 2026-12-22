@@ -81,7 +81,8 @@ export const incrementAnalysisCount = async (userId: string): Promise<void> => {
 export const checkInterviewLimit = async (userId: string): Promise<UsageLimitResult> => {
     try {
         const stats = await getUsageStats(userId);
-        if (stats.tier === 'admin' || stats.tier === 'tester') return { allowed: true };
+        // Usage we couldn't read isn't a reached limit; the server still enforces its own.
+        if (stats.isFallback || stats.tier === 'admin' || stats.tier === 'tester') return { allowed: true };
 
         if (stats.monthInterviews >= stats.interviewLimit) {
             return {
@@ -104,7 +105,8 @@ export const checkInterviewLimit = async (userId: string): Promise<UsageLimitRes
 export const checkRoleModelLimit = async (userId: string): Promise<UsageLimitResult> => {
     try {
         const stats = await getUsageStats(userId);
-        if (stats.tier === 'admin' || stats.tier === 'tester') return { allowed: true };
+        // Usage we couldn't read isn't a reached limit; the server still enforces its own.
+        if (stats.isFallback || stats.tier === 'admin' || stats.tier === 'tester') return { allowed: true };
 
         if (stats.roleModelCount >= stats.roleModelLimit) {
             return {
