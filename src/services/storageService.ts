@@ -1,3 +1,4 @@
+import { toCloudAnalysis } from './storage/tailoredText';
 import { dataClient } from '../lib/data-client';
 import { authClient } from '../lib/auth-client';
 import { Vault, getUserId } from './storage/storageCore';
@@ -68,7 +69,7 @@ export const Storage = {
                     original_text: job.description,
                     location: job.analysis?.distilledJob?.location || job.location,
                     url: job.url,
-                    analysis: job.analysis,
+                    analysis: toCloudAnalysis(job),
                     canonical_role: job.analysis?.distilledJob?.canonicalTitle,
                     status: (job.status === 'analyzing' || !job.status) ? 'saved' : job.status,
                     resume_id: job.resumeId,

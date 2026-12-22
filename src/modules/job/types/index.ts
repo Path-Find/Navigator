@@ -70,6 +70,7 @@ export interface JobAnalysis {
     resumeTailoringInstructions?: string[];
     coverLetterTailoringInstructions?: string[];
     recommendedBlockIds?: string[]; // New: AI tells us exactly which blocks to keep
+    tailored?: { summary?: string; bullets?: Record<string, string[]>; counts?: Record<string, number> }; // Only in the database copy; see tailoredText.ts
     internalAnalysis?: string; // New: Private scratchpad for AI "thinking" & logic checks
     selectedAcademicEvidence?: string[]; // Relevant transcript facts selected for downstream writing
 }
@@ -98,7 +99,7 @@ export interface SavedJob {
     coverLetter?: string;
     coverLetterCritique?: string | CoverLetterCritique;
 
-    // Hyper-Tailored Resume (Ephemeral)
+    // Hyper-Tailored Resume
     // Key = Block ID, Value = Rewritten Bullets
     tailoredResumes?: Record<string, string[]>;
     tailoredSummary?: string;
