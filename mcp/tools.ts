@@ -28,7 +28,7 @@ import {
     formatJourneyContext,
     formatVerifiedSkills,
 } from '../src/services/candidateProfileContext';
-import type { CustomSkill, DistilledJob, JobAnalysis, ResumeProfile, Transcript } from '../src/types';
+import type { CustomSkill, DistilledJob, ExperienceBlock, JobAnalysis, ResumeProfile, Transcript } from '../src/types';
 
 /** Runs one parameterised statement and returns its rows. */
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -63,6 +63,16 @@ interface Profile {
 const jobId = z.string().uuid().describe('Job ID from list_jobs or save_job');
 const text = (max: number) => z.string().trim().min(1).max(max);
 const lines = z.array(text(2000)).max(20);
+const resumeEntry = z.object({
+    id: text(100).optional().describe('ID of the entry to change, from get_profile. Leave out to add a new entry.'),
+    type: z.enum(['summary', 'work', 'education', 'project', 'skill', 'volunteer', 'other']).optional(),
+    title: text(300).optional().describe('Job title, degree or project name'),
+    organization: z.string().trim().max(300).optional(),
+    dateRange: z.string().trim().max(100).optional().describe('For example "Sep 2024 – Aug 2025", or "Sep 2024 – Present" for something current'),
+    bullets: lines.optional().describe('Replaces every bullet of the entry'),
+    isVisible: z.boolean().optional().describe('false keeps the entry but leaves it out of the resume, scores and letters'),
+});
+type ResumeEntry = z.infer<typeof resumeEntry>;
 
 const requirement = z.object({
     text: text(1000),
@@ -253,6 +263,49 @@ export function createTools(query: Query) {
                 );
                 if (!rows[0]) throw new Error('No remembered fact with that ID. Use get_profile to find it.');
                 return { forgotten: factId };
+            },
+        },
+
+        save_resume_entries: {
+            description: "Add entries to the user's resume, or change existing ones. Only the fields you pass change. Use facts the user gave you or that come from their own documents, keep their wording, and never guess dates or numbers. Read get_profile first, so you change an entry instead of adding it twice.",
+            annotations: { ...writes, destructiveHint: true },
+            input: z.object({ entries: z.array(resumeEntry).min(1).max(30) }),
+            run: async ({ entries }: { entries: ResumeEntry[] }) => {
+                const me = await owner();
+                const [resume] = await getResumes(me.id);
+                if (!resume) throw new Error('Navigator has no resume yet. Add one in the app first.');
+
+                const existing = new Map((resume.blocks ?? []).map(block => [block.id, block]));
+                const changes: Record<string, Partial<ExperienceBlock>> = {};
+                const added: ExperienceBlock[] = [];
+                for (const { id, ...fields } of entries) {
+                    if (id) {
+                        if (!existing.has(id)) throw new Error(`No resume entry with ID ${id}. Use get_profile to find it.`);
+                        if (changes[id]) throw new Error(`Entry ${id} is listed twice.`);
+                        if (Object.values(fields).every(value => value === undefined)) throw new Error(`Nothing to change for entry ${id}.`);
+                        changes[id] = fields;
+                    } else {
+                        if (!fields.type || !fields.title) throw new Error('A new entry needs a type and a title.');
+                        added.push({
+                            id: randomUUID(), type: fields.type, title: fields.title, organization: fields.organization ?? '',
+                            dateRange: fields.dateRange ?? '', bullets: fields.bullets ?? [], isVisible: fields.isVisible ?? true,
+                        });
+                    }
+                }
+                const summaries = [...[...existing.values()].map(block => changes[block.id]?.type ?? block.type), ...added.map(block => block.type)]
+                    .filter(type => type === 'summary').length;
+                if (summaries > 1) throw new Error('A resume has one summary. Change the existing one by its ID.');
+
+                const rows = await query(
+                    `UPDATE resumes SET content = jsonb_set(content, '{blocks}',
+                        (SELECT coalesce(jsonb_agg(block || coalesce($3::jsonb->(block->>'id'), '{}') ORDER BY position), '[]')
+                         FROM jsonb_array_elements(coalesce(nullif(content->'blocks', 'null'), '[]')) WITH ORDINALITY AS item(block, position))
+                        || $4::jsonb)
+                     WHERE user_id = $1 AND profile_id = $2 RETURNING content->'blocks' AS blocks`,
+                    [me.id, resume.id, JSON.stringify(changes), JSON.stringify(added)],
+                );
+                const saved = new Set([...Object.keys(changes), ...added.map(block => block.id)]);
+                return { saved: ((rows[0]?.blocks ?? []) as ExperienceBlock[]).filter(block => saved.has(block.id)) };
             },
         },
 

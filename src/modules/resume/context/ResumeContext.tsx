@@ -38,6 +38,9 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const [resumes, setResumesState] = useState<ResumeProfile[]>([]);
     // Always the latest list, so back-to-back saves do not undo each other.
     const resumesRef = useRef<ResumeProfile[]>([]);
+    // What this tab last loaded or saved, to tell its own changes from ones made elsewhere.
+    const syncedRef = useRef<ResumeProfile[]>([]);
+    const saveQueueRef = useRef<Promise<void> | null>(null);
     // Saving is only safe once the stored resumes have been read.
     const hasLoadedRef = useRef(false);
     const setResumes = useCallback((next: ResumeProfile[]) => {
@@ -56,6 +59,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         Storage.getResumes().then(loadedResumes => {
             if (mounted) {
                 hasLoadedRef.current = true;
+                syncedRef.current = loadedResumes;
                 setResumes(loadedResumes);
                 setIsLoading(false);
             }
@@ -95,6 +99,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
                         const updatedResumes = await Storage.addResume(newResume);
                         hasLoadedRef.current = true;
+                        syncedRef.current = updatedResumes;
                         setResumes(updatedResumes);
                         resolve();
                     } catch (err) {
@@ -120,15 +125,28 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             showError("Your resume hasn't loaded, so changes can't be saved. Please refresh.");
             return false;
         }
-        const before = resumesRef.current;
-        const changedById = new Map(changed.map(resume => [resume.id, resume]));
-        const existingIds = new Set(resumesRef.current.map(resume => resume.id));
-        setResumes([
-            ...resumesRef.current.map(resume => changedById.get(resume.id) ?? resume),
-            ...changed.filter(resume => !existingIds.has(resume.id)),
-        ]);
+        const withChanges = (list: ResumeProfile[]) => {
+            const changedById = new Map(changed.map(resume => [resume.id, resume]));
+            const existingIds = new Set(list.map(resume => resume.id));
+            return [
+                ...list.map(resume => changedById.get(resume.id) ?? resume),
+                ...changed.filter(resume => !existingIds.has(resume.id)),
+            ];
+        };
+        setResumes(withChanges(resumesRef.current));
+        // One at a time: each save compares against what the one before it stored.
+        const store = async () => {
+            await Storage.saveResumes(changed, syncedRef.current);
+            syncedRef.current = withChanges(syncedRef.current);
+        };
+        // With nothing waiting it starts right away, so an edit made while leaving the page still saves.
+        const save = saveQueueRef.current ? saveQueueRef.current.then(store) : store();
+        const settled: Promise<void> = save.catch(() => undefined).then(() => {
+            if (saveQueueRef.current === settled) saveQueueRef.current = null;
+        });
+        saveQueueRef.current = settled;
         try {
-            await Storage.saveResumes(changed, before);
+            await save;
             return true;
         } catch (err) {
             // Keep the edit on screen so it is not lost.
