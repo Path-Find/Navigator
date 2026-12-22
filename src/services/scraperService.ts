@@ -1,6 +1,7 @@
 import { authClient } from '../lib/auth-client';
 import type { JobFeedItem } from '../types';
 import { LocalStorage } from '../utils/localStorage';
+import { getUserFriendlyError } from '../utils/errorMessages';
 import { CONTENT_VALIDATION, STORAGE_KEYS } from '../constants';
 
 // Domains that render entirely via JavaScript — server-side scraping always returns an empty shell
@@ -17,6 +18,22 @@ const KNOWN_JS_ONLY_DOMAINS = [
     'bamboohr.com',
     'smartrecruiters.com',
 ];
+
+/** What to tell someone whose job link couldn't be read. */
+export const getScrapeErrorMessage = (error: unknown): string => {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg === 'DOMAIN_BLOCKED') return 'This domain has a high failure rate for automatic scraping. Please paste the job description below.';
+    if (msg.includes("can't be read automatically")) return msg;
+    if (/sign in again/i.test(msg)) return 'Your session has expired. Please sign in again.';
+    if (/_(limit_reached|limit|exceeded|unverified)$/i.test(msg)) return getUserFriendlyError(msg);
+    if (msg.includes('403') || msg.includes('Forbidden')) return 'This site blocks automated access. Please paste the job description below.';
+    if (msg.includes('timeout')) return 'The connection timed out. Please paste the job description below.';
+    return "We couldn't reach that URL. Please paste the job description below.";
+};
+
+/** Adds the https:// people leave off when typing a link. */
+export const withScheme = (input: string): string =>
+    /^https?:\/\//i.test(input) || !input.includes('.') || /\s/.test(input) ? input : `https://${input}`;
 
 export const ScraperService = {
     async getFeed(): Promise<JobFeedItem[]> {
@@ -65,7 +82,7 @@ export const ScraperService = {
     async scrapeJobContent(targetUrl: string): Promise<string> {
         try {
             const hostname = new URL(targetUrl).hostname.replace('www.', '').toLowerCase();
-            if (KNOWN_JS_ONLY_DOMAINS.some(d => hostname.endsWith(d))) {
+            if (KNOWN_JS_ONLY_DOMAINS.some(d => hostname === d || hostname.endsWith(`.${d}`))) {
                 throw new Error("This site uses JavaScript to load job details and can't be read automatically. Please paste the job description below.");
             }
         } catch (e) {
@@ -75,6 +92,10 @@ export const ScraperService = {
         if (!this.isUrlScrapable(targetUrl)) {
             throw new Error("DOMAIN_BLOCKED");
         }
+
+        // Only a page we couldn't read counts against its site. Being signed out,
+        // offline or over a limit says nothing about the site.
+        let siteFailed = false;
 
         // Use a Vercel Function for secure, server-side scraping
         try {
@@ -96,10 +117,12 @@ export const ScraperService = {
 
             if (!fnResponse.ok) {
                 console.error("Function error:", data);
-                throw new Error(`Failed to scrape job content: ${data?.error || 'Unknown error'}`);
+                siteFailed = fnResponse.status === 400;
+                throw new Error(data?.reason || `Failed to scrape job content: ${data?.error || 'Unknown error'}`);
             }
 
             if (!data?.text || data.text.length < CONTENT_VALIDATION.MIN_SCRAPED_TEXT_LENGTH) {
+                siteFailed = true;
                 throw new Error("Scraped content is too short or empty. The job posting may not be accessible.");
             }
 
@@ -107,7 +130,7 @@ export const ScraperService = {
             return data.text;
         } catch (error) {
             console.error("Job scraping failed:", error);
-            this.recordScrapeOutcome(targetUrl, false);
+            if (siteFailed) this.recordScrapeOutcome(targetUrl, false);
             throw error instanceof Error ? error : new Error("Failed to scrape job content");
         }
     },
