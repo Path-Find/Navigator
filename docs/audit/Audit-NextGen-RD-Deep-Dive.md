@@ -261,6 +261,6 @@ Treating this layer with the same engineering rigor that was applied to the Stor
 **Related Documents**:
 - [Audit-Gemini-Proxy-Deep-Dive.md](./Audit-Gemini-Proxy-Deep-Dive.md)
 - [Audit-Storage-Subsystem-Deep-Dive.md](./Audit-Storage-Subsystem-Deep-Dive.md)
-- [ROADMAP_NEXTGEN.md](./ROADMAP_NEXTGEN.md)
+- [ROADMAP_NEXTGEN.md](../NEXTGEN.md)
 
 *Produced via full reading of all six R&D service files, the calibration UI, key integration points in production hooks, modeling prompts, and cross-referenced schema/changelog context.*

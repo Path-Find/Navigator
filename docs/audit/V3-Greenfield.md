@@ -136,7 +136,7 @@ The product should help users move from "I have a career" to "I have clear optio
 
 ## Relationship to Other Documents
 
-- This document is the **V3 / future architecture** counterpart to the current [ROADMAP_V3.md](../ROADMAP_V3.md).
+- This document is the **V3 / future architecture** counterpart to the current [ROADMAP_V3.md](../roadmap/VISION.md).
 - Detailed tactical recommendations live in [recommendations.md](./recommendations.md).
 - Higher-level strategic considerations (measuring success, monetization, Testers system, etc.) live in [Strategic-Considerations.md](./Strategic-Considerations.md). All of this remains in the recommendations/planning layer only.
 - The analysis that led to these conclusions lives in the various subsystem deep-dive documents in this folder.

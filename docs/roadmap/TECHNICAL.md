@@ -46,6 +46,8 @@ Earlier evaluation: **DeepSeek** was considered for extraction and not adopted, 
 
 ## Maintenance
 
+- [ ] **Browser extension still uses Supabase**: that project is gone, so it can't sign in or save jobs. Move it to Neon Auth and the Data API.
+- [ ] **Checkout still uses Supabase**: `paymentService.ts` calls functions on the same retired project. Move them to `api/`.
 - [ ] **Inconsistent storage error handling**: Some methods throw, some silent-fail, some `console.error()`. Standardize so callers can rely on consistent error propagation.
 - [ ] **Mixed async/await and `.then()` chains**: Services mix patterns throughout, making error paths hard to follow. Standardize to async/await.
 - [ ] **In-app URL scraper fails ~99% of the time** (`scraperService.ts` / `api/scrape-jobs.ts`, `mode: 'text'`): plain server-side fetch + regex, no JS execution — fails on anything beyond the hardcoded ATS blocklist (most modern career pages, bot detection). The browser extension's `content/extractor.ts` already solves this correctly (reads the rendered DOM client-side, has a working Workday selector) but is a separate, opt-in flow. Options: add a headless-browser backend (Playwright, same approach as GovJobs/Feed's scraper), or lean into steering users toward the extension instead of fixing the backend path. Undecided — tabled 2026-07-18.
@@ -98,7 +100,6 @@ Earlier evaluation: **DeepSeek** was considered for extraction and not adopted, 
 ...
 - [x] **Large PDF memory spike**: PDF extraction refactored to sequential processing (Mar 2026).
 - [x] **PDF parse silent failure**: Descriptive errors thrown and logged (Mar 2026).
-- [x] **Placeholder Supabase client**: Throws on startup in production if env vars missing (Mar 2026).
 - [x] **Incomplete `JobAnalysis` return**: Initializing defaults for all object fields (Mar 2026).
 - [x] **Toast ID collision**: Replaced `Date.now()` with `crypto.randomUUID()` (Mar 2026).
 - [x] **Case-sensitive bullet deduplication**: Normalized before dedup (Mar 2026).

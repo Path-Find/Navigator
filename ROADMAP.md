@@ -12,7 +12,7 @@ Navigator is an AI-powered career co-pilot that automates job monitoring, qualif
 
 ### Product & Platform
 - **[Product](docs/roadmap/PRODUCT.md)**: Browser extension, trust & verification, design, and data features.
-- **[Technical](docs/roadmap/TECHNICAL.md)**: Supabase migrations, infrastructure scaling, and feature wishlist.
+- **[Technical](docs/roadmap/TECHNICAL.md)**: AI models, infrastructure scaling, and feature wishlist.
 - **[Platform](docs/PLATFORM.md)**: Long-term platform intelligence and ecosystem initiatives.
 - **[Feedback](docs/FEEDBACK.md)**: Closing the loop — cover letter usage tracking and outcome nudges.
 
