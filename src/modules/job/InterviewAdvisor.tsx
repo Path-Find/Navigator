@@ -202,7 +202,10 @@ export const InterviewAdvisor: React.FC = () => {
         const job = jobs.find(j => j.id === selectedJobId);
         const submissionText = userResponse;
         setUserResponse('');
-        await submitResponse(currentQuestion.id, submissionText, job, resumes, skills);
+        if (!await submitResponse(currentQuestion.id, submissionText, job, resumes, skills)) {
+            setUserResponse(submissionText);
+            showError("Couldn't review that answer. Please submit it again.");
+        }
     };
 
     const isSessionLoading = mode === 'session' && sessionType && (

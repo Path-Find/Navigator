@@ -12,6 +12,7 @@ import { authClient } from '../../lib/auth-client';
 import { useToast } from '../../contexts/ToastContext';
 import { useUser } from '../../contexts/UserContext';
 import { ROUTES } from '../../constants';
+import { getUserFriendlyError } from '../../utils/errorMessages';
 
 type InterviewStep = 'intro' | 'interview' | 'summary';
 
@@ -34,7 +35,7 @@ export const SkillInterviewPage: React.FC = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const { handleInterviewComplete } = useSkillContext();
-    const { showInfo } = useToast();
+    const { showInfo, showError } = useToast();
     const { isAdmin, isLoading: isUserLoading } = useUser();
 
     // Accept array of skills from router state, enforced cap for quality
@@ -132,7 +133,7 @@ export const SkillInterviewPage: React.FC = () => {
             }, 800);
         } catch (error) {
             console.error('Failed to generate questions:', error);
-            setMessages([{ role: 'ai', content: "Unable to generate questions at this time. Please refresh and try again." }]);
+            showError(getUserFriendlyError(error));
         } finally {
             setIsLoading(false);
         }
@@ -164,20 +165,16 @@ export const SkillInterviewPage: React.FC = () => {
             );
 
             // Update skill scores
-            let updatedScores: Record<string, { demonstrated: number; total: number }> = {};
-            setSkillScores(prev => {
-                const updated = { ...prev };
-                analysis.skillResults.forEach(r => {
-                    if (updated[r.skill]) {
-                        updated[r.skill] = {
-                            demonstrated: updated[r.skill].demonstrated + (r.demonstrated ? 1 : 0),
-                            total: updated[r.skill].total + 1,
-                        };
-                    }
-                });
-                updatedScores = updated;
-                return updated;
+            const updatedScores = { ...skillScores };
+            analysis.skillResults.forEach(r => {
+                if (updatedScores[r.skill]) {
+                    updatedScores[r.skill] = {
+                        demonstrated: updatedScores[r.skill].demonstrated + (r.demonstrated ? 1 : 0),
+                        total: updatedScores[r.skill].total + 1,
+                    };
+                }
             });
+            setSkillScores(updatedScores);
 
             // Add AI feedback
             setMessages(prev => [...prev, {
