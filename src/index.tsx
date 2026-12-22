@@ -49,8 +49,8 @@ function EnvErrorPage({ errors }: { errors: string[] }) {
             <li>Navigate to Environment Variables</li>
             <li>Add the required variables:
               <ul className="ml-6 mt-1 space-y-1">
-                <li><code className="bg-neutral-200 dark:bg-neutral-600 px-1 rounded">VITE_SUPABASE_URL</code></li>
-                <li><code className="bg-neutral-200 dark:bg-neutral-600 px-1 rounded">VITE_SUPABASE_ANON_KEY</code></li>
+                <li><code className="bg-neutral-200 dark:bg-neutral-600 px-1 rounded">VITE_NEON_AUTH_URL</code></li>
+                <li><code className="bg-neutral-200 dark:bg-neutral-600 px-1 rounded">VITE_NEON_DATA_API_URL</code></li>
               </ul>
             </li>
             <li>Redeploy your application</li>
