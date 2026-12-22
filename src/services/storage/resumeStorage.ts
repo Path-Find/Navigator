@@ -16,10 +16,9 @@ export const ResumeStorage = {
             .eq('user_id', userId)
             .order('profile_id');
 
-        if (error) {
-            console.error('[ResumeStorage] Failed to fetch resumes:', error.message);
-            return [{ ...DEFAULT_PROFILE }];
-        }
+        // Never answer a failed read with a blank profile: callers would save it
+        // back over the real one.
+        if (error) throw new Error(`Failed to fetch resumes: ${error.message}`);
 
         if (!data || data.length === 0) return [{ ...DEFAULT_PROFILE }];
 
@@ -29,6 +28,7 @@ export const ResumeStorage = {
         });
     },
 
+    /** Writes the given profiles. Profiles that are not in the list are left alone. */
     async saveResumes(resumes: ResumeProfile[]) {
         const userId = await getUserId();
         if (!userId) return;
@@ -51,18 +51,7 @@ export const ResumeStorage = {
             ).then(({ error }) => { if (error) throw error; })
         );
 
-        // Delete rows for profiles that were removed from the array
-        const activeIds = updatedResumes.map(p => p.id);
-        const cleanup = withTimeout(
-            dataClient.from('resumes')
-                .delete()
-                .eq('user_id', userId)
-                .not('profile_id', 'in', `(${activeIds.map(id => `"${id}"`).join(',')})`)
-        ).then(({ error }) => {
-            if (error) console.error('[ResumeStorage] Failed to clean up removed resume profiles:', error);
-        });
-
-        await Promise.all([...upserts, cleanup]);
+        await Promise.all(upserts);
     },
 
     async addResume(profile: ResumeProfile) {
@@ -71,7 +60,9 @@ export const ResumeStorage = {
 
         const masterIsEmpty = existing.length === 0 || (existing.length === 1 && existing[0].blocks.length === 0);
         if (masterIsEmpty) {
-            updated = [profile];
+            // Fill the empty profile in place so its row is reused, not orphaned.
+            const master = existing[0] ?? DEFAULT_PROFILE;
+            updated = [{ ...master, name: profile.name, blocks: profile.blocks, importRevision: (master.importRevision || 0) + 1 }];
         } else {
             const master = existing[0];
             const newBlocks = [...master.blocks];

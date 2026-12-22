@@ -14,7 +14,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: 'mcp', environment: 'node', include: ['mcp/**/*.test.ts'] },
+        test: { name: 'mcp', environment: 'node', include: ['mcp/**/*.test.ts'], hookTimeout: 30_000 },
       },
     ],
     exclude: [

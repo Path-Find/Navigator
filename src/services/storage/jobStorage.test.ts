@@ -68,7 +68,7 @@ describe('JobStorage', () => {
 
         expect(Vault.modifySecure).toHaveBeenCalledWith(STORAGE_KEYS.JOBS_HISTORY, expect.any(Function));
         const transform = vi.mocked(Vault.modifySecure).mock.calls[0][1];
-        expect(transform([])).toEqual([mockJob]);
+        expect(transform([])).toEqual([{ ...mockJob, updatedAt: expect.any(Number) }]);
     });
 
     it('should update a job in local storage', async () => {
@@ -81,7 +81,7 @@ describe('JobStorage', () => {
 
         expect(Vault.modifySecure).toHaveBeenCalledWith(STORAGE_KEYS.JOBS_HISTORY, expect.any(Function));
         const transform = vi.mocked(Vault.modifySecure).mock.calls[0][1];
-        expect(transform([oldJob])).toEqual([updatedJob]);
+        expect(transform([oldJob])).toEqual([{ ...updatedJob, updatedAt: expect.any(Number) }]);
     });
 
     it('should delete a job from local storage', async () => {

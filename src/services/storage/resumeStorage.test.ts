@@ -1,164 +1,91 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ResumeStorage } from './resumeStorage';
-import { Vault, getUserId, areBlocksEqual } from './storageCore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResumeProfile } from '../../types';
 
-vi.mock('./storageCore', () => ({
-    Vault: {
-        getSecure: vi.fn(),
-        setSecure: vi.fn(),
-    },
+const db = vi.hoisted(() => ({
+    read: { data: [] as unknown[] | null, error: null as { message: string } | null },
+    upsert: vi.fn(),
+    delete: vi.fn(),
+}));
+vi.mock('./storageCore', async () => ({
     getUserId: vi.fn(),
-    areBlocksEqual: vi.fn(),
+    areBlocksEqual: (await import('./blockUtils')).areBlocksEqual,
+}));
+vi.mock('../../lib/data-client', () => ({
+    dataClient: {
+        from: () => ({
+            select: () => ({ eq: () => ({ order: () => Promise.resolve(db.read) }) }),
+            upsert: db.upsert,
+            delete: db.delete,
+        }),
+    },
 }));
 
-vi.mock('../../lib/data-client', () => {
-    const chain: any = {
-        select: vi.fn(),
-        insert: vi.fn(),
-        update: vi.fn(),
-        eq: vi.fn(),
-        order: vi.fn(),
-        limit: vi.fn(),
-        maybeSingle: vi.fn(),
-    };
-    Object.values(chain).forEach(fn => (fn as any).mockReturnValue(chain));
-    chain.maybeSingle.mockResolvedValue({ data: null, error: null });
-    chain.insert.mockResolvedValue({ error: null });
-    chain.update.mockResolvedValue({ error: null });
+import { ResumeStorage } from './resumeStorage';
+import { getUserId } from './storageCore';
 
-    return { dataClient: { from: vi.fn(() => chain) } };
+const block = { id: 'b1', type: 'work' as const, title: 'Dev', organization: 'Acme', dateRange: '2020', bullets: ['Built things'], isVisible: true };
+const profile = (id: string, extra: Partial<ResumeProfile> = {}): ResumeProfile => ({ id, name: `Profile ${id}`, blocks: [block], ...extra });
+const stored = (...profiles: ResumeProfile[]) => { db.read = { data: profiles.map(content => ({ profile_id: content.id, content })), error: null }; };
+const written = () => db.upsert.mock.calls.map(([row]) => row.content as ResumeProfile);
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getUserId).mockResolvedValue('user-1');
+    db.upsert.mockResolvedValue({ error: null });
+    stored();
 });
 
-vi.mock('../../utils/promiseUtils', () => ({
-    withTimeout: vi.fn((p: Promise<any>) => p),
-}));
-
-const DEFAULT_PROFILE: ResumeProfile = { id: 'primary', name: 'Primary Experience', blocks: [] };
-
-const makeProfile = (id: string, updatedAt = 0): ResumeProfile => ({
-    id,
-    name: 'Profile ' + id,
-    blocks: [{ id: 'b1', title: 'Dev', organization: 'Acme', dateRange: '2020', bullets: ['Built things'], isVisible: true }],
-    updatedAt,
-} as ResumeProfile);
-
-describe('ResumeStorage.getResumes', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
+describe('getResumes', () => {
+    it('gives a blank profile to signed-out and brand-new users', async () => {
+        expect(await ResumeStorage.getResumes()).toMatchObject([{ id: 'primary', blocks: [] }]);
         vi.mocked(getUserId).mockResolvedValue(undefined);
+        expect(await ResumeStorage.getResumes()).toMatchObject([{ id: 'primary', blocks: [] }]);
     });
 
-    it('returns default profile when vault is null (no local data)', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue(null);
-
-        const result = await ResumeStorage.getResumes();
-
-        expect(result).toEqual([DEFAULT_PROFILE]);
-    });
-
-    it('returns default profile when decryption fails (undefined)', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue(undefined as any);
-
-        const result = await ResumeStorage.getResumes();
-
-        expect(result).toEqual([DEFAULT_PROFILE]);
-    });
-
-    it('returns locally stored profiles when not logged in', async () => {
-        const profiles = [makeProfile('p1')];
-        vi.mocked(Vault.getSecure).mockResolvedValue(profiles);
-
-        const result = await ResumeStorage.getResumes();
-
-        expect(result).toEqual(profiles);
+    it('throws when the read fails instead of returning a blank profile', async () => {
+        db.read = { data: null, error: { message: 'offline' } };
+        await expect(ResumeStorage.getResumes()).rejects.toThrow('offline');
     });
 });
 
-describe('ResumeStorage.saveResumes', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
+describe('saveResumes', () => {
+    it('stamps and writes the given profile, and never deletes others', async () => {
+        await ResumeStorage.saveResumes([profile('p1')]);
+        expect(written()).toEqual([{ ...profile('p1'), updatedAt: expect.any(Number) }]);
+        expect(db.delete).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing when signed out', async () => {
         vi.mocked(getUserId).mockResolvedValue(undefined);
+        await ResumeStorage.saveResumes([profile('p1')]);
+        expect(db.upsert).not.toHaveBeenCalled();
     });
 
-    it('stamps updatedAt and persists locally', async () => {
-        const profiles = [makeProfile('p1', 0)];
-
-        await ResumeStorage.saveResumes(profiles);
-
-        expect(Vault.setSecure).toHaveBeenCalledOnce();
-        const saved = vi.mocked(Vault.setSecure).mock.calls[0][1] as ResumeProfile[];
-        expect(saved[0].updatedAt).toBeGreaterThan(0);
-    });
-
-    it('does not sync to cloud when no userId', async () => {
-        const { dataClient } = await import('../../lib/data-client');
-        vi.mocked(Vault.getSecure).mockResolvedValue(null);
-
-        await ResumeStorage.saveResumes([makeProfile('p1')]);
-
-        expect(dataClient.from).not.toHaveBeenCalled();
+    it('throws when the write fails', async () => {
+        db.upsert.mockResolvedValue({ error: new Error('denied') });
+        await expect(ResumeStorage.saveResumes([profile('p1')])).rejects.toThrow('denied');
     });
 });
 
-describe('ResumeStorage.addResume', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        vi.mocked(getUserId).mockResolvedValue(undefined);
+describe('addResume', () => {
+    it('writes nothing when the stored resume cannot be read', async () => {
+        db.read = { data: null, error: { message: 'offline' } };
+        await expect(ResumeStorage.addResume(profile('new'))).rejects.toThrow('offline');
+        expect(db.upsert).not.toHaveBeenCalled();
     });
 
-    it('throws when decryption fails', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue(undefined as any);
-
-        await expect(ResumeStorage.addResume(makeProfile('new'))).rejects.toThrow('Storage unavailable');
+    it('fills an empty stored profile in place', async () => {
+        stored(profile('primary', { blocks: [], importRevision: 2 }));
+        const [result] = await ResumeStorage.addResume(profile('new', { name: 'CV' }));
+        expect(result).toMatchObject({ id: 'primary', name: 'CV', blocks: [block], importRevision: 3 });
+        expect(written()).toHaveLength(1);
     });
 
-    it('stores the profile directly when vault is empty', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue([]);
-        const newProfile = makeProfile('new');
-
-        await ResumeStorage.addResume(newProfile);
-
-        expect(Vault.setSecure).toHaveBeenCalledWith(
-            expect.any(String),
-            [newProfile]
-        );
-    });
-
-    it('merges blocks into the master profile without duplicating', async () => {
-        const master = makeProfile('primary');
-        vi.mocked(Vault.getSecure).mockResolvedValue([master]);
-        // areBlocksEqual returns false → treat as new block
-        vi.mocked(areBlocksEqual).mockReturnValue(false);
-
-        const incoming = makeProfile('import');
-        await ResumeStorage.addResume(incoming);
-
-        const saved = vi.mocked(Vault.setSecure).mock.calls[0][1] as ResumeProfile[];
-        // Master profile should have gained the incoming block
-        expect(saved[0].blocks.length).toBe(
-            master.blocks.length + incoming.blocks.length
-        );
-    });
-
-    it('deduplicates bullets when blocks are considered equal', async () => {
-        const master = makeProfile('primary');
-        const incoming = {
-            ...makeProfile('import'),
-            blocks: [{
-                ...master.blocks[0],
-                bullets: ['Built things', 'New bullet'] // 'Built things' is a dupe
-            }]
-        };
-        vi.mocked(Vault.getSecure).mockResolvedValue([master]);
-        vi.mocked(areBlocksEqual).mockReturnValue(true); // same block
-
-        await ResumeStorage.addResume(incoming);
-
-        const saved = vi.mocked(Vault.setSecure).mock.calls[0][1] as ResumeProfile[];
-        const mergedBullets = saved[0].blocks[0].bullets;
-        const unique = new Set(mergedBullets.map((b: string) => b.trim().toLowerCase()));
-        expect(unique.size).toBe(mergedBullets.length);
-        expect(mergedBullets).toContain('New bullet');
+    it('merges new entries, and joins matching ones without repeating bullets', async () => {
+        stored(profile('primary'));
+        const other = { ...block, id: 'b2', title: 'Chef', organization: 'Cafe', dateRange: '2015' };
+        const [result] = await ResumeStorage.addResume(profile('new', { blocks: [{ ...block, bullets: ['built things ', 'New bullet'] }, other] }));
+        expect(result.blocks.map(b => b.title)).toEqual(['Dev', 'Chef']);
+        expect(result.blocks[0].bullets).toEqual(['Built things', 'New bullet']);
     });
 });

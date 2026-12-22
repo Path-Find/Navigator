@@ -218,27 +218,23 @@ describe('History', () => {
     expect(screen.getByText('45%')).toBeInTheDocument();
   });
 
-  it('should filter jobs by Applied status when the Applied tab is clicked', () => {
+  it('should filter jobs by Applied status when Applied is chosen', () => {
     renderHistory(mockJobs);
 
-    // "Applied" appears in both the filter tab and the status badge — click the button
-    const appliedTab = screen.getAllByRole('button', { name: /Applied/i })[0];
-    fireEvent.click(appliedTab);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'applied' } });
 
     // Only the applied job (Meta) should show
     expect(screen.queryByText('Software Engineer')).not.toBeInTheDocument();
     expect(screen.getByText('Frontend Developer')).toBeInTheDocument();
   });
 
-  it('should show all jobs when the All tab is clicked after a status filter', () => {
+  it('should show all jobs when All is chosen after a status filter', () => {
     renderHistory(mockJobs);
 
-    const appliedTab = screen.getAllByRole('button', { name: /Applied/i })[0];
-    fireEvent.click(appliedTab);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'applied' } });
     expect(screen.queryByText('Software Engineer')).not.toBeInTheDocument();
 
-    const allTab = screen.getAllByRole('button', { name: /^All/i })[0];
-    fireEvent.click(allTab);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'all' } });
     expect(screen.getByText('Software Engineer')).toBeInTheDocument();
     expect(screen.getByText('Frontend Developer')).toBeInTheDocument();
   });

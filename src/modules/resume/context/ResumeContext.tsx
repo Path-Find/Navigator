@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import type { ResumeProfile } from '../../../types';
 import { Storage } from '../../../services/storageService';
 import { parseResumeFile } from '../../../services/geminiService';
@@ -15,7 +15,6 @@ interface ResumeContextType {
     handleImportResume: (file: File) => Promise<void>;
     handleUpdateResume: (updatedResume: ResumeProfile) => Promise<void>;
     handleUpdateResumes: (resumes: ResumeProfile[]) => Promise<void>;
-    handleDeleteResume: (id: string) => Promise<void>;
     setImportError: (error: string | null) => void;
     clearImportError: () => void;
 }
@@ -31,9 +30,17 @@ export const useResumeContext = () => {
 };
 
 export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const { showSuccess, showError } = useToast();
+    const { showError } = useToast();
     const { user } = useUser();
-    const [resumes, setResumes] = useState<ResumeProfile[]>([]);
+    const [resumes, setResumesState] = useState<ResumeProfile[]>([]);
+    // Always the latest list, so back-to-back saves do not undo each other.
+    const resumesRef = useRef<ResumeProfile[]>([]);
+    // Saving is only safe once the stored resumes have been read.
+    const hasLoadedRef = useRef(false);
+    const setResumes = useCallback((next: ResumeProfile[]) => {
+        resumesRef.current = next;
+        setResumesState(next);
+    }, []);
     const [isParsingResume, setIsParsingResume] = useState(false);
     const [importError, setImportError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -42,8 +49,10 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     useEffect(() => {
         let mounted = true;
         setIsLoading(true);
+        hasLoadedRef.current = false;
         Storage.getResumes().then(loadedResumes => {
             if (mounted) {
+                hasLoadedRef.current = true;
                 setResumes(loadedResumes);
                 setIsLoading(false);
             }
@@ -82,6 +91,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                         };
 
                         const updatedResumes = await Storage.addResume(newResume);
+                        hasLoadedRef.current = true;
                         setResumes(updatedResumes);
                         resolve();
                     } catch (err) {
@@ -100,40 +110,32 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } finally {
             setIsParsingResume(false);
         }
-    }, [showError]);
+    }, [setResumes, showError]);
 
-    const handleUpdateResume = useCallback(async (updatedResume: ResumeProfile) => {
+    const handleUpdateResumes = useCallback(async (changed: ResumeProfile[]) => {
+        if (!hasLoadedRef.current) {
+            showError("Your resume hasn't loaded, so changes can't be saved. Please refresh.");
+            return;
+        }
+        const changedById = new Map(changed.map(resume => [resume.id, resume]));
+        const existingIds = new Set(resumesRef.current.map(resume => resume.id));
+        setResumes([
+            ...resumesRef.current.map(resume => changedById.get(resume.id) ?? resume),
+            ...changed.filter(resume => !existingIds.has(resume.id)),
+        ]);
         try {
-            const newResumes = resumes.map(r => r.id === updatedResume.id ? updatedResume : r);
-            setResumes(newResumes);
-            await Storage.saveResumes(newResumes);
+            await Storage.saveResumes(changed);
         } catch (err) {
-            console.error("Failed to update resume:", err);
+            // Keep the edit on screen so it is not lost; the next save sends it again.
+            console.error("Failed to save resumes:", err);
             showError("Failed to save resume changes");
         }
-    }, [resumes, showError]);
+    }, [setResumes, showError]);
 
-    const handleUpdateResumes = useCallback(async (newResumes: ResumeProfile[]) => {
-        try {
-            setResumes(newResumes);
-            await Storage.saveResumes(newResumes);
-        } catch (err) {
-            console.error("Failed to save resumes:", err);
-            showError("Failed to save changes");
-        }
-    }, [showError]);
-
-    const handleDeleteResume = useCallback(async (id: string) => {
-        try {
-            const newResumes = resumes.filter(r => r.id !== id);
-            setResumes(newResumes);
-            await Storage.saveResumes(newResumes);
-            showSuccess("Resume deleted");
-        } catch (err) {
-            console.error("Failed to delete resume:", err);
-            showError("Failed to delete resume");
-        }
-    }, [resumes, showSuccess, showError]);
+    const handleUpdateResume = useCallback(
+        (updatedResume: ResumeProfile) => handleUpdateResumes([updatedResume]),
+        [handleUpdateResumes]
+    );
 
     const clearImportError = useCallback(() => {
         setImportError(null);
@@ -148,7 +150,6 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             handleImportResume,
             handleUpdateResume,
             handleUpdateResumes,
-            handleDeleteResume,
             setImportError,
             clearImportError
         }}>
