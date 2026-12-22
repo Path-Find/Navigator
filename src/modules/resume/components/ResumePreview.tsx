@@ -8,13 +8,10 @@ interface ResumePreviewProps {
 const cleanText = (text: string) => {
     if (!text) return text;
     return text
-        .replace(/f i /g, 'fi')
-        .replace(/f l /g, 'fl')
-        .replace(/fi /g, 'fi')
-        .replace(/fl /g, 'fl')
-        .replace(/ti /g, 'ti')
-        .replace(/ff /g, 'ff')
-        .replace(/ft /g, 'ft')
+        // PDF imports can split joined letters off a word ("fi eld", "f i nance").
+        // Only join a stray pair, never the end of a real word ("staff members").
+        .replace(/f ([il]) (?=[a-z])/g, 'f$1')
+        .replace(/(?<![\w-])(fi|fl|ff|ti) (?=[a-z])/g, '$1')
         .replace(/\s+/g, ' ')
         .trim();
 };
@@ -75,7 +72,7 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks }) => {
     };
 
     return (
-        <div className="bg-white dark:bg-neutral-900 p-12 rounded-2xl shadow-sm border border-neutral-100 dark:border-neutral-800 min-h-[1056px] w-full max-w-[816px] mx-auto font-sans">
+        <div className="print:border-0 print:rounded-none print:shadow-none print:p-0 print:min-h-0 bg-white dark:bg-neutral-900 p-12 rounded-2xl shadow-sm border border-neutral-100 dark:border-neutral-800 min-h-[1056px] w-full max-w-[816px] mx-auto font-sans">
             {/* Header / Summary */}
             {summary && (
                 <div className="mb-10">
