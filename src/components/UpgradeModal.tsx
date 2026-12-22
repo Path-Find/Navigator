@@ -112,7 +112,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ limitInfo, onClose, 
             <div className={`bg-white dark:bg-[#0a0a0a] rounded-[2.5rem] shadow-2xl ${view === 'compare' ? 'max-w-5xl' : 'max-w-md'} w-full relative animate-in zoom-in-95 fade-in duration-300 border border-neutral-200 dark:border-neutral-800 flex flex-col max-h-[90vh]`}>
 
                 {/* Close Button */}
-                <button
+                <button aria-label="Close"
                     onClick={onClose}
                     className="absolute top-6 right-8 text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors z-10"
                 >

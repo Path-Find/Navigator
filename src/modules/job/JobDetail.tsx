@@ -184,7 +184,7 @@ export const JobDetail: React.FC = () => {
                 </div>
             )}
             <div className="relative flex items-center">
-                <select
+                <select aria-label="Application status"
                     value={job.status}
                     onChange={async (e) => {
                         const updated = { ...job, status: e.target.value as SavedJob['status'] };
@@ -206,7 +206,7 @@ export const JobDetail: React.FC = () => {
                 <ChevronDown className="absolute right-2 w-3 h-3 text-neutral-400 pointer-events-none" />
             </div>
             {job.url && (
-                <Button
+                <Button aria-label="Open original posting"
                     variant="secondary"
                     size="sm"
                     icon={<ExternalLink className="w-4 h-4" />}

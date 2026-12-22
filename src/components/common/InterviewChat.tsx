@@ -282,7 +282,7 @@ export const InterviewChat: React.FC<InterviewChatProps> = ({
                                 />
 
                                 <div className="absolute right-2.5 bottom-2.5 flex items-center gap-3">
-                                    <button
+                                    <button aria-label="Send"
                                         onClick={onSubmit}
                                         disabled={!inputValue.trim() || inputDisabled}
                                         className="w-9 h-9 rounded-full flex items-center justify-center transition-all disabled:opacity-30 bg-neutral-600 hover:bg-neutral-700 text-white shadow-lg shadow-neutral-500/20 active:scale-95"

@@ -36,17 +36,18 @@ export const StandardSearchBar: React.FC<StandardSearchBarProps> = ({
 
     return (
         <div className={`flex flex-col md:flex-row items-stretch gap-2 w-full ${className}`}>
-            <div className={`relative group flex-1 w-full min-w-0 flex items-center bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl h-10 transition-all shadow-xl shadow-neutral-900/5 dark:shadow-black/20 focus-within:ring-4 ${focusColors[themeColor]}`}>
+            <div className={`relative group shrink-0 md:shrink md:flex-1 w-full min-w-0 flex items-center bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl h-10 transition-all shadow-xl shadow-neutral-900/5 dark:shadow-black/20 focus-within:ring-4 ${focusColors[themeColor]}`}>
                 <Search className={`absolute left-6 w-5 h-5 text-neutral-400 ${iconFocusColor[themeColor]} transition-colors z-10`} />
                 <input
                     type="text"
+                    aria-label={placeholder}
                     placeholder={placeholder}
                     value={value}
                     onChange={(e) => onChange(e.target.value)}
                     className="w-full bg-transparent border-none h-full py-0 pl-15 pr-12 text-sm font-medium focus:outline-none focus:ring-0 text-neutral-900 dark:text-white placeholder:text-neutral-400"
                 />
                 {value && (
-                    <button
+                    <button aria-label="Clear search"
                         onClick={() => onChange('')}
                         className="absolute right-5 top-1/2 -translate-y-1/2 p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-full text-neutral-400 hover:text-neutral-600 transition-all z-10"
                     >

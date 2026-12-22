@@ -104,7 +104,7 @@ export const CourseRegistry: React.FC<CourseRegistryProps> = ({
                                             Add
                                         </Button>
                                         <div className="w-px h-4 bg-neutral-100 dark:bg-neutral-800 mx-1" />
-                                        <Button
+                                        <Button aria-label="Delete semester"
                                             onClick={() => deleteSemester(i)}
                                             variant="subtle"
                                             size="sm"
