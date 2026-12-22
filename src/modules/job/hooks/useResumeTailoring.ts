@@ -10,6 +10,14 @@ import { RdFeedbackService } from '../../../services/ai/rd/feedbackService';
 import { RdEmbeddingService } from '../../../services/ai/rd/embeddingService';
 import { useUser } from '../../../contexts/UserContext';
 
+const withTailored = (bullets: Record<string, string[]>) => (current: SavedJob): Partial<SavedJob> => ({
+    tailoredResumes: { ...current.tailoredResumes, ...bullets },
+    tailorCounts: {
+        ...current.tailorCounts,
+        ...Object.fromEntries(Object.keys(bullets).map(id => [id, (current.tailorCounts?.[id] || 0) + 1])),
+    },
+});
+
 export const useResumeTailoring = (
     job: SavedJob,
     onUpdateJob: (job: SavedJob) => void,
@@ -40,20 +48,7 @@ export const useResumeTailoring = (
             const instructions = analysis.resumeTailoringInstructions || analysis.tailoringInstructions || [];
             const tailoredBullets = await tailorExperienceBlock(block, textToUse, instructions, job.id);
 
-            const updatedJob: SavedJob = {
-                ...job,
-                tailoredResumes: {
-                    ...(job.tailoredResumes || {}),
-                    [block.id]: tailoredBullets
-                },
-                tailorCounts: {
-                    ...(job.tailorCounts || {}),
-                    [block.id]: currentCount + 1
-                }
-            };
-
-            await Storage.updateJob(updatedJob);
-            onUpdateJob(updatedJob);
+            onUpdateJob(await Storage.patchJob(job, withTailored({ [block.id]: tailoredBullets })));
 
             if (isNextGen && user) {
                 RdFeedbackService.captureSignal(user.id, {
@@ -96,12 +91,11 @@ export const useResumeTailoring = (
         }
 
         setBulkTailoringProgress({ current: 0, total: untailored.length });
-        let currentJob = { ...job };
+        const tailored: Record<string, string[]> = {};
 
         try {
             for (let i = 0; i < untailored.length; i++) {
                 const block = untailored[i];
-                const currentCount = currentJob.tailorCounts?.[block.id] || 0;
                 setBulkTailoringProgress({ current: i + 1, total: untailored.length });
                 setTailoringBlockId(block.id);
 
@@ -110,27 +104,17 @@ export const useResumeTailoring = (
                     analysis.selectedAcademicEvidence || []
                 );
                 const instructions = analysis.resumeTailoringInstructions || analysis.tailoringInstructions || [];
-                const tailoredBullets = await tailorExperienceBlock(block, textToUse, instructions, currentJob.id);
-
-                currentJob = {
-                    ...currentJob,
-                    tailoredResumes: {
-                        ...(currentJob.tailoredResumes || {}),
-                        [block.id]: tailoredBullets
-                    },
-                    tailorCounts: {
-                        ...(currentJob.tailorCounts || {}),
-                        [block.id]: currentCount + 1
-                    }
-                };
+                tailored[block.id] = await tailorExperienceBlock(block, textToUse, instructions, job.id);
             }
-
-            await Storage.updateJob(currentJob);
-            onUpdateJob(currentJob);
         } catch (err) {
-            await Storage.updateJob(currentJob);
-            onUpdateJob(currentJob);
             showError("Bulk tailoring stopped: " + getUserFriendlyError(err));
+        }
+
+        // Keep whatever finished, even if a later block failed.
+        try {
+            if (Object.keys(tailored).length > 0) onUpdateJob(await Storage.patchJob(job, withTailored(tailored)));
+        } catch (err) {
+            showError("Failed to save tailored bullets: " + getUserFriendlyError(err));
         } finally {
             setTailoringBlockId(null);
             setBulkTailoringProgress(null);
@@ -140,16 +124,16 @@ export const useResumeTailoring = (
     const handleResetBlock = useCallback(async (blockId: string) => {
         if (!job.tailoredResumes?.[blockId]) return;
 
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { [blockId]: _removed, ...remaining } = job.tailoredResumes;
-        const updatedJob: SavedJob = {
-            ...job,
-            tailoredResumes: Object.keys(remaining).length > 0 ? remaining : undefined
-        };
-
-        await Storage.updateJob(updatedJob);
-        onUpdateJob(updatedJob);
-    }, [job, onUpdateJob]);
+        try {
+            onUpdateJob(await Storage.patchJob(job, current => {
+                const remaining = { ...current.tailoredResumes };
+                delete remaining[blockId];
+                return { tailoredResumes: Object.keys(remaining).length > 0 ? remaining : undefined };
+            }));
+        } catch (err) {
+            showError("Failed to reset: " + getUserFriendlyError(err));
+        }
+    }, [job, onUpdateJob, showError]);
 
     return {
         tailoringBlockId,

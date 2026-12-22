@@ -181,6 +181,18 @@ export const JobStorage = {
         return updated;
     },
 
+    /**
+     * Saves only the given fields onto the job as it is now. Use this when slow work
+     * finishes, so edits made in the meantime aren't replaced by an older copy.
+     */
+    async patchJob(job: SavedJob, change: (current: SavedJob) => Partial<SavedJob>): Promise<SavedJob> {
+        const saved = await Vault.getSecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY);
+        const current = saved?.find(j => j.id === job.id) ?? job;
+        const patched = { ...current, ...change(current) };
+        await JobStorage.updateJob(patched);
+        return patched;
+    },
+
     async updateJob(updatedJob: SavedJob) {
         const userId = await getUserId();
         

@@ -229,8 +229,7 @@ export const useCoverLetterEditor = ({
                     analysis.distilledJob
                 );
 
-                const updated = {
-                    ...localJob,
+                const updated = await Storage.patchJob(localJob, () => ({
                     coverLetter: result.text,
                     initialCoverLetter: result.text,
                     promptVersion: result.promptVersion,
@@ -245,9 +244,7 @@ export const useCoverLetterEditor = ({
                         feedback: [],
                         strengths: []
                     },
-                };
-
-                await Storage.updateJob(updated);
+                }));
                 setLocalJob(updated);
                 onJobUpdate(updated);
                 EventService.trackUsage(TRACKING_EVENTS.COVER_LETTERS);
@@ -286,17 +283,14 @@ export const useCoverLetterEditor = ({
                     analysis.distilledJob
                 );
 
-                const updated = {
-                    ...localJob,
+                const updated = await Storage.patchJob(localJob, () => ({
                     coverLetter: letter,
                     initialCoverLetter: letter,
                     promptVersion: promptVersion,
                     coverLetterStyle: styleCategory,
                     coverLetterStyleLabel: styleLabel,
                     coverLetterCritique: undefined
-                };
-
-                await Storage.updateJob(updated);
+                }));
                 setLocalJob(updated);
                 onJobUpdate(updated);
                 EventService.trackUsage(TRACKING_EVENTS.COVER_LETTERS);
@@ -322,6 +316,8 @@ export const useCoverLetterEditor = ({
             promptVersion: variant.promptVersion,
             coverLetterStyle: variant.styleCategory,
             coverLetterStyleLabel: variant.styleLabel,
+            // The old critique was about the letter this one replaces.
+            coverLetterCritique: undefined,
         };
 
         setLocalJob(updated);

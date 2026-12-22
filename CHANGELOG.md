@@ -11,6 +11,11 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept job changes made while AI is working**: marking a job as applied while a letter, summary or score was being written could be undone when it finished.
+- **Left hidden resume entries out of a job's Resume tab**, and showed your resume there when no entries were recommended.
+- **Let you answer an interview question again when its feedback fails**: the session used to get stuck.
+- **Stopped reading "Internal" and "International" jobs as internships**: it could steer cover letters toward junior roles.
+- **Retried skill questions after a failure**: generic stand-ins were kept for 30 days.
 - **Fixed GPA for percentage grades**: they counted as zero, and so did passes, withdrawals and transfer credits.
 - **Fixed the last-two-years GPA**: it could use the oldest courses, and too few of them at schools where a course is worth 3 credits.
 - **Counted only earned credits toward a degree**: withdrawn and failed courses were included.
