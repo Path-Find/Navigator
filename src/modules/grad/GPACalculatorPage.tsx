@@ -1,14 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router';
 import { SharedPageLayout } from '../../components/common/SharedPageLayout';
 import { ROUTES } from '../../constants';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { GPACalculator } from './GPACalculator';
-import { useCoachContext } from '../career/context/CoachContext';
+import { Storage } from '../../services/storageService';
+import type { Transcript } from './types';
 
 export const GPACalculatorPage: React.FC = () => {
     const navigate = useNavigate();
-    const { transcript } = useCoachContext();
+    const [transcript, setTranscript] = useState<Transcript | null>(null);
+
+    useEffect(() => {
+        Storage.getTranscript().then(setTranscript);
+    }, []);
 
     return (
         <SharedPageLayout maxWidth="full" className="relative theme-edu" spacing="compact">

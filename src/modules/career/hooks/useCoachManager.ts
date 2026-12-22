@@ -4,8 +4,6 @@ import { Storage } from '../../../services/storageService';
 import { parseRoleModel, analyzeGap, analyzeRoleModelGap, generateRoadmap } from '../../../services/geminiService';
 import { ScraperService } from '../../../services/scraperService';
 import { useToast } from '../../../contexts/ToastContext';
-import { useLocalStorage } from '../../../hooks/useLocalStorage';
-import { STORAGE_KEYS } from '../../../constants';
 import { checkRoleModelLimit } from '../../../services/usageLimits';
 import { authClient } from '../../../lib/auth-client';
 
@@ -14,7 +12,7 @@ export const useCoachManager = () => {
 
     const [roleModels, setRoleModels] = useState<RoleModelProfile[]>([]);
     const [targetJobs, setTargetJobs] = useState<TargetJob[]>([]);
-    const [transcript, setTranscript] = useLocalStorage<Transcript | null>(STORAGE_KEYS.TRANSCRIPT_CACHE, null);
+    const [transcript, setTranscript] = useState<Transcript | null>(null);
     const [activeAnalysisIds, setActiveAnalysisIds] = useState<Set<string>>(new Set());
     const [isLoading, setIsLoading] = useState(true);
 
@@ -24,13 +22,15 @@ export const useCoachManager = () => {
         setIsLoading(true);
         (async () => {
             try {
-                const [loadedRoleModels, loadedTargetJobs] = await Promise.all([
+                const [loadedRoleModels, loadedTargetJobs, loadedTranscript] = await Promise.all([
                     Storage.getRoleModels(),
-                    Storage.getTargetJobs()
+                    Storage.getTargetJobs(),
+                    Storage.getTranscript()
                 ]);
                 if (mounted) {
                     setRoleModels(loadedRoleModels);
                     setTargetJobs(loadedTargetJobs);
+                    setTranscript(loadedTranscript);
                     setIsLoading(false);
                 }
             } catch (err) {
