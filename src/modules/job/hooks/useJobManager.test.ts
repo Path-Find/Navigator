@@ -1,0 +1,52 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { SavedJob } from '../types';
+
+const s = vi.hoisted(() => ({ user: { id: 'u' }, toast: { showError: vi.fn(), showInfo: vi.fn() }, load: vi.fn(), remove: vi.fn(), update: vi.fn(), navigate: vi.fn() }));
+vi.mock('react-router', () => ({ useNavigate: () => s.navigate }));
+vi.mock('../../../services/geminiService', () => ({ analyzeJobFit: async () => { throw new Error('busy'); } }));
+vi.mock('../../../services/scraperService', () => ({ ScraperService: {} }));
+vi.mock('../../../services/storageService', () => ({ Storage: { updateJob: s.update, deleteJob: s.remove } }));
+vi.mock('../../../services/ai/rd/feedbackService', () => ({ RdFeedbackService: {} }));
+vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => s.toast }));
+vi.mock('../../../contexts/UserContext', () => ({ useUser: () => ({ user: s.user, isAdmin: true }) }));
+vi.mock('../../../hooks/useNextGen', () => ({ useNextGen: () => false }));
+vi.mock('./useApplicationNudge', () => ({ useApplicationNudge: () => ({}) }));
+vi.mock('./useUsageLimits', () => ({ useUsageLimits: () => ({ setUsageStats: vi.fn() }) }));
+vi.mock('./useJobManagerHelpers', () => ({ loadInitialJobsAndUsage: s.load }));
+import { useJobManager } from './useJobManager';
+
+const scored = { id: '1', position: 'Planner', company: 'City', description: 'Plan', dateAdded: 1, status: 'saved', analysis: { compatibilityScore: 80 } } as unknown as SavedJob;
+const open = async (job: SavedJob) => {
+    s.load.mockResolvedValue({ jobs: [job] });
+    const { result } = renderHook(() => useJobManager());
+    await waitFor(() => expect(result.current.jobs).toHaveLength(1));
+    return result;
+};
+const analyze = (result: { current: ReturnType<typeof useJobManager> }, job: SavedJob) =>
+    act(async () => { await expect(result.current.handleAnalyzeJob(job, { resumes: [], skills: [] })).rejects.toThrow('busy'); });
+
+beforeEach(() => { vi.clearAllMocks(); s.update.mockResolvedValue([]); });
+
+it('keeps the earlier score when scoring again fails', async () => {
+    const result = await open(scored);
+    await analyze(result, scored);
+    expect(result.current.jobs[0]).toMatchObject({ status: 'saved', analysis: { compatibilityScore: 80 } });
+    expect(s.update).not.toHaveBeenCalled();
+});
+
+it('shows a first analysis that fails as an error', async () => {
+    const fresh = { ...scored, status: 'analyzing', analysis: undefined } as SavedJob;
+    const result = await open(fresh);
+    await analyze(result, fresh);
+    expect(result.current.jobs[0]).toMatchObject({ status: 'error', progressMessage: 'busy' });
+});
+
+it('puts a job back and says so when it cannot be deleted', async () => {
+    s.remove.mockRejectedValue(new Error('refused'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await open(scored);
+    await act(async () => { result.current.handleDeleteJob('1'); });
+    expect(result.current.jobs).toHaveLength(1);
+    expect(s.toast.showError).toHaveBeenCalledOnce();
+});

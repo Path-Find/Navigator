@@ -11,6 +11,13 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Made resume, history and job pages fit phones**: parts of them ran off the screen, including a job's status menu.
+- **Fixed the GPA calculator**: the page crashed when opened.
+- **Used your transcript in gap analysis**: the Coach never found the saved one.
+- **Kept your score when scoring again fails**: the job used to switch to an error screen.
+- **Kept "Present" on resume dates**: editing the start date of a current job could erase it. Marking a job as current now updates its dates too.
+- **Named icon buttons and menus for screen readers**: many were read out only as "button".
+- **Kept short acronyms in capitals**: GIS showed as "Gis".
 - **Fixed PDF download for resumes and cover letters**: the print dialog never opened, and the page behind it was blank.
 - **Stopped the resume preview joining words**: "staff members" showed as "staffmembers".
 - **Removed the job's location from your cover letter header**: it was shown as if it were your own.
