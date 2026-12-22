@@ -6,7 +6,7 @@ interface GPACalculatorProps {
     transcript: Transcript;
 }
 
-import { GPA_SCALES, getGradePoint } from './utils/gpaUtils';
+import { GPA_SCALES, getGradePoint, lastTwoYearsCredits, newestFirst } from './utils/gpaUtils';
 
 export const GPACalculator: React.FC<GPACalculatorProps> = ({ transcript }) => {
     const [selectedScale, setSelectedScale] = useState<keyof typeof GPA_SCALES>('OMSAS');
@@ -18,12 +18,12 @@ export const GPACalculator: React.FC<GPACalculatorProps> = ({ transcript }) => {
         let totalCredits = 0;
         const allGradedCourses: { points: number; credits: number }[] = [];
 
-        transcript.semesters.forEach(sem => {
+        newestFirst(transcript.semesters).forEach(sem => {
             sem.courses.forEach(c => {
-                const points = getGradePoint(c.grade, selectedScale);
+                const points = getGradePoint(c.grade || '', selectedScale);
                 const weight = c.credits || 0.5;
 
-                if (c.grade && !c.grade.toLowerCase().includes('progress')) {
+                if (points !== null) {
                     totalPoints += points * weight;
                     totalCredits += weight;
                     allGradedCourses.push({ points, credits: weight });
@@ -33,13 +33,13 @@ export const GPACalculator: React.FC<GPACalculatorProps> = ({ transcript }) => {
 
         const calculatedGPA = totalCredits > 0 ? totalPoints / totalCredits : 0;
 
-        // Calculate L2 (Last 10.0 credits)
+        // Calculate L2 (last two years)
         let l2Points = 0;
         let l2Credits = 0;
-        const reversedCourses = [...allGradedCourses].reverse();
-        for (const c of reversedCourses) {
-            if (l2Credits >= 10) break;
-            const creditsToTake = Math.min(c.credits, 10 - l2Credits);
+        const l2Limit = lastTwoYearsCredits(allGradedCourses.map(c => c.credits));
+        for (const c of allGradedCourses) {
+            if (l2Credits >= l2Limit) break;
+            const creditsToTake = Math.min(c.credits, l2Limit - l2Credits);
             l2Points += c.points * creditsToTake;
             l2Credits += creditsToTake;
         }
@@ -48,13 +48,14 @@ export const GPACalculator: React.FC<GPACalculatorProps> = ({ transcript }) => {
         return {
             cGPA: parseFloat(calculatedGPA.toFixed(2)),
             l2GPA: calculatedL2 ? parseFloat(calculatedL2.toFixed(2)) : null,
+            l2Limit,
             totalCredits
         };
     }, [transcript, selectedScale]);
 
     // 2. Simulator Logic (memoized)
     const requiredGPA = useMemo(() => {
-        if (stats.totalCredits === 0) return null;
+        if (stats.totalCredits === 0 || !(remainingCredits > 0)) return null;
 
         // Formula: (TargetAvg * FinalTotalCredits) - (CurrentAvg * CurrentCredits) / RemainingCredits
         const currentPoints = stats.cGPA * stats.totalCredits;
@@ -115,7 +116,7 @@ export const GPACalculator: React.FC<GPACalculatorProps> = ({ transcript }) => {
                         <div className="text-[10px] font-black tracking-widest opacity-80 mb-1">Last 2 Years (L2)</div>
                         <div className="text-4xl font-black">{stats.l2GPA ? stats.l2GPA.toFixed(2) : stats.cGPA.toFixed(2)}</div>
                     </div>
-                    <div className="text-[10px] font-bold opacity-70 mt-4 bg-white/20 px-2 py-1 rounded w-fit">Last 10 Credits</div>
+                    <div className="text-[10px] font-bold opacity-70 mt-4 bg-white/20 px-2 py-1 rounded w-fit">Last {stats.l2Limit} Credits</div>
                 </div>
             </div>
 
