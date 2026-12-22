@@ -28,6 +28,7 @@ import {
     formatJourneyContext,
     formatVerifiedSkills,
 } from '../src/services/candidateProfileContext';
+import { isCurrentEntry } from '../src/modules/resume/utils/currentEntry';
 import type { CustomSkill, DistilledJob, ExperienceBlock, JobAnalysis, ResumeProfile, Transcript } from '../src/types';
 
 /** Runs one parameterised statement and returns its rows. */
@@ -296,13 +297,21 @@ export function createTools(query: Query) {
                     .filter(type => type === 'summary').length;
                 if (summaries > 1) throw new Error('A resume has one summary. Change the existing one by its ID.');
 
+                // New dates that have an end also clear the app's "Current" mark.
+                const ended = Object.entries(changes).flatMap(([id, { dateRange }]) =>
+                    dateRange && !isCurrentEntry({ id, dateRange }) ? [id] : []);
+
                 const rows = await query(
-                    `UPDATE resumes SET content = jsonb_set(content, '{blocks}',
+                    `UPDATE resumes SET content = jsonb_set(
+                        CASE WHEN jsonb_typeof(content#>'{candidateProfile,currentBlockIds}') = 'array'
+                            THEN jsonb_set(content, '{candidateProfile,currentBlockIds}', (content#>'{candidateProfile,currentBlockIds}') - $5::text[])
+                            ELSE content END,
+                        '{blocks}',
                         (SELECT coalesce(jsonb_agg(block || coalesce($3::jsonb->(block->>'id'), '{}') ORDER BY position), '[]')
                          FROM jsonb_array_elements(coalesce(nullif(content->'blocks', 'null'), '[]')) WITH ORDINALITY AS item(block, position))
                         || $4::jsonb)
                      WHERE user_id = $1 AND profile_id = $2 RETURNING content->'blocks' AS blocks`,
-                    [me.id, resume.id, JSON.stringify(changes), JSON.stringify(added)],
+                    [me.id, resume.id, JSON.stringify(changes), JSON.stringify(added), ended],
                 );
                 const saved = new Set([...Object.keys(changes), ...added.map(block => block.id)]);
                 return { saved: ((rows[0]?.blocks ?? []) as ExperienceBlock[]).filter(block => saved.has(block.id)) };

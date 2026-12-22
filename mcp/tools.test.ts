@@ -176,6 +176,12 @@ describe('learning what the user wants', () => {
         expect(profile.candidateProfile.facts).toHaveLength(1);
     });
 
+    it('clears the current mark when an entry gets an end date', async () => {
+        await query(`UPDATE resumes SET content = content || '{"candidateProfile": {"signals": [], "stories": [], "currentBlockIds": ["work-1", "work-2"]}}'`);
+        await call('save_resume_entries', { entries: [{ id: 'work-1', dateRange: '2024 – 2025' }, { id: 'work-2', dateRange: '2020 – Present' }] });
+        expect((await call('get_profile')).resumes[0].candidateProfile.currentBlockIds).toEqual(['work-2']);
+    });
+
     it.each([
         ['an unknown entry', { id: 'nope', title: 'X' }, 'No resume entry'],
         ['an empty change', { id: 'work-1' }, 'Nothing to change'],

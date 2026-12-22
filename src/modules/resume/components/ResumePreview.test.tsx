@@ -9,3 +9,10 @@ it.each([
     render(<ResumePreview blocks={[{ id: '1', type: 'work', title: 'Planner', organization: 'City', dateRange: '2020', isVisible: true, bullets: [bullet] }]} />);
     expect(screen.getByText(shown)).toBeInTheDocument();
 });
+
+it('leaves out hidden entries and puts current, then recent, work first', () => {
+    const entry = (id: string, dateRange: string, isVisible = true) =>
+        ({ id, type: 'work' as const, title: id, organization: '', dateRange, bullets: [], isVisible });
+    render(<ResumePreview currentBlockIds={['Marked']} blocks={[entry('Old', '2015-2018'), entry('Hidden', '2019', false), entry('Recent', '2021-2025'), entry('Marked', '2020')]} />);
+    expect(screen.getAllByRole('heading', { level: 4 }).map(heading => heading.textContent)).toEqual(['Marked', 'Recent', 'Old']);
+});

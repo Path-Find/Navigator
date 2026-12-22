@@ -1,8 +1,10 @@
 import React from 'react';
+import { sortEntries } from '../constants';
 import type { ExperienceBlock } from '../types';
 
 interface ResumePreviewProps {
     blocks: ExperienceBlock[];
+    currentBlockIds?: string[];
 }
 
 const cleanText = (text: string) => {
@@ -16,7 +18,9 @@ const cleanText = (text: string) => {
         .trim();
 };
 
-export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks }) => {
+export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks: allBlocks, currentBlockIds }) => {
+    // Same order as the editor, without the entries that are hidden there.
+    const blocks = sortEntries(allBlocks.filter(block => block.isVisible !== false), currentBlockIds);
     const summary = blocks.find(b => b.type === 'summary');
     const workExperience = blocks.filter(b => b.type === 'work');
     const education = blocks.filter(b => b.type === 'education');
