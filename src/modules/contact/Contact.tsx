@@ -1,14 +1,32 @@
 import React, { useState } from 'react';
 import { MessageSquare, Send, User, AtSign, Building } from 'lucide-react';
 import { Alert } from '../../components/ui/Alert';
+import { getUserFriendlyError } from '../../utils/errorMessages';
 
 export const Contact: React.FC = () => {
-    const [notSent, setNotSent] = useState(false);
+    const [sending, setSending] = useState(false);
+    const [result, setResult] = useState<{ sent: boolean; message: string } | null>(null);
 
-    // Nothing receives these messages yet, so say so and keep what was typed.
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        setNotSent(true);
+        const form = e.currentTarget;
+        setSending(true);
+        setResult(null);
+        try {
+            const res = await fetch('/api/contact', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(Object.fromEntries(new FormData(form))),
+            });
+            const body = await res.json().catch(() => null) as { success?: boolean; error?: string } | null;
+            if (!res.ok || !body?.success) throw new Error(body?.error || 'Your message was not sent. Please try again.');
+            form.reset();
+            setResult({ sent: true, message: 'Thanks for reaching out.' });
+        } catch (err) {
+            setResult({ sent: false, message: getUserFriendlyError(err) });
+        } finally {
+            setSending(false);
+        }
     };
 
     return (
@@ -47,6 +65,8 @@ export const Contact: React.FC = () => {
                                     <input
                                         type="text"
                                         required
+                                        name="name"
+                                        maxLength={200}
                                         placeholder="Full Name"
                                         className="w-full pl-12 pr-4 py-4 rounded-2xl bg-neutral-50 dark:bg-neutral-800 border-none focus:ring-2 focus:ring-neutral-500 dark:text-white transition-all text-sm font-bold"
                                     />
@@ -57,6 +77,8 @@ export const Contact: React.FC = () => {
                                     <input
                                         type="email"
                                         required
+                                        name="email"
+                                        maxLength={254}
                                         placeholder="Email Address"
                                         className="w-full pl-12 pr-4 py-4 rounded-2xl bg-neutral-50 dark:bg-neutral-800 border-none focus:ring-2 focus:ring-neutral-500 dark:text-white transition-all text-sm font-bold"
                                     />
@@ -66,6 +88,8 @@ export const Contact: React.FC = () => {
                                     <Building className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
                                     <input
                                         type="text"
+                                        name="company"
+                                        maxLength={200}
                                         placeholder="Company (Optional)"
                                         className="w-full pl-12 pr-4 py-4 rounded-2xl bg-neutral-50 dark:bg-neutral-800 border-none focus:ring-2 focus:ring-neutral-500 dark:text-white transition-all text-sm font-bold"
                                     />
@@ -73,26 +97,29 @@ export const Contact: React.FC = () => {
 
                                 <textarea
                                     required
+                                    name="message"
+                                    maxLength={5000}
                                     placeholder="Tell us how we can help..."
                                     rows={4}
                                     className="w-full px-6 py-4 rounded-2xl bg-neutral-50 dark:bg-neutral-800 border-none focus:ring-2 focus:ring-neutral-500 dark:text-white transition-all text-sm font-bold resize-none"
                                 />
                             </div>
 
-                            {notSent && (
-                                <div role="alert">
+                            {result && (
+                                <div role={result.sent ? 'status' : 'alert'}>
                                     <Alert
-                                        variant="error"
-                                        title="Not sent"
-                                        message="This form can't send messages yet. Please copy your message if you want to keep it."
+                                        variant={result.sent ? 'success' : 'error'}
+                                        title={result.sent ? 'Message sent' : 'Not sent'}
+                                        message={result.message}
                                     />
                                 </div>
                             )}
 
                             <button
-                                className="w-full py-4 bg-neutral-600 hover:bg-neutral-700 text-white font-black rounded-2xl shadow-xl shadow-neutral-500/20 flex items-center justify-center gap-2 group transition-all active:scale-[0.98]"
+                                disabled={sending}
+                                className="disabled:opacity-60 w-full py-4 bg-neutral-600 hover:bg-neutral-700 text-white font-black rounded-2xl shadow-xl shadow-neutral-500/20 flex items-center justify-center gap-2 group transition-all active:scale-[0.98]"
                             >
-                                Send Message <Send className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                                {sending ? 'Sending...' : 'Send Message'} <Send className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                             </button>
                         </form>
                     </div>

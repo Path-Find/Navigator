@@ -14,7 +14,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 - **Fixed joining the waitlist**: entering a new email did nothing, because the form never opened, and it couldn't have saved anyone who wasn't signed in.
 - **Showed sign-in errors on the email step**: a dropped connection looked like nothing had happened.
-- **Stopped the contact form from saying "Message Received"**: nothing was ever sent. It now says the message wasn't sent and keeps what you typed.
+- **Made the contact form work**: it said "Message Received" but never sent anything. Messages are now saved, and Claude can read them through the MCP.
 - **Stopped dragged text from opening the "Drop to Analyze" screen** on the resume and education pages.
 - **Let you pick the same file again after an upload fails**.
 - **Removed the "Verified" label from role models**: nothing had checked them.
