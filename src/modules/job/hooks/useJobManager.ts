@@ -151,7 +151,7 @@ export const useJobManager = (): UseJobManagerReturn => {
                 ...job,
                 description: textToAnalyze,
                 status: 'saved' as const,
-                analysis,
+                analysis: { ...analysis, reaction: job.analysis?.reaction },
                 position: roleTitle,
                 company: analysis.distilledJob?.companyName || job.company,
                 roleId: analysis.distilledJob?.canonicalTitle || job.roleId,
