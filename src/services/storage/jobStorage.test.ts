@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { JobStorage } from './jobStorage';
 import { Vault, getUserId } from './storageCore';
+import { dataClient } from '../../lib/data-client';
 import { STORAGE_KEYS } from '../../constants';
 import type { SavedJob } from '../../types';
 
@@ -111,4 +112,12 @@ describe('JobStorage', () => {
         const transform = vi.mocked(Vault.modifySecure).mock.calls[0][1];
         expect(transform([mockJob])).toEqual([]);
     });
+});
+
+it('keeps a job the server refused to delete', async () => {
+    vi.clearAllMocks();
+    vi.mocked(getUserId).mockResolvedValue('user');
+    vi.mocked((dataClient.from('jobs') as any).then).mockImplementationOnce((done: any) => Promise.resolve(done({ error: new Error('refused') })));
+    await expect(JobStorage.deleteJob(VALID_UUID)).rejects.toThrow('refused');
+    expect(Vault.modifySecure).not.toHaveBeenCalled();
 });

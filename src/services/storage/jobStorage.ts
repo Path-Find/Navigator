@@ -273,24 +273,17 @@ export const JobStorage = {
 
     async deleteJob(id: string) {
         const userId = await getUserId();
-        
+
+        // Server first: a job removed only here would come back on the next load.
+        if (userId) {
+            const { error } = await withTimeout(dataClient.from('jobs').delete().eq('id', id).eq('user_id', userId));
+            if (error) throw error;
+        }
+
         // Use atomic modify to prevent race conditions during deletion
-        const updated = await Vault.modifySecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY, (current) => {
+        return Vault.modifySecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY, (current) => {
             const localJobs = current || [];
             return localJobs.filter(j => j.id !== id);
         });
-
-        if (userId) {
-            (async () => {
-                try {
-                    const { error } = await dataClient.from('jobs').delete().eq('id', id);
-                    if (error) throw error;
-                } catch (err) {
-                    console.error('Cloud Sync Error (Delete Job):', err);
-                }
-            })();
-        }
-
-        return updated;
     }
 };

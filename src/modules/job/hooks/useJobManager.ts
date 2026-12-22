@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useEffect, useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import { useNavigate } from 'react-router';
 import type { SavedJob, AppState } from '../../../types';
@@ -162,7 +163,7 @@ export const useJobManager = (): UseJobManagerReturn => {
             await handleUpdateJob(completedJob);
             return completedJob;
         } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : 'Analysis failed';
+            const errorMessage = getUserFriendlyError(err);
             const failedJob = { ...job, status: 'error' as const, progress: 0, progressMessage: errorMessage };
             await handleUpdateJob(failedJob);
             throw err;
@@ -242,11 +243,16 @@ export const useJobManager = (): UseJobManagerReturn => {
     }, [navigate, showInfo]);
 
     const handleDeleteJob = useCallback((id: string) => {
-        Storage.deleteJob(id);
+        const removed = jobsRef.current.find(j => j.id === id);
         setJobs(prev => prev.filter(j => j.id !== id));
+        Storage.deleteJob(id).catch(err => {
+            console.error('Failed to delete job:', err);
+            if (removed) setJobs(prev => prev.some(j => j.id === id) ? prev : [...prev, removed].sort((a, b) => b.dateAdded - a.dateAdded));
+            showError("Couldn't delete that job. Please try again.");
+        });
         setActiveJobId(prev => prev === id ? null : prev);
         navigate(ROUTES.HISTORY);
-    }, [navigate]);
+    }, [navigate, showError]);
 
     return {
         jobs,

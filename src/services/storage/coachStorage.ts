@@ -101,16 +101,14 @@ export const CoachStorage = {
         const updated = existing.filter(rm => rm.id !== id);
         const userId = await getUserId();
 
-        await Promise.all([
-            Vault.setSecure(STORAGE_KEYS.ROLE_MODELS, updated),
-            (async () => {
-                if (!userId) return;
-                const { error } = await withTimeout(
-                    dataClient.from('role_models').delete().eq('id', id)
-                );
-                if (error) console.error('Cloud Sync Error (Delete Role Model):', error);
-            })()
-        ]);
+        // Server first: a change kept only here is undone by the next load.
+        if (userId) {
+            const { error } = await withTimeout(
+                dataClient.from('role_models').delete().eq('id', id)
+            );
+            if (error) throw error;
+        }
+        await Vault.setSecure(STORAGE_KEYS.ROLE_MODELS, updated);
 
         return updated;
     },
@@ -218,27 +216,25 @@ export const CoachStorage = {
 
         const userId = await getUserId();
 
-        await Promise.all([
-            Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated),
-            (async () => {
-                if (!userId) return;
-                const { error } = await withTimeout(
-                    dataClient.from('target_jobs').upsert({
-                        id: targetJob.id,
-                        user_id: userId,
-                        title: targetJob.title,
-                        description: targetJob.description,
-                        role_model_id: targetJob.roleModelId,
-                        gap_analysis: targetJob.gapAnalysis,
-                        roadmap: targetJob.roadmap,
-                        type: targetJob.type || 'goal',
-                        strict_mode: targetJob.strictMode ?? true,
-                        date_added: new Date(targetJob.dateAdded).toISOString()
-                    })
-                );
-                if (error) console.error('Cloud Sync Error (Save Target Job):', error);
-            })()
-        ]);
+        // Server first: a change kept only here is undone by the next load.
+        if (userId) {
+            const { error } = await withTimeout(
+                dataClient.from('target_jobs').upsert({
+                    id: targetJob.id,
+                    user_id: userId,
+                    title: targetJob.title,
+                    description: targetJob.description,
+                    role_model_id: targetJob.roleModelId,
+                    gap_analysis: targetJob.gapAnalysis,
+                    roadmap: targetJob.roadmap,
+                    type: targetJob.type || 'goal',
+                    strict_mode: targetJob.strictMode ?? true,
+                    date_added: new Date(targetJob.dateAdded).toISOString()
+                })
+            );
+            if (error) throw error;
+        }
+        await Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated);
 
         return updated;
     },
@@ -248,16 +244,14 @@ export const CoachStorage = {
         const updated = existing.filter(tj => tj.id !== id);
         const userId = await getUserId();
 
-        await Promise.all([
-            Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated),
-            (async () => {
-                if (!userId) return;
-                const { error } = await withTimeout(
-                    dataClient.from('target_jobs').delete().eq('id', id)
-                );
-                if (error) console.error('Cloud Sync Error (Delete Target Job):', error);
-            })()
-        ]);
+        // Server first: a change kept only here is undone by the next load.
+        if (userId) {
+            const { error } = await withTimeout(
+                dataClient.from('target_jobs').delete().eq('id', id)
+            );
+            if (error) throw error;
+        }
+        await Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated);
 
         return updated;
     }

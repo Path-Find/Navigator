@@ -11,6 +11,13 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Reported failed deletes and Coach saves**: a job, role model or goal the server refused to change looked fine until the next load undid it.
+- **Protected newer data from old copies**: signing in on a poor connection could overwrite skills and goals with an older version from the browser.
+- **Scored outdated jobs once**: opening one made two paid AI calls.
+- **Explained plan limits**: reaching one was retried, then shown as the AI being busy.
+- **Replaced technical error messages**: database and code errors no longer appear on screen.
+- **Counted AI use on jobs**: usage totals left out every AI call made about a job.
+- **Numbered duplicate goal titles**: goals added in one visit could share a name.
 - **Let you clear a failed job's text**: emptying the description or link box on a job that couldn't be read put the old text straight back.
 - **Stopped interviews restarting themselves**: the general interview made a new paid AI call whenever the resume or skills changed. Saving an answer as a story also wiped the answers so far.
 - **Counted interviews properly**: the monthly limit counted every AI call, so a Plus user was cut off partway through their first interview.
