@@ -1,3 +1,4 @@
+import { isCurrentEntry, withCurrentEnd } from '../utils/currentEntry';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { ExperienceBlock, ResumeProfile, ResumeSuggestion } from '../types';
 import { EventService } from '../../../services/eventService';
@@ -161,13 +162,16 @@ export function useResumeEditor(
 
         const context = resume.candidateProfile;
         const existingIds = context?.currentBlockIds || [];
-        const nextIds = existingIds.includes(blockId)
-            ? existingIds.filter(id => id !== blockId)
-            : [...existingIds, blockId];
+        const block = blocks.find(b => b.id === blockId);
+        if (!block) return;
+        const current = !isCurrentEntry(block, existingIds);
+        const nextIds = [...existingIds.filter(id => id !== blockId), ...(current ? [blockId] : [])];
+        const nextBlocks = blocks.map(b => b.id === blockId ? { ...b, dateRange: withCurrentEnd(b.dateRange, current) } : b);
+        setBlocks(nextBlocks);
 
         onSaveRef.current([{
             ...resume,
-            blocks,
+            blocks: nextBlocks,
             candidateProfile: {
                 signals: context?.signals || [],
                 stories: context?.stories || [],

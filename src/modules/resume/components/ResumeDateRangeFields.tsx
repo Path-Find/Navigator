@@ -82,7 +82,7 @@ const MonthYearSelect: React.FC<{ value: string; onChange: (value: string) => vo
 
 export const ResumeDateRangeFields: React.FC<ResumeDateRangeFieldsProps> = ({ value, onChange, compact = false, hideCurrentToggle = false, isCurrentOverride }) => {
     const parts = useMemo(() => parseDateRange(value), [value]);
-    const isCurrent = isCurrentOverride ?? parts.isCurrent;
+    const isCurrent = isCurrentOverride || parts.isCurrent;
     const update = (next: DateRangeParts) => onChange(formatDateRange({ ...next, isCurrent }));
 
     return (
