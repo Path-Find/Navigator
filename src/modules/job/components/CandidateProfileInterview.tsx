@@ -8,17 +8,11 @@ import { summarizeCandidateProfile, type CandidateProfileDraft } from '../../../
 import { createCandidateProfileInsight, createCandidateStory, deriveCandidateProfileInsights, getCandidateProfileSourceVersion } from '../../../services/candidateProfileContext';
 import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { ROUTES } from '../../../constants';
+import { PROFILE_QUESTIONS } from '../../../prompts/interview';
 import { authClient } from '../../../lib/auth-client';
 import { checkInterviewLimit } from '../../../services/usageLimits';
 import { formatInterviewBlocks } from '../../../services/ai/interviewContext';
 import type { CandidateProfileInsightStatus, CandidateProfileSignal, CandidateProfileInsightSuggestion, ResumeProfile } from '../../resume/types';
-
-const PROFILE_QUESTIONS = [
-    'What kinds of roles are you hoping to pursue next, and what interests you about them?',
-    'Which experience should lead applications for the roles you want next?',
-    'What should Navigator emphasize about your background when it is relevant?',
-    'Is there anything Navigator should never claim, exaggerate, or present as completed?',
-];
 
 const REVIEW_QUESTIONS: Record<CandidateProfileInsightSuggestion['key'], string> = {
     current_education: 'Is this education still current?',
