@@ -3,6 +3,8 @@ import { Sparkles, FileText, CheckCircle2, ShieldCheck, Check, Copy, Loader2 } f
 import { InterviewChat } from '../../../components/common/InterviewChat';
 import type { ChatMessage } from '../../../components/common/InterviewChat';
 import { handleBankSuggestion } from '../utils/interviewUtils';
+import { useToast } from '../../../contexts/ToastContext';
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { getInterviewJobContext } from '../hooks/useInterview';
 import { reviewInterviewerQuestions } from '../../../services/geminiService';
 import type { InterviewerQuestionReview } from '../../../services/ai/interviewAiService';
@@ -91,7 +93,7 @@ interface SessionProps {
     handleSubmit: () => void;
     nextQuestion: () => void;
     isLastQuestion: boolean;
-    handleUpdateResume: (resume: ResumeProfile) => Promise<void>;
+    handleUpdateResume: (resume: ResumeProfile) => Promise<boolean>;
     onSaveStory: (questionId: string) => Promise<void>;
 }
 
@@ -101,6 +103,7 @@ export const InterviewSessionScreen = ({
     nextQuestion, isLastQuestion, handleUpdateResume, onSaveStory
 }: SessionProps) => {
     const [copiedText, setCopiedText] = useState<string | null>(null);
+    const { showError } = useToast();
     const [helpTopics, setHelpTopics] = useState<AnswerHelpTopic[]>([]);
     const [hasStartedInterview, setHasStartedInterview] = useState(false);
     const [showContinueChoice, setShowContinueChoice] = useState(false);
@@ -124,10 +127,12 @@ export const InterviewSessionScreen = ({
                 interviewerQuestions.trim()
             );
             setQuestionReview(result);
+        } catch (err) {
+            showError(getUserFriendlyError(err));
         } finally {
             setIsReviewingQuestions(false);
         }
-    }, [selectedJob, interviewerQuestions]);
+    }, [selectedJob, interviewerQuestions, showError]);
 
     const chatMessages = React.useMemo((): ChatMessage[] => {
         if (mode !== 'session') return [];
