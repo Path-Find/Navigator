@@ -133,9 +133,17 @@ export interface CandidateProfileContext {
     completedAt?: number;
 }
 
+/** Printed at the top of the resume. The name comes from the account. */
+export interface ResumeContact {
+    email?: string; // The account's email is used when this is empty
+    phone?: string;
+    website?: string;
+}
+
 export interface ResumeProfile {
     id: string;
     name: string;
+    contact?: ResumeContact; // Set through the MCP; the app only reads it
     blocks: ExperienceBlock[];
     suggestedUpdates?: ResumeSuggestion[]; // New: Persistent bank of AI suggestions
     candidateProfile?: CandidateProfileContext; // Approved reusable context from profile/general interviews
