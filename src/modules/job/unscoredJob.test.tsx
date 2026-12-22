@@ -20,6 +20,15 @@ const analysis: JobAnalysis = {
 };
 const job = { id: '1', position: 'Planner', company: 'City', description: 'Plan', dateAdded: 1, status: 'saved', analysis } as unknown as SavedJob;
 
+it('shows the exact score to Pro only', () => {
+    const scored = { ...job, analysis: { ...analysis, compatibilityScore: 72 } };
+    const { container, rerender } = render(<MatchSidebar job={scored} analysisProgress={null} userTier="plus" openModal={vi.fn()} />);
+    expect(screen.getByText('Good')).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain('72');
+    rerender(<MatchSidebar job={scored} analysisProgress={null} userTier="pro" openModal={vi.fn()} />);
+    expect(screen.getByText('72')).toBeInTheDocument();
+});
+
 describe('a job Claude saved but has not scored', () => {
     it('reads as not analyzed, with no made-up score and no paid call', async () => {
         const { container } = render(<>

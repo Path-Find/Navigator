@@ -16,7 +16,7 @@ This document outlines the different user roles in Navigator and the features av
 
 | Feature | Free | Plus | Pro | Admin | Tester |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **JobFit Score** | Yes | Yes | Yes | Yes | Yes |
+| **JobFit Score** | Label | Label | Exact | Exact | Exact |
 | **Keyword Targeting** | Yes | Yes | Yes | Yes | Yes |
 | **Tailored Summaries** | Yes | Yes | Yes | Yes | Yes |
 | **Career Coach** | Yes | Yes | Yes | Yes | Yes |
