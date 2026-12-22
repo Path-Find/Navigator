@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { authClient } from '../../lib/auth-client';
 import { checkInterviewLimit } from '../../services/usageLimits';
@@ -37,8 +37,8 @@ export const InterviewAdvisor: React.FC = () => {
         markStorySaved
     } = useInterview();
 
-    const { resumes, handleUpdateResume } = useResumeContext();
-    const { skills } = useSkillContext();
+    const { resumes, handleUpdateResume, isLoading: isResumeLoading } = useResumeContext();
+    const { skills, isLoading: isSkillsLoading } = useSkillContext();
     const { verifiedSkills } = useSkillDiscovery(resumes[0]?.blocks || [], skills);
 
     const [mode, setMode] = useState<'selection' | 'practice-selection' | 'session'>('selection');
@@ -55,9 +55,15 @@ export const InterviewAdvisor: React.FC = () => {
         if (!isUserLoading && !isAdmin) navigate(ROUTES.FEATURES, { replace: true });
     }, [isAdmin, isUserLoading, navigate]);
 
+    // Questions cost an AI call, so start once per visit. Saving a story changes
+    // `resumes`, which would otherwise restart the interview and clear the answers.
+    const startedTypeRef = useRef<string | null>(null);
+
     // Sync state with URL
     useEffect(() => {
-        if (isUserLoading || !isAdmin) return;
+        if (isUserLoading || !isAdmin || isResumeLoading || isSkillsLoading) return;
+        if (startedTypeRef.current === (type ?? '')) return;
+        startedTypeRef.current = type ?? '';
         if (type === 'general' || type === 'tailored') {
             const startSession = async () => {
                 const { data: { user } } = await authClient.getUser();
@@ -97,7 +103,7 @@ export const InterviewAdvisor: React.FC = () => {
                 setSelectedJobId(null);
             });
         }
-    }, [type, navigate, resumes, skills, loadGeneralQuestions, showError, isAdmin, isUserLoading]);
+    }, [type, navigate, resumes, skills, loadGeneralQuestions, showError, isAdmin, isUserLoading, isResumeLoading, isSkillsLoading]);
 
     useEffect(() => {
         if (mode === 'session' || mode === 'practice-selection') {
@@ -160,13 +166,9 @@ export const InterviewAdvisor: React.FC = () => {
             await handleUpdateResume({
                 ...primaryResume,
                 candidateProfile: {
-                    signals: primaryResume.candidateProfile?.signals || [],
+                    signals: [],
+                    ...primaryResume.candidateProfile,
                     stories: [...existingStories, story],
-                    facts: primaryResume.candidateProfile?.facts || [],
-                    education: primaryResume.candidateProfile?.education,
-                    availability: primaryResume.candidateProfile?.availability,
-                    currentBlockIds: primaryResume.candidateProfile?.currentBlockIds || [],
-                    completedAt: primaryResume.candidateProfile?.completedAt,
                 },
             });
         }

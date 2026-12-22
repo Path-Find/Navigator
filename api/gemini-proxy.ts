@@ -13,6 +13,10 @@ const MAX_LOG_LENGTH = 200;
 const MAX_REQUEST_BODY_LENGTH = 1_000_000;
 const MAX_INTERVIEW_REQUEST_BODY_LENGTH = 80_000;
 const MAX_INTERVIEW_REQUESTS_PER_MINUTE = 12;
+// Well above a real interview; stops one interview ID being reused to dodge the monthly limit.
+const MAX_REQUESTS_PER_INTERVIEW = 40;
+const AI_TIMEOUT_MS = 120_000;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const sanitizeLog = (val: unknown) => {
     // eslint-disable-next-line no-control-regex
     const str = String(val).replace(/[\n\r\t\0\x08\x09\x1a\x1b]/g, ' ');
@@ -86,12 +90,13 @@ async function handler(req: Request): Promise<Response> {
             });
         }
 
-        const { payload, task = 'analysis', generationConfig, feature, model } = JSON.parse(rawBody) as {
+        const { payload, task = 'analysis', generationConfig, feature, interviewId: rawInterviewId } = JSON.parse(rawBody) as {
             payload?: Record<string, unknown>; task?: string; generationConfig?: Record<string, unknown>;
-            feature?: string; model?: string;
+            feature?: string; interviewId?: string;
         };
+        const interviewId = rawInterviewId && UUID.test(rawInterviewId) ? rawInterviewId : null;
 
-        const validTasks = ['extraction', 'analysis', 'interview', 'embedding'];
+        const validTasks = ['extraction', 'analysis', 'interview', 'embedding', 'modeling', 'generation'];
         const safeTask = validTasks.includes(task) ? task : 'analysis';
 
         if (safeTask === 'interview' && rawBody.length > MAX_INTERVIEW_REQUEST_BODY_LENGTH) {
@@ -119,14 +124,19 @@ async function handler(req: Request): Promise<Response> {
 
             try {
                 const countRows = await sql`
-                    SELECT COUNT(*)::int AS count FROM logs
+                    SELECT COUNT(DISTINCT COALESCE(metadata->>'interview_id', id::text))::int AS count,
+                           COUNT(*) FILTER (WHERE metadata->>'interview_id' = ${interviewId}::text)::int AS this_interview
+                    FROM logs
                     WHERE user_id = ${userId}
-                      AND event_type IN ('interview_generation', 'interview_generation_general', 'profile_interview_summary', 'resume_interview_generation', 'unified_skill_interview_generation', 'skill_interview_generation')
+                      AND event_type = 'interview_generation'
+                      AND metadata->>'source' = 'proxy'
                       AND created_at >= ${firstOfMonth.toISOString()}
                 `;
                 const monthlyInterviews = countRows[0]?.count ?? 0;
                 const interviewLimit = userTier === 'plus' ? 2 : 5;
-                if (monthlyInterviews >= interviewLimit) {
+                const requestsSoFar = countRows[0]?.this_interview ?? 0;
+                const isOngoing = requestsSoFar > 0 && requestsSoFar < MAX_REQUESTS_PER_INTERVIEW;
+                if (monthlyInterviews >= interviewLimit && !isOngoing) {
                     return new Response(JSON.stringify({
                         error: 'limit_reached',
                         reason: 'monthly_interview_limit',
@@ -192,7 +202,7 @@ async function handler(req: Request): Promise<Response> {
         let modelName = safeTask === 'extraction' ? tierConfig.extraction : tierConfig.analysis;
 
         if (safeTask === 'embedding') {
-            modelName = model || 'gemini-embedding-001';
+            modelName = 'gemini-embedding-001';
         }
 
         console.log('User action:', { userId: sanitizeLog(userId), tier: sanitizeLog(userTier), task: sanitizeLog(safeTask), model: sanitizeLog(modelName) });
@@ -212,7 +222,7 @@ async function handler(req: Request): Promise<Response> {
                 quotaIncremented = true;
             } catch (incError) {
                 console.error('Analysis increment error:', sanitizeLog(incError));
-                throw new Error(`Failed to increment analysis quota: ${(incError as Error).message}`);
+                throw new Error(`Failed to increment analysis quota: ${(incError as Error).message}`, { cause: incError });
             }
         }
 
@@ -220,11 +230,12 @@ async function handler(req: Request): Promise<Response> {
         const method = safeTask === 'embedding' ? 'embedContent' : 'generateContent';
         const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:${method}?key=${apiKey}`;
 
-        let response: Response;
+        let data: GeminiResponse;
         try {
-            response = await fetch(apiUrl, {
+            const response = await fetch(apiUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                signal: AbortSignal.timeout(AI_TIMEOUT_MS),
                 // `embedContent` accepts neither generationConfig nor systemInstruction —
                 // sending either returns 400 "Unknown name". Only generateContent gets them.
                 body: JSON.stringify(safeTask === 'embedding' ? payload : {
@@ -247,6 +258,7 @@ async function handler(req: Request): Promise<Response> {
                 const errorText = await response.text();
                 throw new Error(`Gemini API Error (${response.status}): ${errorText}`);
             }
+            data = await response.json() as GeminiResponse;
         } catch (apiError) {
             console.error('API execution failure:', sanitizeLog((apiError as Error).message));
 
@@ -259,8 +271,6 @@ async function handler(req: Request): Promise<Response> {
             }
             throw apiError;
         }
-
-        const data = await response.json() as GeminiResponse;
 
         if (safeTask === 'embedding') {
             const embedding = data.embedding?.values ?? [];
@@ -317,7 +327,7 @@ async function handler(req: Request): Promise<Response> {
             try {
                 await sql`
                     INSERT INTO logs (user_id, event_type, model_name, status, metadata)
-                    VALUES (${userId}, 'interview_generation', ${modelName}, 'success', ${JSON.stringify({ source: 'proxy', feature: feature || null })}::jsonb)
+                    VALUES (${userId}, 'interview_generation', ${modelName}, 'success', ${JSON.stringify({ source: 'proxy', feature: feature || null, interview_id: interviewId })}::jsonb)
                 `;
             } catch (logError) {
                 console.error('Interview log error:', sanitizeLog(logError));

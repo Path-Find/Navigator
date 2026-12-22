@@ -11,6 +11,9 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Stopped interviews restarting themselves**: the general interview made a new paid AI call whenever the resume or skills changed. Saving an answer as a story also wiped the answers so far.
+- **Counted interviews properly**: the monthly limit counted every AI call, so a Plus user was cut off partway through their first interview.
+- **Gave back failed analyses**: an analysis no longer uses up part of the allowance when the AI's answer can't be read or takes too long.
 - **Protected the saved resume**: opening the resume page on a slow or failed connection could replace it with a blank one. Saving one resume also no longer removes the others, and edits made just before leaving the page, or when a save fails, are kept.
 - **Made PDF import more reliable**: the PDF reader now ships with the app instead of downloading from another site.
 - **Stopped paid AI calls nobody asked for**: opening the Cover Letter tab no longer writes a letter by itself, and jobs that scored 0 are no longer scored again every time they are opened.

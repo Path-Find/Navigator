@@ -1,4 +1,5 @@
 import { getModel, callWithRetry, cleanJsonOutput } from "./aiCore";
+import { beginInterview } from "./interviewSession";
 import { INTERVIEW_PROMPTS } from "../../prompts/index";
 import { AI_MODELS } from "../../constants";
 import type { CandidateProfileSignal, CustomSkill, ExperienceBlock, InterviewQuestion, InterviewResponseAnalysis, ResumeProfile } from "../../types";
@@ -26,6 +27,7 @@ export const generateTailoredInterviewQuestions = async (
     const resumeContext = resumes.map(resume => stringifyProfile(resume, jobDescription, verifiedSkills)).join('\n---\n');
     const prompt = INTERVIEW_PROMPTS.GENERATE_QUESTIONS(jobDescription, resumeContext, jobTitle);
 
+    beginInterview();
     return callWithRetry(async (metadata) => {
         const model = await getModel({ task: 'interview', generationConfig: { responseMimeType: "application/json" } });
         const response = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
@@ -44,6 +46,7 @@ export const generateUnifiedQuestions = async (
 ): Promise<{ question: string; targetSkills: string[] }[]> => {
     const prompt = INTERVIEW_PROMPTS.UNIFIED_SKILL_INTERVIEW(skills);
 
+    beginInterview();
     return callWithRetry(async (metadata) => {
         const model = await getModel({ task: 'interview', generationConfig: { responseMimeType: "application/json" } });
         const response = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
@@ -57,6 +60,7 @@ export const generateUnifiedQuestion = async (
 ): Promise<{ question: string; targetSkills: string[] }> => {
     const prompt = INTERVIEW_PROMPTS.UNIFIED_SKILL_QUESTION(skills);
 
+    beginInterview();
     return callWithRetry(async (metadata) => {
         const model = await getModel({ task: 'interview', generationConfig: { responseMimeType: "application/json" } });
         const response = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
@@ -112,6 +116,7 @@ const TELL_ME_ABOUT_YOURSELF: InterviewQuestion = {
 export const generateGeneralBehavioralQuestions = async (resumeContext: string): Promise<InterviewQuestion[]> => {
     const prompt = INTERVIEW_PROMPTS.GENERAL_BEHAVIORAL(resumeContext);
 
+    beginInterview();
     return callWithRetry(async (metadata) => {
         const model = await getModel({ task: 'interview', generationConfig: { responseMimeType: "application/json" } });
         const response = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
@@ -142,6 +147,7 @@ export const summarizeCandidateProfile = async (
         .join('\n\n');
     const prompt = INTERVIEW_PROMPTS.PROFILE_SUMMARY(resumeContext, answerText);
 
+    beginInterview();
     return callWithRetry(async (metadata) => {
         const model = await getModel({ task: 'interview', generationConfig: { responseMimeType: 'application/json' } });
         const response = await model.generateContent({ contents: [{ role: 'user', parts: [{ text: prompt }] }] });
@@ -276,6 +282,7 @@ export const generateResumeInterviewQuestions = async (
     bullets: string[]
 ): Promise<string[]> => {
     const prompt = RESUME_INTERVIEW_GENERATE_PROMPT(entryType, title, organization, bullets);
+    beginInterview();
     return callWithRetry(async (metadata) => {
         const model = await getModel({ task: 'interview', generationConfig: { responseMimeType: "application/json" } });
         const response = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });

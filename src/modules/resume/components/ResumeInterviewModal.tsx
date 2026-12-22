@@ -31,8 +31,11 @@ export const ResumeInterviewModal: React.FC<ResumeInterviewModalProps> = ({ bloc
     const [savedContext, setSavedContext] = useState('');
     const [error, setError] = useState<string | null>(null);
 
-    // Load questions on mount
+    // Load questions once: they cost an AI call, and saving the story changes `block`.
+    const hasStartedRef = React.useRef(false);
     React.useEffect(() => {
+        if (hasStartedRef.current) return;
+        hasStartedRef.current = true;
         const load = async () => {
             try {
                 const { data: { user } } = await authClient.getUser();
@@ -70,7 +73,7 @@ export const ResumeInterviewModal: React.FC<ResumeInterviewModalProps> = ({ bloc
             }
         };
         load();
-    }, [block.title, block.organization, block.bullets]);
+    }, [block.type, block.title, block.organization, block.bullets]);
 
     const handleSubmit = useCallback(async () => {
         if (!inputValue.trim() || isThinking) return;
