@@ -168,16 +168,16 @@ export const SkillStorage = {
     },
 
     async deleteSkill(name: string) {
-        const localSkills: CustomSkill[] = await Vault.getSecure(STORAGE_KEYS.SKILLS) || [];
-        const updated = localSkills.filter(s => s.name !== name);
-        await Vault.setSecure(STORAGE_KEYS.SKILLS, updated);
-
         const userId = await getUserId();
+        // Server first: a change kept only here is undone by the next load.
         if (userId) {
             const { error } = await withTimeout(
                 dataClient.from('user_skills').delete().eq('user_id', userId).eq('name', name)
             );
             if (error) throw error;
         }
+
+        const localSkills: CustomSkill[] = await Vault.getSecure(STORAGE_KEYS.SKILLS) || [];
+        await Vault.setSecure(STORAGE_KEYS.SKILLS, localSkills.filter(s => s.name !== name));
     }
 };
