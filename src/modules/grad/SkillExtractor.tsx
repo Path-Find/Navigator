@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../utils/errorMessages';
 import React, { useState } from 'react';
 import { Award, Plus, Check, Loader2, Sparkles, Brain, Hammer } from 'lucide-react';
 import { extractSkillsFromCourses } from '../../services/geminiService';
@@ -29,7 +30,7 @@ export const SkillExtractor: React.FC<SkillExtractorProps> = ({ transcript, onAd
             const result = await extractSkillsFromCourses(transcript);
             setExtractedSkills(result.map((r) => ({ ...r, selected: true } as ExtractedSkill)));
         } catch (err: unknown) {
-            showError(err instanceof Error ? err.message : 'Failed to extract skills');
+            showError(getUserFriendlyError(err));
         } finally {
             setIsAnalyzing(false);
         }

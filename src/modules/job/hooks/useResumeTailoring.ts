@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback } from 'react';
 import { formatParsedJobContext, tailorExperienceBlock } from '../../../services/geminiService';
 import { Storage } from '../../../services/storageService';
@@ -74,7 +75,7 @@ export const useResumeTailoring = (
                 );
             }
         } catch (err) {
-            showError("Tailoring failed: " + (err as Error).message);
+            showError("Tailoring failed: " + getUserFriendlyError(err));
         } finally {
             setTailoringBlockId(null);
         }
@@ -129,7 +130,7 @@ export const useResumeTailoring = (
         } catch (err) {
             await Storage.updateJob(currentJob);
             onUpdateJob(currentJob);
-            showError("Bulk tailoring stopped: " + (err as Error).message);
+            showError("Bulk tailoring stopped: " + getUserFriendlyError(err));
         } finally {
             setTailoringBlockId(null);
             setBulkTailoringProgress(null);

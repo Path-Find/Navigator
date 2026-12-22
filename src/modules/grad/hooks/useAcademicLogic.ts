@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { Storage } from '../../../services/storageService';
@@ -176,7 +177,7 @@ export const useAcademicLogic = () => {
                 setTargetCredits(result.targetCredits);
             }
         } catch (err: unknown) {
-            showError(err instanceof Error ? err.message : "Failed to analyze program requirements");
+            showError(getUserFriendlyError(err));
         } finally {
             setIsAnalyzingRequirements(false);
         }

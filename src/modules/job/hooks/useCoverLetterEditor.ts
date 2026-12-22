@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useEffect, useCallback } from 'react';
 import type { SavedJob, ResumeProfile, JobAnalysis, TargetJob, CoverLetterCritique, CoverLetterVariant } from '../../../types';
 import { Logger } from '../../../utils/logger';
@@ -302,7 +303,7 @@ export const useCoverLetterEditor = ({
             }
         } catch (e) {
             console.error(e);
-            showError(`Failed to generate cover letter: ${(e as Error).message}`);
+            showError(`Failed to generate cover letter: ${getUserFriendlyError(e)}`);
         } finally {
             setGenerating(false);
             setAnalysisProgress(null);

@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { analyzeJobFit } from '../../../services/geminiService';
 import { Storage } from '../../../services/storageService';
@@ -98,7 +99,7 @@ export const useJobAnalysis = (
             console.error("useJobAnalysis performAnalysis caught an error:", error);
             if (error.message === 'AbortError' || error.message.includes('aborted')) return;
             setAnalysisProgress(null);
-            showError("Analysis failed: " + error.message);
+            showError("Analysis failed: " + getUserFriendlyError(error));
         } finally {
             if (abortControllerRef.current?.signal === signal) {
                 abortControllerRef.current = null;
