@@ -200,7 +200,7 @@ export const useCoachManager = () => {
             console.error("Failed to add target job:", err);
             throw err;
         }
-    }, []);
+    }, [targetJobs]);
 
     const handleEmulateRoleModel = useCallback(async (roleModelId: string) => {
         const roleModel = roleModels.find(rm => rm.id === roleModelId);

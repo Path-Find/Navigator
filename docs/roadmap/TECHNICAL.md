@@ -46,10 +46,8 @@ Earlier evaluation: **DeepSeek** was considered for extraction and not adopted, 
 
 ## Maintenance
 
-- [ ] **Resume update without rollback** (`ResumeContext.tsx:108-119`, in `handleUpdateResume`/`handleUpdateResumes`): State is committed before confirming storage write. On failure, UI and storage are out of sync.
 - [ ] **Inconsistent storage error handling**: Some methods throw, some silent-fail, some `console.error()`. Standardize so callers can rely on consistent error propagation.
 - [ ] **Mixed async/await and `.then()` chains**: Services mix patterns throughout, making error paths hard to follow. Standardize to async/await.
-- [ ] **Inconsistent error message localization**: Raw API/Supabase error strings shown to users in some flows. Route all user-facing errors through the `errorMessages` utility.
 - [ ] **In-app URL scraper fails ~99% of the time** (`scraperService.ts` / `api/scrape-jobs.ts`, `mode: 'text'`): plain server-side fetch + regex, no JS execution — fails on anything beyond the hardcoded ATS blocklist (most modern career pages, bot detection). The browser extension's `content/extractor.ts` already solves this correctly (reads the rendered DOM client-side, has a working Workday selector) but is a separate, opt-in flow. Options: add a headless-browser backend (Playwright, same approach as GovJobs/Feed's scraper), or lean into steering users toward the extension instead of fixing the backend path. Undecided — tabled 2026-07-18.
 
 ## Data model
@@ -76,6 +74,8 @@ Earlier evaluation: **DeepSeek** was considered for extraction and not adopted, 
 - [x] **Type Safety**: 100% any-free production codebase (Completed Mar 2026).
 
 ### Maintenance
+- [x] **Resume update without rollback**: Saves report success or failure, retry, and keep outside changes (Dec 2026).
+- [x] **Inconsistent error message localization**: User-facing errors go through `getUserFriendlyError` (Dec 2026).
 - [x] **Cloud sync silent failures**: Implemented timeouts and error propagation (Mar 2026).
 - [x] **Optimistic state before DB confirmation**: Rollback mechanism implemented (Mar 2026).
 - [x] **Double-fetch on load**: Consolidated to single fetch-after-sync (Mar 2026).

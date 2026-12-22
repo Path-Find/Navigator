@@ -31,11 +31,11 @@ export const Storage = {
             localRoleModels,
             localTargetJobs,
             localTranscript,
-            { data: cloudJobs },
-            { data: cloudSkills },
-            { data: cloudModels },
-            { data: cloudTargets },
-            { data: cloudTranscript }
+            { data: cloudJobs, error: jobsError },
+            { data: cloudSkills, error: skillsError },
+            { data: cloudModels, error: modelsError },
+            { data: cloudTargets, error: targetsError },
+            { data: cloudTranscript, error: transcriptError }
         ] = await Promise.all([
             Vault.getSecure(STORAGE_KEYS.JOBS_HISTORY) as Promise<SavedJob[]>,
             Vault.getSecure<CustomSkill[]>(STORAGE_KEYS.SKILLS),
@@ -51,8 +51,11 @@ export const Storage = {
 
         const syncTasks: (Promise<any> | PromiseLike<any>)[] = [];
 
+        // Without the server's list, everything looks missing and older local copies
+        // would overwrite newer ones, so skip any table that couldn't be read.
+
         // 1. Sync Jobs (Corrected N+1 by Batching)
-        if (localJobs && localJobs.length > 0) {
+        if (!jobsError && localJobs && localJobs.length > 0) {
             const cloudIds = new Set(cloudJobs?.map(j => j.id) || []);
             const missingFromCloud = localJobs.filter(j => !cloudIds.has(j.id) && !(j as typeof j & { _synced?: boolean })._synced);
 
@@ -85,7 +88,7 @@ export const Storage = {
         }
 
         // 3. Sync Skills (Corrected N+1 by Batching)
-        if (localSkills && localSkills.length > 0) {
+        if (!skillsError && localSkills && localSkills.length > 0) {
             const cloudNames = new Set(cloudSkills?.map(s => s.name) || []);
             const missingFromCloud = localSkills.filter(s => !cloudNames.has(s.name));
 
@@ -107,7 +110,7 @@ export const Storage = {
         }
 
         // 4. Sync Coach Models
-        if (localRoleModels && localRoleModels.length > 0) {
+        if (!modelsError && localRoleModels && localRoleModels.length > 0) {
             const cloudIds = new Set(cloudModels?.map(m => m.id) || []);
             const missingFromCloud = localRoleModels.filter(m => !cloudIds.has(m.id));
 
@@ -128,7 +131,7 @@ export const Storage = {
         }
 
         // 5. Sync Target Jobs
-        if (localTargetJobs && localTargetJobs.length > 0) {
+        if (!targetsError && localTargetJobs && localTargetJobs.length > 0) {
             const cloudIds = new Set(cloudTargets?.map(t => t.id) || []);
             const missingFromCloud = localTargetJobs.filter(t => !cloudIds.has(t.id));
 
@@ -155,7 +158,7 @@ export const Storage = {
         }
 
         // 6. Sync Transcripts
-        if (localTranscript && !cloudTranscript) {
+        if (!transcriptError && localTranscript && !cloudTranscript) {
             syncTasks.push(this.saveTranscript(localTranscript));
         }
 
