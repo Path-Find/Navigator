@@ -10,7 +10,7 @@ vi.mock('../../../services/geminiService', () => ({
     deriveCoverLetterSignals: vi.fn(() => []),
     formatParsedJobContext: vi.fn(() => ''),
 }));
-vi.mock('../../../services/storageService', () => ({ Storage: { getTranscript: vi.fn().mockResolvedValue(null), updateJob: vi.fn() } }));
+vi.mock('../../../services/storageService', () => ({ Storage: { getTranscript: vi.fn().mockResolvedValue(null), updateJob: vi.fn(), patchJob: vi.fn(async (job, change) => ({ ...job, ...change(job) })) } }));
 vi.mock('../../../services/storage/jobStorage', () => ({ JobStorage: { getJobs: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../../../services/ai/jobAiService', () => ({ finalizeCoverLetterOutput: (text: string) => text, getHardEligibilityRequirements: () => [] }));
 vi.mock('../../../services/eventService', () => ({ EventService: { trackUsage: vi.fn() } }));

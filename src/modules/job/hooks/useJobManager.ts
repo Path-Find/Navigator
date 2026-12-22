@@ -148,14 +148,17 @@ export const useJobManager = (): UseJobManagerReturn => {
 
             const roleTitle = analysis.distilledJob?.roleTitle || job.position;
 
+            // Analysis takes a while: keep anything changed since, such as the status.
+            const current = jobsRef.current.find(j => j.id === job.id) ?? job;
+            const inProgress = !current.status || ['analyzing', 'error', 'feed'].includes(current.status);
             const completedJob: SavedJob = {
-                ...job,
+                ...current,
                 description: textToAnalyze,
-                status: 'saved' as const,
-                analysis: { ...analysis, reaction: job.analysis?.reaction },
+                status: inProgress ? 'saved' : current.status,
+                analysis: { ...analysis, reaction: current.analysis?.reaction },
                 position: roleTitle,
-                company: analysis.distilledJob?.companyName || job.company,
-                roleId: analysis.distilledJob?.canonicalTitle || job.roleId,
+                company: analysis.distilledJob?.companyName || current.company,
+                roleId: analysis.distilledJob?.canonicalTitle || current.roleId,
                 progress: 100,
                 progressMessage: 'Analysis complete!'
             };

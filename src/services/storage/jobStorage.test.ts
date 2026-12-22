@@ -121,3 +121,11 @@ it('keeps a job the server refused to delete', async () => {
     await expect(JobStorage.deleteJob(VALID_UUID)).rejects.toThrow('refused');
     expect(Vault.modifySecure).not.toHaveBeenCalled();
 });
+
+it('patchJob keeps edits made while slow work was running', async () => {
+    const older = { id: '1', position: 'Planner', status: 'saved' } as SavedJob;
+    vi.mocked(getUserId).mockResolvedValue(null);
+    vi.mocked(Vault.getSecure).mockResolvedValue([{ ...older, status: 'applied' }]);
+    const saved = await JobStorage.patchJob(older, () => ({ coverLetter: 'Letter' }));
+    expect(saved).toMatchObject({ status: 'applied', coverLetter: 'Letter' });
+});

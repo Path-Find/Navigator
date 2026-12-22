@@ -2,9 +2,9 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SavedJob } from '../types';
 
-const s = vi.hoisted(() => ({ user: { id: 'u' }, toast: { showError: vi.fn(), showInfo: vi.fn() }, load: vi.fn(), remove: vi.fn(), update: vi.fn(), navigate: vi.fn() }));
+const s = vi.hoisted(() => ({ user: { id: 'u' }, toast: { showError: vi.fn(), showInfo: vi.fn() }, load: vi.fn(), remove: vi.fn(), update: vi.fn(), navigate: vi.fn(), analyze: vi.fn() }));
 vi.mock('react-router', () => ({ useNavigate: () => s.navigate }));
-vi.mock('../../../services/geminiService', () => ({ analyzeJobFit: async () => { throw new Error('busy'); } }));
+vi.mock('../../../services/geminiService', () => ({ analyzeJobFit: s.analyze }));
 vi.mock('../../../services/scraperService', () => ({ ScraperService: {} }));
 vi.mock('../../../services/storageService', () => ({ Storage: { updateJob: s.update, deleteJob: s.remove } }));
 vi.mock('../../../services/ai/rd/feedbackService', () => ({ RdFeedbackService: {} }));
@@ -26,7 +26,7 @@ const open = async (job: SavedJob) => {
 const analyze = (result: { current: ReturnType<typeof useJobManager> }, job: SavedJob) =>
     act(async () => { await expect(result.current.handleAnalyzeJob(job, { resumes: [], skills: [] })).rejects.toThrow('busy'); });
 
-beforeEach(() => { vi.clearAllMocks(); s.update.mockResolvedValue([]); });
+beforeEach(() => { vi.clearAllMocks(); s.analyze.mockRejectedValue(new Error('busy')); s.update.mockResolvedValue([]); });
 
 it('keeps the earlier score when scoring again fails', async () => {
     const result = await open(scored);
@@ -49,4 +49,15 @@ it('puts a job back and says so when it cannot be deleted', async () => {
     await act(async () => { result.current.handleDeleteJob('1'); });
     expect(result.current.jobs).toHaveLength(1);
     expect(s.toast.showError).toHaveBeenCalledOnce();
+});
+
+it('keeps a status changed while the job was being scored again', async () => {
+    let finish = (_: unknown) => {};
+    s.analyze.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const result = await open(scored);
+    let run: Promise<unknown>;
+    act(() => { run = result.current.handleAnalyzeJob(scored, { resumes: [], skills: [] }); });
+    await act(async () => { await result.current.handleUpdateJob({ ...scored, status: 'applied' }); });
+    await act(async () => { finish({ compatibilityScore: 90 }); await run; });
+    expect(result.current.jobs[0]).toMatchObject({ status: 'applied', analysis: { compatibilityScore: 90 } });
 });

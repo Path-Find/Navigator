@@ -31,9 +31,7 @@ export const useSummaryGeneration = (
                 job.id
             );
 
-            const updatedJob: SavedJob = { ...job, tailoredSummary: summary };
-            await Storage.updateJob(updatedJob);
-            onUpdateJob(updatedJob);
+            onUpdateJob(await Storage.patchJob(job, () => ({ tailoredSummary: summary })));
         } catch (err) {
             showError("Summary generation failed: " + getUserFriendlyError(err));
         } finally {
