@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import React, { useState } from 'react';
 import { Sparkles, Loader2, ExternalLink, GraduationCap, Briefcase } from 'lucide-react';
 import { extractProjectsFromCourses } from '../../../services/ai/eduAiService';
@@ -19,7 +20,7 @@ export const PortfolioProposer: React.FC<PortfolioProposerProps> = ({ transcript
             const result = await extractProjectsFromCourses(transcript);
             setProposals(result);
         } catch (err: unknown) {
-            showError(err instanceof Error ? err.message : 'Failed to extract projects');
+            showError(getUserFriendlyError(err));
         } finally {
             setIsAnalyzing(false);
         }

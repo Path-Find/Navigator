@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../utils/errorMessages';
 import React, { useState, useRef } from 'react';
 import { SharedPageLayout } from '../../components/common/SharedPageLayout';
 import { EventService } from '../../services/eventService';
@@ -74,7 +75,7 @@ export const CoachDashboard: React.FC = () => {
                 EventService.trackUsage(TRACKING_EVENTS.COACH);
             }
         } catch (err) {
-            showError(err instanceof Error ? err.message : 'Failed to add role model.');
+            showError(getUserFriendlyError(err));
         } finally {
             setIsUploading(false);
             setUploadProgress({ current: 0, total: 0 });

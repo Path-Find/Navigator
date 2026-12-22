@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import type { ResumeProfile } from '../../../types';
 import { Storage } from '../../../services/storageService';
@@ -105,7 +106,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         } catch (err) {
             console.error("Import Failed:", err);
-            const message = (err as Error).message || "Failed to parse resume";
+            const message = getUserFriendlyError(err);
             setImportError(message);
             showError(message);
         } finally {

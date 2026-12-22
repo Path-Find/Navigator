@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../utils/errorMessages';
 import React from 'react';
 import { canSeeExactScore, getScoreLabel } from '../modules/job/utils/jobUtils';
 import type { UsageLimitResult } from '../services/usageLimits';
@@ -45,7 +46,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ limitInfo, onClose, 
         } catch (error: unknown) {
             const err = error instanceof Error ? error : new Error(String(error));
             console.error('Checkout error:', err);
-            showError(err.message || 'Something went wrong during checkout. Please try again.');
+            showError(getUserFriendlyError(err));
         } finally {
             setLoadingPlan(null);
         }

@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../utils/errorMessages';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, ArrowRight, Zap, Shield } from 'lucide-react';
@@ -87,7 +88,7 @@ export const PlansPage: React.FC = () => {
                     setWaitlistStatus('success');
                     showInfo("You're on the waitlist for " + tier.toUpperCase() + "! We'll notify you when it's ready.");
                 } else {
-                    showError(result.error || "Failed to join waitlist.");
+                    showError(getUserFriendlyError(result.error));
                 }
             } catch {
                 showError("Something went wrong. Please try again.");

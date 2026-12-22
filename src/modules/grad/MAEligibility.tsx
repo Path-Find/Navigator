@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../utils/errorMessages';
 import React, { useState } from 'react';
 import { School, Search, AlertTriangle, Loader2, Sparkles, Target, ArrowRight } from 'lucide-react';
 import { analyzeMAEligibility } from '../../services/ai/eduAiService';
@@ -29,7 +30,7 @@ export const MAEligibility: React.FC<MAEligibilityProps> = ({ transcript, initia
             const analysis = await analyzeMAEligibility(transcript, targetProgram);
             setResult(analysis);
         } catch (err: unknown) {
-            showError(err instanceof Error ? err.message : "Failed to analyze eligibility");
+            showError(getUserFriendlyError(err));
         } finally {
             setIsAnalyzing(false);
         }
