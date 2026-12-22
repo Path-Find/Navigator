@@ -68,11 +68,14 @@ export const JobDetail: React.FC = () => {
         Storage.getTargetJobs().then(setTargetJobs);
     }, []);
 
-    // Keep state in sync if job was missing on initial render
-    useEffect(() => {
-        if (!manualText && job?.description) setManualText(job.description);
-        if (!editUrl && job?.url) setEditUrl(job.url);
-    }, [job?.description, job?.url, manualText, editUrl]);
+    // Fill the form once per job: the job may load after the first render, and
+    // refilling whenever a field is empty would make it impossible to clear.
+    const [formJobId, setFormJobId] = useState(job?.id);
+    if (job && job.id !== formJobId) {
+        setFormJobId(job.id);
+        setManualText(job.description || '');
+        setEditUrl(job.url || '');
+    }
 
     const { analysisProgress } = useJobAnalysis(
         job!,
