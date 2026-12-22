@@ -17,7 +17,7 @@ import { ResumeSectionEditor } from './components/ResumeSectionEditor';
 import { ResumeInterviewModal } from './components/ResumeInterviewModal';
 import { ResumeDiscoverySidebar } from './components/ResumeDiscoverySidebar';
 import { AddEntryModal } from './components/AddEntryModal';
-import { SECTIONS, getSortDate, getTypeColor } from './constants';
+import { SECTIONS, getTypeColor, sortEntries } from './constants';
 import type { SectionType } from './constants';
 import { useSkillContext } from '../skills/context/SkillContext';
 import { printElement } from '../../utils/printService';
@@ -215,7 +215,7 @@ export const ResumeEditor: React.FC = () => {
             </style>
 
             <div id="resume-preview-print-target" className="hidden print-only bg-white">
-                <ResumePreview blocks={blocks} />
+                <ResumePreview blocks={blocks} currentBlockIds={initialResume.candidateProfile?.currentBlockIds} />
             </div>
             <GlobalDragOverlay onDrop={(files) => onImport(files[0])} />
 
@@ -333,14 +333,10 @@ export const ResumeEditor: React.FC = () => {
 
                         <div className="space-y-12">
                             {SECTIONS.map((section) => {
-                                const sectionBlocks = blocks.filter(b => b.type === section.type);
-                                if (!movingBlockId) {
-                                    sectionBlocks.sort((a, b) => {
-                                        const aIsCurrent = isCurrentEntry(a, initialResume.candidateProfile?.currentBlockIds) ? 1 : 0;
-                                        const bIsCurrent = isCurrentEntry(b, initialResume.candidateProfile?.currentBlockIds) ? 1 : 0;
-                                        return bIsCurrent - aIsCurrent || getSortDate(b.dateRange) - getSortDate(a.dateRange);
-                                    });
-                                }
+                                const unsorted = blocks.filter(b => b.type === section.type);
+                                const sectionBlocks = movingBlockId
+                                    ? unsorted
+                                    : sortEntries(unsorted, initialResume.candidateProfile?.currentBlockIds);
 
                                 return (
                                     <div key={section.type} className="scroll-mt-20 print-card">
@@ -464,7 +460,7 @@ export const ResumeEditor: React.FC = () => {
                         </div>
                         <div className="flex-1 overflow-y-auto p-8 md:p-12 scrollbar-none">
                             <div className="mx-auto shadow-2xl origin-top scale-[0.85] md:scale-100">
-                                <ResumePreview blocks={blocks} />
+                                <ResumePreview blocks={blocks} currentBlockIds={initialResume.candidateProfile?.currentBlockIds} />
                             </div>
                         </div>
                     </div>

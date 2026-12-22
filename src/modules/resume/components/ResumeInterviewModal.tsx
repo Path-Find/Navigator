@@ -59,7 +59,7 @@ export const ResumeInterviewModal: React.FC<ResumeInterviewModalProps> = ({ bloc
                     {
                         id: 'intro',
                         role: 'ai',
-                        content: `Let's capture the story behind your time at ${block.organization}. I'll ask you a few questions — just answer in your own words, as much detail as you like.`,
+                        content: `Let's capture the story behind ${block.organization ? `your time at ${block.organization}` : block.title || 'this entry'}. I'll ask you a few questions — just answer in your own words, as much detail as you like.`,
                     },
                     {
                         id: 'q0',
