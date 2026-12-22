@@ -1,7 +1,7 @@
 import React from 'react';
 import { UserCircle, Briefcase, GraduationCap, Heart, Code, Layers } from 'lucide-react';
 import type { ExperienceBlock } from './types';
-import { isCurrentEntry } from './utils/currentEntry';
+import { isCurrentEntry, withCurrentEnd } from './utils/currentEntry';
 import type { EducationCredentialType } from './types';
 
 export const EDUCATION_CREDENTIAL_TYPES: EducationCredentialType[] = [
@@ -34,11 +34,15 @@ export const getSortDate = (dateRange: string): number => {
     return 0;
 };
 
-/** Current entries first, then the most recent. */
+/** Current entries first, newest start first, then the others by their end date. */
 export const sortEntries = (blocks: ExperienceBlock[], currentBlockIds?: string[]): ExperienceBlock[] =>
-    [...blocks].sort((a, b) =>
-        Number(isCurrentEntry(b, currentBlockIds)) - Number(isCurrentEntry(a, currentBlockIds))
-        || getSortDate(b.dateRange) - getSortDate(a.dateRange));
+    blocks
+        .map(block => {
+            const current = isCurrentEntry(block, currentBlockIds);
+            return { block, current, date: getSortDate(current ? withCurrentEnd(block.dateRange, false) : block.dateRange) };
+        })
+        .sort((a, b) => Number(b.current) - Number(a.current) || b.date - a.date)
+        .map(({ block }) => block);
 
 export const getTypeColor = (type: string): string => {
     switch (type) {
