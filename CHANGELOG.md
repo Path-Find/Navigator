@@ -12,6 +12,8 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Left hidden entries out of the resume preview and PDF**, and put entries in the same order as the editor: a newly added job used to print last.
+- **Told you when a discovered keyword can't be added as a skill**: clicking it did nothing.
 - **Cleared the old Match Profile result when you pick another program**: it stayed on screen under the new program's name.
 - **Made "Request Addition" on the Programs page open the contact page**: it did nothing.
 - **Fixed editing the wrong course while searching your transcript**: changing or deleting a course or term from search results could hit a different one.

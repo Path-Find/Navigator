@@ -25,6 +25,8 @@ vi.mock('../skills/context/SkillContext', () => ({
     }),
 }));
 
+vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({ showError: vi.fn() }) }));
+
 vi.mock('react-router', () => ({
     useNavigate: () => vi.fn(),
     useSearchParams: () => [new URLSearchParams(), vi.fn()],
