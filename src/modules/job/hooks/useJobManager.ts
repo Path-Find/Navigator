@@ -164,6 +164,11 @@ export const useJobManager = (): UseJobManagerReturn => {
             return completedJob;
         } catch (err) {
             const errorMessage = getUserFriendlyError(err);
+            if (job.status !== 'analyzing' && job.analysis?.compatibilityScore != null) {
+                // A failed re-score: keep the score they already had.
+                setJobs(prev => prev.map(j => j.id === job.id ? { ...j, progress: undefined, progressMessage: undefined } : j));
+                throw err;
+            }
             const failedJob = { ...job, status: 'error' as const, progress: 0, progressMessage: errorMessage };
             await handleUpdateJob(failedJob);
             throw err;
