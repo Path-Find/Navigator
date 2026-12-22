@@ -25,6 +25,7 @@ vi.mock('../skills/context/SkillContext', () => ({
     }),
 }));
 
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: { email: 'sam@example.com' }, fullName: 'Sam Lee' }) }));
 vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({ showError: vi.fn() }) }));
 
 vi.mock('react-router', () => ({

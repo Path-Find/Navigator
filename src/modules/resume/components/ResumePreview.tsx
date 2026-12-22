@@ -1,10 +1,12 @@
 import React from 'react';
 import { sortEntries } from '../constants';
-import type { ExperienceBlock } from '../types';
+import { PrintHeader } from '../../../components/common/PrintHeader';
+import type { ExperienceBlock, ResumeContact } from '../types';
 
 interface ResumePreviewProps {
     blocks: ExperienceBlock[];
     currentBlockIds?: string[];
+    header?: ResumeContact & { name: string };
 }
 
 const cleanText = (text: string) => {
@@ -18,7 +20,7 @@ const cleanText = (text: string) => {
         .trim();
 };
 
-export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks: allBlocks, currentBlockIds }) => {
+export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks: allBlocks, currentBlockIds, header }) => {
     // Same order as the editor, without the entries that are hidden there.
     const blocks = sortEntries(allBlocks.filter(block => block.isVisible !== false), currentBlockIds);
     const summary = blocks.find(b => b.type === 'summary');
@@ -77,7 +79,13 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks: allBlocks,
 
     return (
         <div className="print:border-0 print:rounded-none print:shadow-none print:p-0 print:min-h-0 bg-white dark:bg-neutral-900 p-12 rounded-2xl shadow-sm border border-neutral-100 dark:border-neutral-800 min-h-[1056px] w-full max-w-[816px] mx-auto font-sans">
-            {/* Header / Summary */}
+            {header?.name && blocks.length > 0 && (
+                <div className="dark:[&>div]:border-neutral-800 dark:[&_h1]:text-white dark:[&_span]:text-neutral-300">
+                    <PrintHeader name={header.name} email={header.email ?? ''} phone={header.phone} website={header.website} />
+                </div>
+            )}
+
+            {/* Summary */}
             {summary && (
                 <div className="mb-10">
                     <h2 className="text-3xl font-black text-neutral-900 dark:text-white mb-4 tracking-tight">
