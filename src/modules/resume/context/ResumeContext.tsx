@@ -13,7 +13,8 @@ interface ResumeContextType {
     isLoading: boolean;
 
     // Actions
-    handleImportResume: (file: File) => Promise<void>;
+    /** Resolves to false when the file could not be imported; the error is already shown. */
+    handleImportResume: (file: File) => Promise<boolean>;
     /** Resolves to false when the change could not be saved; the error is already shown. */
     handleUpdateResume: (updatedResume: ResumeProfile) => Promise<boolean>;
     /** Resolves to false when the change could not be saved. */
@@ -21,6 +22,9 @@ interface ResumeContextType {
     setImportError: (error: string | null) => void;
     clearImportError: () => void;
 }
+
+// The formats the AI service can read. Word files are not among them.
+const IMPORT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'text/plain'];
 
 const ResumeContext = createContext<ResumeContextType | undefined>(undefined);
 
@@ -75,6 +79,12 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, [user?.id]);
 
     const handleImportResume = useCallback(async (file: File) => {
+        if (!IMPORT_TYPES.includes(file.type)) {
+            const message = "That file type can't be read. Please use a PDF, PNG, JPEG or text file.";
+            setImportError(message);
+            showError(message);
+            return false;
+        }
         setIsParsingResume(true);
         setImportError(null);
         try {
@@ -109,12 +119,13 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 reader.onerror = () => reject(new Error("Failed to read file"));
                 reader.readAsDataURL(file);
             });
-
+            return true;
         } catch (err) {
             console.error("Import Failed:", err);
             const message = getUserFriendlyError(err);
             setImportError(message);
             showError(message);
+            return false;
         } finally {
             setIsParsingResume(false);
         }
