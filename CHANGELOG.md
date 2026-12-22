@@ -10,11 +10,13 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Added a Claude connection (MCP)**: Claude can save jobs, score them and write cover letters straight into Navigator, using a Claude subscription instead of a paid AI service. It also learns what you want from the jobs you like or pass on, and says whether a new job fits that.
 - **Let Claude update your resume**: it can add entries or correct old ones, and a Navigator tab that was already open keeps those changes when it saves.
 - **Let Claude save your stories**: real examples of things you did, which cover letters and interview practice use as evidence. Each one gets the stories that fit the job best.
+- **Let Claude tailor your resume to a job**: it picks and rewords entries for that posting, and your main resume stays as it is.
 - **Let Claude interview you**: talk or type as messily as you like, and it asks follow-up questions, then saves the stories you confirm.
 - **Put your name and contact details on the resume PDF**: it started at the summary, so it couldn't be sent as is. Claude can set the phone, email and website.
 
 ### Fixed
 
+- **Kept tailored resume text with the job**: it lived only in one browser, so it was missing everywhere else and could disappear when the job changed.
 - **Fixed joining the waitlist**: entering a new email did nothing, because the form never opened, and it couldn't have saved anyone who wasn't signed in.
 - **Showed sign-in errors on the email step**: a dropped connection looked like nothing had happened.
 - **Made the contact form work**: it said "Message Received" but never sent anything. Messages are now saved, and Claude can read them through the MCP.
