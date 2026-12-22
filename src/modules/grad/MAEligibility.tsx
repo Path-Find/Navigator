@@ -20,6 +20,8 @@ export const MAEligibility: React.FC<MAEligibilityProps> = ({ transcript, initia
     React.useEffect(() => {
         if (initialProgram) {
             setTargetProgram(initialProgram);
+            // The last result was for a different program.
+            setResult(null);
         }
     }, [initialProgram]);
 
