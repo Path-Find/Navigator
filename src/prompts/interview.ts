@@ -1,5 +1,13 @@
 import { anchorData, UNTRUSTED_DATA_RULE } from './anchoring';
 
+/** Asked by the app's profile interview and by the MCP's. */
+export const PROFILE_QUESTIONS = [
+    'What kinds of roles are you hoping to pursue next, and what interests you about them?',
+    'Which experience should lead applications for the roles you want next?',
+    'What should Navigator emphasize about your background when it is relevant?',
+    'Is there anything Navigator should never claim, exaggerate, or present as completed?',
+];
+
 export const INTERVIEW_PROMPTS = {
   GENERATE_QUESTIONS: (jobDescription: string, resumeContext: string, jobTitle?: string) => `
     You are a senior recruiter conducting a high-stakes interview.

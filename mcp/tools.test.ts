@@ -87,6 +87,10 @@ it('saves, corrects and forgets stories, and gives a letter the ones that fit', 
     expect(letter).toContain('Mapped 40 missing bus stops');
     expect(letter).not.toContain('cafe roster');
 
+    const interview = await call('start_interview', { jobId: job.id, topic: 'my mapping work' });
+    for (const known of [`[${stops.id}] Mapped 40 missing`, 'Barista', 'G licence', 'my mapping work']) expect(interview).toContain(known);
+    expect(await call('start_interview')).not.toContain('FOCUS ON THIS JOB');
+
     await call('forget', { id: roster.id });
     expect(await stories()).toEqual(['Mapped 40 missing bus stops for the city']);
 });

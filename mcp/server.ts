@@ -39,4 +39,11 @@ for (const [name, tool] of Object.entries(tools)) {
     });
 }
 
+// Shows up as a command, /mcp__navigator__interview in Claude Code.
+server.registerPrompt('interview', {
+    description: 'Talk through your experience, and Claude turns it into stories for your applications',
+}, () => ({
+    messages: [{ role: 'user', content: { type: 'text', text: 'Interview me about my experience. Call start_interview and follow what it says.' } }],
+}));
+
 await server.connect(new StdioServerTransport());
