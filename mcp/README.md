@@ -19,7 +19,8 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 | Tool | What it does |
 |---|---|
 | `get_profile` | Reads the career profile: resume, skills, what you want, and jobs you liked or passed on |
-| `remember`, `forget` | Adds or removes a fact about what you want. These also show in Settings, under Application preferences |
+| `remember`, `forget` | Adds a fact about what you want, or removes a fact or story. These also show in Settings, under Application preferences |
+| `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews |
 | `save_resume_entries` | Adds resume entries or changes existing ones |
 | `save_contact_details` | Sets the phone, email or website at the top of the resume |
 | `list_contact_messages` | Reads messages sent through the contact form |

@@ -52,11 +52,10 @@ export const getCandidateProfileSourceVersion = (profile?: ResumeProfile | null)
     return `${profile.importRevision || 0}:${hashContext(source)}`;
 };
 
-const storyMatchesJob = (story: CandidateStory, jobContext: string): boolean => {
-    if (!jobContext.trim()) return true;
-    const jobTerms = new Set(normalize(jobContext));
-    return story.tags.some(tag => jobTerms.has(normalize(tag)[0] || ''))
-        || normalize(story.text).some(term => jobTerms.has(term));
+/** How many different words of the story the job also uses; tags count double. */
+const storyRelevance = (story: CandidateStory, jobTerms: Set<string>): number => {
+    const matches = (value: string) => new Set(normalize(value).filter(term => jobTerms.has(term))).size;
+    return matches(story.text) + 2 * matches(story.tags.join(' '));
 };
 
 const profileFactMatchesJob = (fact: CandidateProfileFact, jobContext: string): boolean => {
@@ -172,7 +171,7 @@ const formatConfirmedInsight = (insight: CandidateProfileInsight): string => {
 export const formatCandidateProfileContext = (
     profile?: ResumeProfile | null,
     jobContext = '',
-    maxStories = AI_CONTEXT_BUDGETS.profileStories
+    maxStories: number = AI_CONTEXT_BUDGETS.profileStories
 ): string => {
     const context = getCandidateProfileContext(profile);
     if (!context) return '';
@@ -221,10 +220,13 @@ export const formatCandidateProfileContext = (
             `- Start timing: ${availability.startTiming === 'specific_date' && availability.startDate ? `specific date ${availability.startDate}` : availability.startTiming.replaceAll('_', ' ')}`,
         ].filter(Boolean).join('\n')
         : '';
+    const jobTerms = new Set(normalize(jobContext));
     const stories = context.stories
-        .filter(story => storyMatchesJob(story, jobContext))
-        .slice(0, Math.min(maxStories, AI_CONTEXT_BUDGETS.profileStories))
-        .map(story => `- ${story.text}${story.tags.length ? ` [tags: ${story.tags.join(', ')}]` : ''}`)
+        .map(story => ({ story, relevance: storyRelevance(story, jobTerms) }))
+        .filter(({ relevance }) => !jobContext.trim() || relevance > 0)
+        .sort((a, b) => b.relevance - a.relevance)
+        .slice(0, maxStories)
+        .map(({ story }) => `- ${story.text}${story.tags.length ? ` [tags: ${story.tags.join(', ')}]` : ''}`)
         .join('\n');
 
     return [

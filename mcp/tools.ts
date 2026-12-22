@@ -24,6 +24,7 @@ import { focusResume, getFitNote } from '../src/services/ai/coverLetterContext';
 import {
     createCandidateEducationContext,
     createCandidateProfileFact,
+    createCandidateStory,
     formatCandidateProfileContext,
     formatJourneyContext,
     formatVerifiedSkills,
@@ -222,15 +223,15 @@ export function createTools(query: Query) {
         },
 
         remember: {
-            description: "Add what the user tells you about what they want from work to their career profile: direction, likes, dislikes, limits, or a story worth reusing. Save only what they said or agreed to, one plain fact per entry. When several job reactions show a pattern, suggest it and save it once they agree. Read get_profile first so you don't repeat a fact; use forget to drop one that has changed.",
+            description: "Add what the user tells you about what they want from work to their career profile: direction, likes, dislikes or limits. For something they did, use save_stories. Save only what they said or agreed to, one plain fact per entry. When several job reactions show a pattern, suggest it and save it once they agree. Read get_profile first so you don't repeat a fact; use forget to drop one that has changed.",
             annotations: writes,
             input: z.object({
                 facts: z.array(z.object({
-                    category: z.enum(['direction', 'preference', 'story']),
+                    category: z.enum(['direction', 'preference']),
                     value: text(1000).describe('For example: "Prefers public-sector planning teams over consultancies"'),
                 })).min(1).max(20),
             }),
-            run: async ({ facts }: { facts: { category: 'direction' | 'preference' | 'story'; value: string }[] }) => {
+            run: async ({ facts }: { facts: { category: 'direction' | 'preference'; value: string }[] }) => {
                 const me = await owner();
                 const saved = facts.map(fact => createCandidateProfileFact(
                     fact.value, fact.category, [], 'profile_interview', 'Told to Claude', '',
@@ -248,22 +249,63 @@ export function createTools(query: Query) {
             },
         },
 
-        forget: {
-            description: 'Remove one remembered fact from the career profile, when the user says it is wrong or has changed. Fact IDs are in get_profile.',
+        save_stories: {
+            description: "Save true stories about things the user did, as evidence for cover letters and interviews. Each one says what the situation was, what they did and what came of it. A cover letter gets the ones that fit the job. Draft from what they tell you or their own documents, show them the text, and save only what they confirm. Never add a number or result they didn't give. Read get_profile first (candidateProfile.stories), and pass an ID to correct a story instead of adding it twice. Use forget to remove one.",
             annotations: { ...writes, destructiveHint: true },
-            input: z.object({ factId: text(100) }),
-            run: async ({ factId }: { factId: string }) => {
-                const rows = await query(
-                    `UPDATE resumes SET content = jsonb_set(content, '{candidateProfile,facts}',
-                        (SELECT coalesce(jsonb_agg(fact ORDER BY position), '[]')
-                         FROM jsonb_array_elements(content->'candidateProfile'->'facts') WITH ORDINALITY AS item(fact, position)
-                         WHERE fact->>'id' <> $2))
-                     WHERE user_id = $1 AND content->'candidateProfile'->'facts' @> jsonb_build_array(jsonb_build_object('id', $2::text))
-                     RETURNING profile_id`,
-                    [(await owner()).id, factId],
+            input: z.object({
+                stories: z.array(z.object({
+                    id: text(100).optional().describe('ID of the story to replace. Leave out to add a new one.'),
+                    text: text(2000),
+                    tags: z.array(text(60)).max(10).default([]).describe('Skills and themes it shows, for example "data quality"'),
+                })).min(1).max(20),
+            }),
+            run: async ({ stories }: { stories: { id?: string; text: string; tags: string[] }[] }) => {
+                const me = await owner();
+                const [resume] = await getResumes(me.id);
+                if (!resume) throw new Error('Navigator has no resume yet, so there is no profile to add to. Add one in the app first.');
+                const known = new Set((resume.candidateProfile?.stories ?? []).map(story => story.id));
+                const changes: Record<string, unknown> = {};
+                const added = [];
+                for (const { id, text: words, tags } of stories) {
+                    const story = createCandidateStory(words, 'profile_interview', tags);
+                    if (!id) { added.push(story); continue; }
+                    if (!known.has(id)) throw new Error(`No story with ID ${id}. Use get_profile to find it.`);
+                    if (changes[id]) throw new Error(`Story ${id} is listed twice.`);
+                    changes[id] = { ...story, id };
+                }
+                await query(
+                    `UPDATE resumes SET content = jsonb_set(content, '{candidateProfile}',
+                        '{"signals": []}'::jsonb || coalesce(nullif(content->'candidateProfile', 'null'), '{}')
+                        || jsonb_build_object('stories',
+                            (SELECT coalesce(jsonb_agg(story || coalesce($3::jsonb->(story->>'id'), '{}') ORDER BY position), '[]')
+                             FROM jsonb_array_elements(coalesce(nullif(content#>'{candidateProfile,stories}', 'null'), '[]')) WITH ORDINALITY AS item(story, position))
+                            || $4::jsonb))
+                     WHERE user_id = $1 AND profile_id = $2`,
+                    [me.id, resume.id, JSON.stringify(changes), JSON.stringify(added)],
                 );
-                if (!rows[0]) throw new Error('No remembered fact with that ID. Use get_profile to find it.');
-                return { forgotten: factId };
+                return { saved: [...Object.values(changes), ...added] };
+            },
+        },
+
+        forget: {
+            description: 'Remove one remembered fact or story from the career profile, when the user says it is wrong or has changed. IDs are in get_profile.',
+            annotations: { ...writes, destructiveHint: true },
+            input: z.object({ id: text(100) }),
+            run: async ({ id }: { id: string }) => {
+                const me = await owner();
+                for (const list of ['facts', 'stories']) {
+                    const rows = await query(
+                        `UPDATE resumes SET content = jsonb_set(content, ARRAY['candidateProfile', $3::text],
+                            (SELECT coalesce(jsonb_agg(entry ORDER BY position), '[]')
+                             FROM jsonb_array_elements(content->'candidateProfile'->$3::text) WITH ORDINALITY AS item(entry, position)
+                             WHERE entry->>'id' <> $2))
+                         WHERE user_id = $1 AND content->'candidateProfile'->$3::text @> jsonb_build_array(jsonb_build_object('id', $2::text))
+                         RETURNING profile_id`,
+                        [me.id, id, list],
+                    );
+                    if (rows[0]) return { forgotten: id };
+                }
+                throw new Error('No remembered fact or story with that ID. Use get_profile to find it.');
             },
         },
 
@@ -618,7 +660,7 @@ export function createTools(query: Query) {
                         me.cover_letter_preferences ?? undefined,
                         deriveCoverLetterSignals(resume, analysis.distilledJob),
                         [
-                            formatCandidateProfileContext(profile, jobContext),
+                            formatCandidateProfileContext(profile, jobContext, 8),
                             formatVerifiedSkills(skills, jobContext),
                             formatJourneyContext(me.journey),
                         ].filter(Boolean).join('\n\n') || undefined,
