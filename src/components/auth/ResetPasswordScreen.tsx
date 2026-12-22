@@ -59,7 +59,7 @@ export const ResetPasswordScreen: React.FC = () => {
             if (resetError) throw resetError;
             setSuccess(true);
         } catch (err: unknown) {
-            setError(getUserFriendlyError(err instanceof Error ? err : new Error(String(err))));
+            setError(getUserFriendlyError(err));
         } finally {
             setLoading(false);
         }

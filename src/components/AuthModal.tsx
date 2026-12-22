@@ -89,7 +89,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, featureCo
                 setStep(1);
             }
         } catch (err: unknown) {
-            setError(getUserFriendlyError(err instanceof Error ? err : new Error(String(err))));
+            setError(getUserFriendlyError(err));
         } finally {
             setLoading(false);
         }
@@ -116,7 +116,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, featureCo
                 onClose();
             }
         } catch (err: unknown) {
-            setError(getUserFriendlyError(err instanceof Error ? err : new Error(String(err))));
+            setError(getUserFriendlyError(err));
         } finally {
             setLoading(false);
         }
@@ -137,7 +137,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, featureCo
             if (resetError) throw resetError;
             setSuccessMessage('Password reset link sent! Check your inbox.');
         } catch (err: unknown) {
-            setError(getUserFriendlyError(err instanceof Error ? err : new Error(String(err))));
+            setError(getUserFriendlyError(err));
         } finally {
             setResetLoading(false);
         }
@@ -162,6 +162,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, featureCo
 
     const getHeading = () => {
         if (successMessage) return 'Success';
+        if (showWaitlist) return 'Join Waitlist';
         if (step === 0) return authMode === 'sign-in' ? 'Sign In' : authMode === 'sign-up' ? 'Join Waitlist' : 'Get Started';
         return isSignUp ? 'Create Account' : 'Welcome Back';
     };
@@ -169,23 +170,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, featureCo
     const renderFormContent = () => {
         if (successMessage) return <SuccessState message={successMessage} onClose={onClose} />;
         
-        if (step === 0) {
-            return (
-                <EmailForm 
-                    email={email} 
-                    setEmail={setEmail} 
-                    onSubmit={handleEmailSubmit} 
-                    loading={loading} 
-                    featureContext={featureContext}
-                />
-            );
-        }
-
         if (showWaitlist) {
             return (
                 <WaitlistForm 
                     email={email}
-                    onEmailChange={() => setShowWaitlist(false)}
+                    onEmailChange={() => { setShowWaitlist(false); setError(null); }}
                     onSubmit={handleJoinWaitlist}
                     loading={waitlistLoading}
                     success={waitlistSuccess}
@@ -195,10 +184,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, featureCo
             );
         }
 
+        if (step === 0) {
+            return (
+                <EmailForm 
+                    email={email} 
+                    setEmail={setEmail} 
+                    onSubmit={handleEmailSubmit} 
+                    loading={loading} 
+                    error={error}
+                    featureContext={featureContext}
+                />
+            );
+        }
+
         return (
             <PasswordForm 
                 email={email}
-                onEmailChange={() => setStep(0)}
+                onEmailChange={() => { setStep(0); setError(null); }}
                 onSubmit={handleAuthSubmit}
                 password={password}
                 setPassword={setPassword}
