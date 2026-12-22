@@ -40,10 +40,12 @@ export const getDeadlineInfo = (deadline: string | null | undefined) => {
     const date = new Date(normalized);
     if (isNaN(date.getTime())) return null;
     const now = new Date();
-    const daysUntil = Math.ceil((date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    // Calendar days, so a job closing tomorrow never reads as two days away.
+    const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const daysUntil = Math.round((midnight(date) - midnight(now)) / (1000 * 60 * 60 * 24));
     const formatted = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-    if (daysUntil <= 0) return { label: 'Closed', formatted, style: 'text-rose-500 dark:text-rose-400' };
-    if (daysUntil === 1) return { label: 'Closes today', formatted, style: 'text-amber-500 dark:text-amber-400' };
+    if (date.getTime() <= now.getTime()) return { label: 'Closed', formatted, style: 'text-rose-500 dark:text-rose-400' };
+    if (daysUntil === 0) return { label: 'Closes today', formatted, style: 'text-amber-500 dark:text-amber-400' };
     if (daysUntil <= 7) return { label: `Closes in ${daysUntil}d`, formatted, style: 'text-amber-500 dark:text-amber-400' };
     return { label: formatted, formatted, style: 'text-neutral-500 dark:text-neutral-400' };
 };
@@ -110,32 +112,33 @@ export const getJobRelevantResume = (
     };
 };
 
-const buildResumeClipboardText = (job: SavedJob, bestResume: ResumeProfile): string => {
+export const buildResumeClipboardText = (job: SavedJob, bestResume: ResumeProfile): string => {
     const analysis = job.analysis;
     const lines: string[] = [];
 
     lines.push(bestResume.name || '');
     lines.push('');
 
-    if (job.tailoredSummary) {
+    const summaryBlock = bestResume.blocks?.find(b => b.type === 'summary' && b.isVisible);
+    const summary = job.tailoredSummary || summaryBlock?.bullets.filter(Boolean).join('\n');
+    if (summary) {
         lines.push('Summary');
-        lines.push(job.tailoredSummary);
+        lines.push(summary);
         lines.push('');
     }
 
     const visibleBlocks = bestResume.blocks?.filter((b: ExperienceBlock) =>
-        analysis?.recommendedBlockIds
-            ? analysis.recommendedBlockIds.includes(b.id)
-            : b.isVisible
+        b.isVisible && b.type !== 'summary' &&
+        (!analysis?.recommendedBlockIds?.length || analysis.recommendedBlockIds.includes(b.id))
     ) || [];
 
     const experienceBlocks = visibleBlocks.filter((b: ExperienceBlock) => b.type !== 'education');
     const educationBlocks = visibleBlocks.filter((b: ExperienceBlock) => b.type === 'education');
 
     const appendBlock = (block: ExperienceBlock) => {
-        lines.push(`${block.title} | ${block.organization} | ${block.dateRange}`);
+        lines.push([block.title, block.organization, block.dateRange].filter(Boolean).join(' | '));
         const bullets = job.tailoredResumes?.[block.id] || block.bullets || [];
-        bullets.forEach((bullet: string) => lines.push(`• ${bullet}`));
+        bullets.filter(Boolean).forEach((bullet: string) => lines.push(`• ${bullet}`));
         lines.push('');
     };
 

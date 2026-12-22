@@ -10,7 +10,7 @@ export function parseSalary(raw: string): ParsedSalary | null {
     const s = raw.toLowerCase().trim();
 
     // Detect hourly and convert to annual (2080 work hours/year)
-    const isHourly = /\/h(ou)?r|per hour|hourly/.test(s);
+    const isHourly = /\/\s*h(ou)?r|(per|an) hour|hourly/.test(s);
     const multiplier = isHourly ? 2080 : 1;
 
     const extractNum = (token: string): number | null => {
@@ -27,7 +27,9 @@ export function parseSalary(raw: string): ParsedSalary | null {
     const rangePattern = /([$]?[\d,]+\.?\d*k?)\s*(?:[-–—]|to)\s*([$]?[\d,]+\.?\d*k?)/i;
     const rangeMatch = s.match(rangePattern);
     if (rangeMatch) {
-        const min = extractNum(rangeMatch[1]);
+        // "$90-110K" means both numbers are in thousands.
+        const sharedK = /k$/i.test(rangeMatch[2]) && /^\$?\d{1,3}(\.\d+)?$/.test(rangeMatch[1]) ? 'k' : '';
+        const min = extractNum(rangeMatch[1] + sharedK);
         const max = extractNum(rangeMatch[2]);
         if (min !== null && max !== null && min <= max) {
             return { min, max, midpoint: (min + max) / 2 };
