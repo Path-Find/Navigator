@@ -11,6 +11,9 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Fixed PDF download for resumes and cover letters**: the print dialog never opened, and the page behind it was blank.
+- **Stopped the resume preview joining words**: "staff members" showed as "staffmembers".
+- **Removed the job's location from your cover letter header**: it was shown as if it were your own.
 - **Reported failed deletes and Coach saves**: a job, role model or goal the server refused to change looked fine until the next load undid it.
 - **Protected newer data from old copies**: signing in on a poor connection could overwrite skills and goals with an older version from the browser.
 - **Scored outdated jobs once**: opening one made two paid AI calls.
