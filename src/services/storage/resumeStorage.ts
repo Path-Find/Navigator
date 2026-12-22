@@ -5,12 +5,28 @@ import type { ResumeProfile } from '../../types';
 
 const DEFAULT_PROFILE: ResumeProfile = { id: 'primary', name: 'Primary Experience', blocks: [] };
 
+/** Entries this tab did not touch follow the stored copy; entries it changed win. */
+const mergeBlocks = (next: ResumeProfile, loaded: ResumeProfile, stored: ResumeProfile): ResumeProfile['blocks'] => {
+    const loadedById = new Map((loaded.blocks ?? []).map(block => [block.id, block]));
+    const storedById = new Map((stored.blocks ?? []).map(block => [block.id, block]));
+    const nextIds = new Set((next.blocks ?? []).map(block => block.id));
+    const kept = (next.blocks ?? []).flatMap(block => {
+        const before = loadedById.get(block.id);
+        if (!before || JSON.stringify(before) !== JSON.stringify(block)) return [block];
+        const current = storedById.get(block.id);
+        return current ? [current] : [];
+    });
+    const addedOutside = (stored.blocks ?? []).filter(block => !loadedById.has(block.id) && !nextIds.has(block.id));
+    return [...kept, ...addedOutside];
+};
+
 /**
- * The profile can also change outside this tab: Claude adds and removes facts
- * through the MCP server. Keep those changes when saving what this tab changed.
+ * The profile can also change outside this tab: Claude edits resume entries and
+ * facts through the MCP server. Keep those changes when saving what this tab changed.
  */
-const keepOutsideChanges = (next: ResumeProfile, loaded?: ResumeProfile, stored?: ResumeProfile): ResumeProfile => {
-    if (!loaded || !stored) return next;
+const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?: ResumeProfile): ResumeProfile => {
+    if (!loaded || !stored) return tab;
+    const next = { ...tab, blocks: mergeBlocks(tab, loaded, stored) };
     if (JSON.stringify(next.candidateProfile) === JSON.stringify(loaded.candidateProfile)) {
         return { ...next, candidateProfile: stored.candidateProfile };
     }
@@ -50,7 +66,7 @@ export const ResumeStorage = {
 
     /**
      * Writes the given profiles. Profiles that are not in the list are left alone.
-     * Pass the profiles as they were loaded to keep facts added elsewhere since then.
+     * Pass the profiles as this tab last loaded or saved them to keep changes made elsewhere since then.
      */
     async saveResumes(resumes: ResumeProfile[], loaded: ResumeProfile[] = []) {
         const userId = await getUserId();
