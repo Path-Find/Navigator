@@ -142,7 +142,7 @@ export const OrgsSection: React.FC = () => {
                                 </div>
                                 <button
                                     onClick={() => removeOrg(org.id)}
-                                    className="text-neutral-300 dark:text-neutral-600 hover:text-red-500 dark:hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
+                                    className="text-neutral-300 dark:text-neutral-600 hover:text-red-500 dark:hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                                     aria-label="Remove"
                                 >
                                     <X className="w-4 h-4" />

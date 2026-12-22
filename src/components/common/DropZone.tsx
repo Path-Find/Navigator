@@ -83,7 +83,12 @@ export const DropZone: React.FC<DropZoneProps> = ({
                 className="hidden"
                 accept={accept}
                 multiple={multiple}
-                onChange={(e) => onUpload(Array.from(e.target.files || []))}
+                onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    // Cleared so the same file can be picked again after a failure.
+                    e.target.value = '';
+                    if (files.length > 0) void onUpload(files);
+                }}
                 disabled={isLoading}
             />
 

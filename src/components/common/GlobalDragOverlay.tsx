@@ -13,15 +13,18 @@ export const GlobalDragOverlay: React.FC<GlobalDragOverlayProps> = ({
     const [dragCounter, setDragCounter] = useState(0);
 
     useEffect(() => {
+        // Leave dragged text and links to the page.
+        const hasFiles = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files'));
+
         const handleDragEnter = (e: DragEvent) => {
+            if (!hasFiles(e)) return;
             e.preventDefault();
             setDragCounter(prev => prev + 1);
-            if (e.dataTransfer?.items && e.dataTransfer.items.length > 0) {
-                setIsDragging(true);
-            }
+            setIsDragging(true);
         };
 
         const handleDragLeave = (e: DragEvent) => {
+            if (!hasFiles(e)) return;
             e.preventDefault();
             setDragCounter(prev => prev - 1);
             if (dragCounter <= 1) {
@@ -30,10 +33,12 @@ export const GlobalDragOverlay: React.FC<GlobalDragOverlayProps> = ({
         };
 
         const handleDragOver = (e: DragEvent) => {
+            if (!hasFiles(e)) return;
             e.preventDefault();
         };
 
         const handleDrop = (e: DragEvent) => {
+            if (!hasFiles(e)) return;
             e.preventDefault();
             setIsDragging(false);
             setDragCounter(0);

@@ -12,6 +12,11 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Stopped the contact form from saying "Message Received"**: nothing was ever sent. It now says the message wasn't sent and keeps what you typed.
+- **Stopped dragged text from opening the "Drop to Analyze" screen** on the resume and education pages.
+- **Let you pick the same file again after an upload fails**.
+- **Removed the "Verified" label from role models**: nothing had checked them.
+- **Made the remove button for organizations reachable on phones and by keyboard**.
 - **Fixed resume dates that couldn't be entered**: picking a month or year on a new entry did nothing, and neither did its "Current" box.
 - **Listed your current roles newest first**, on the resume page and in the PDF.
 - **Stopped inventing months**: a date like "2021-2025" showed as January to January, and changing one end saved it that way.
