@@ -11,6 +11,10 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Fixed editing the wrong course while searching your transcript**: changing or deleting a course or term from search results could hit a different one.
+- **Stopped saying "copied" when copying failed**, for resumes, cover letters, interview suggestions and growth evidence.
+- **Told you when a skill can't be added, removed or suggested**: failures showed nothing, and a skill that couldn't be removed came back later.
+- **Showed ghosted jobs as ghosted on the job page**: the status menu said "Saved".
 - **Stopped showing made-up numbers in Match Profile**: a missing GPA appeared as 8.2/10, and the match percentage was a fixed number for each rating. It now shows your real GPA and the rating itself.
 - **Kept your program requirements between visits**: they were erased each time an education page opened.
 - **Kept every career goal change when several save at once**: switching between General and Technical could change only some goals, and work finishing in the background could undo ticked milestones.
