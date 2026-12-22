@@ -11,6 +11,12 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Stopped showing made-up numbers in Match Profile**: a missing GPA appeared as 8.2/10, and the match percentage was a fixed number for each rating. It now shows your real GPA and the rating itself.
+- **Kept your program requirements between visits**: they were erased each time an education page opened.
+- **Kept every career goal change when several save at once**: switching between General and Technical could change only some goals, and work finishing in the background could undo ticked milestones.
+- **Stopped saying "Saved" when a profile change didn't save**, and kept confirmed observations when you remove a story or signal.
+- **Kept your last interview answer when the summary fails**, so you can send it again.
+- **Stopped reporting a reached interview limit when usage couldn't be checked**.
 - **Kept job changes made while AI is working**: marking a job as applied while a letter, summary or score was being written could be undone when it finished.
 - **Left hidden resume entries out of a job's Resume tab**, and showed your resume there when no entries were recommended.
 - **Let you answer an interview question again when its feedback fails**: the session used to get stuck.
