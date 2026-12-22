@@ -1,6 +1,7 @@
 import React from 'react';
 import { UserCircle, Briefcase, GraduationCap, Heart, Code, Layers } from 'lucide-react';
 import type { ExperienceBlock } from './types';
+import { isCurrentEntry } from './utils/currentEntry';
 import type { EducationCredentialType } from './types';
 
 export const EDUCATION_CREDENTIAL_TYPES: EducationCredentialType[] = [
@@ -32,6 +33,12 @@ export const getSortDate = (dateRange: string): number => {
     if (yearMatch) return new Date(`${yearMatch[0]}-12-31`).getTime();
     return 0;
 };
+
+/** Current entries first, then the most recent. */
+export const sortEntries = (blocks: ExperienceBlock[], currentBlockIds?: string[]): ExperienceBlock[] =>
+    [...blocks].sort((a, b) =>
+        Number(isCurrentEntry(b, currentBlockIds)) - Number(isCurrentEntry(a, currentBlockIds))
+        || getSortDate(b.dateRange) - getSortDate(a.dateRange));
 
 export const getTypeColor = (type: string): string => {
     switch (type) {
