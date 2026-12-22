@@ -70,6 +70,27 @@ it('saves contact details without touching the rest of the resume', async () => 
     await expect(call('save_contact_details', { email: 'nope' })).rejects.toThrow();
 });
 
+it('saves, corrects and forgets stories, and gives a letter the ones that fit', async () => {
+    const { saved } = await call('save_stories', { stories: [
+        { text: 'Rebuilt the cafe roster after two people quit', tags: ['scheduling'] },
+        { text: 'Mapped missing bus stops and sent the city a list', tags: ['GIS', 'transit'] },
+    ] });
+    const [roster, stops] = saved;
+    await call('save_stories', { stories: [{ id: stops.id, text: 'Mapped 40 missing bus stops for the city', tags: ['transit'] }] });
+    const stories = async () => (await call('get_profile')).resumes[0].candidateProfile.stories.map((story: { text: string }) => story.text);
+    expect(await stories()).toEqual(['Rebuilt the cafe roster after two people quit', 'Mapped 40 missing bus stops for the city']);
+    await expect(call('save_stories', { stories: [{ id: 'made-up', text: 'x' }] })).rejects.toThrow('No story');
+
+    const { job } = await save();
+    await call('save_score', { id: job.id, job: parsed, result });
+    const letter = await call('prepare_cover_letter', { id: job.id });
+    expect(letter).toContain('Mapped 40 missing bus stops');
+    expect(letter).not.toContain('cafe roster');
+
+    await call('forget', { id: roster.id });
+    expect(await stories()).toEqual(['Mapped 40 missing bus stops for the city']);
+});
+
 describe('saving jobs', () => {
     it('stores a job the app will not score by itself', async () => {
         const { job } = await save({ url: 'https://example.com/1' });
@@ -162,10 +183,10 @@ describe('learning what the user wants', () => {
             { value: 'Prefers public-sector teams', status: 'confirmed', source: 'profile_interview' },
             { value: 'Moving toward transit planning' },
         ]);
-        await call('forget', { factId: saved[0].id });
+        await call('forget', { id: saved[0].id });
         expect((await profile()).candidateProfile.facts).toMatchObject([{ value: 'Moving toward transit planning' }]);
         expect((await profile()).blocks).toEqual(resume.blocks);
-        await expect(call('forget', { factId: saved[0].id })).rejects.toThrow('No remembered fact');
+        await expect(call('forget', { id: saved[0].id })).rejects.toThrow('No remembered fact');
     });
 
     it('adds and changes resume entries, leaving everything else alone', async () => {

@@ -115,6 +115,14 @@ describe('changes made outside the open tab', () => {
         expect(savedFacts()).toEqual(['kept', 'new-here', 'added']);
     });
 
+    it('does the same for stories, including ones reworded elsewhere', async () => {
+        const story = (id: string, text = id) => ({ id, text, tags: [], source: 'profile_interview' as const, approvedAt: 1 });
+        const withStories = (...stories: ReturnType<typeof story>[]) => profile('p1', { candidateProfile: { signals: [], stories, facts: [] } });
+        stored(withStories(story('kept', 'reworded'), story('removed-here'), story('added')));
+        await ResumeStorage.saveResumes([withStories(story('kept'), story('new-here'))], [withStories(story('kept'), story('removed-here'))]);
+        expect(written()[0].candidateProfile?.stories.map(s => s.text)).toEqual(['reworded', 'new-here', 'added']);
+    });
+
     it('keeps resume entries added or changed elsewhere, and this tab\'s own edits', async () => {
         const entry = (id: string, title = id) => ({ ...block, id, title });
         const loaded = profile('p1', { blocks: [entry('same'), entry('edited-here'), entry('edited-there'), entry('removed-here'), entry('removed-there')] });
