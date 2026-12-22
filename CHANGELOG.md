@@ -13,6 +13,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 ### Fixed
 
 - **Fixed resume dates that couldn't be entered**: picking a month or year on a new entry did nothing, and neither did its "Current" box.
+- **Listed your current roles newest first**, on the resume page and in the PDF.
 - **Stopped inventing months**: a date like "2021-2025" showed as January to January, and changing one end saved it that way.
 - **Stopped onboarding from carrying on after a resume failed to import**, and stopped offering Word files, which can't be read.
 - **Left hidden entries out of the resume preview and PDF**, and put entries in the same order as the editor: a newly added job used to print last.
