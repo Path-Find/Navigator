@@ -2,7 +2,7 @@ import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { Storage } from '../../../services/storageService';
-import type { Transcript, Course, AdmissionEligibility } from '../types';
+import { getCourseCompletionStatus, type Transcript, type Course, type AdmissionEligibility } from '../types';
 import { analyzeCurrentProgramRequirements } from '../../../services/ai/eduAiService';
 import { parseTranscript } from '../../../services/geminiService';
 import { useToast } from '../../../contexts/ToastContext';
@@ -232,21 +232,21 @@ export const useAcademicLogic = () => {
     const addCourse = useCallback((semIndex: number) => {
         if (!transcript) return;
 
-        const newSemesters = [...transcript.semesters];
-        newSemesters[semIndex].courses.push({
+        const newCourse: Course = {
             code: 'NEW 100',
             title: 'New Course',
             grade: '', // Empty grade = Planned
             credits: 3.0 // Default credits (usually 3.0 or 0.5 depending on system, user can edit)
-        });
+        };
+        const newSemesters = transcript.semesters.map((sem, i) => i === semIndex ? { ...sem, courses: [...sem.courses, newCourse] } : sem);
 
         setTranscript({ ...transcript, semesters: newSemesters });
     }, [transcript, setTranscript]);
 
     const totalCredits = useMemo(() => transcript
         ? transcript.semesters.reduce((acc, s) => acc + s.courses.reduce((cAcc, c) => {
-            // Only count completed courses (with a grade)
-            return (c.grade && c.grade.trim().length > 0) ? cAcc + (c.credits || 0) : cAcc;
+            // Only count credits earned: not planned, withdrawn or failed courses
+            return getCourseCompletionStatus(c) === 'completed' && !/^(e|f|fail)$|progress/i.test(c.grade.trim()) ? cAcc + (c.credits || 0) : cAcc;
         }, 0), 0)
         : 0, [transcript]);
 

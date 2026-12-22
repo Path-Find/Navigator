@@ -11,6 +11,12 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Fixed GPA for percentage grades**: they counted as zero, and so did passes, withdrawals and transfer credits.
+- **Fixed the last-two-years GPA**: it could use the oldest courses, and too few of them at schools where a course is worth 3 credits.
+- **Counted only earned credits toward a degree**: withdrawn and failed courses were included.
+- **Left hidden entries out of a copied resume**, and kept your own summary in it.
+- **Fixed the days left on job deadlines**: a job closing tomorrow said "Closes in 2d".
+- **Read salary ranges like "$90-110K" correctly**: the low end was taken as $90.
 - **Fixed job links typed without https://**: they were refused as if the site were the problem.
 - **Said why a job link failed**: being signed out or over your limit used to show as "couldn't reach that URL", and counted against the site until Navigator stopped trying it.
 - **Kept the link on jobs you paste in**: it was lost when the site couldn't be read automatically.
