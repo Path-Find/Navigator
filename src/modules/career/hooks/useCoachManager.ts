@@ -110,8 +110,7 @@ export const useCoachManager = () => {
 
             const analysis: GapAnalysisResult = await analysisPromise;
 
-            const updatedTargetJob = { ...targetJob, gapAnalysis: analysis };
-            const updatedList = await Storage.saveTargetJob(updatedTargetJob);
+            const updatedList = await Storage.patchTargetJob(targetJob, () => ({ gapAnalysis: analysis }));
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Gap Analysis Failed", err);
@@ -134,8 +133,7 @@ export const useCoachManager = () => {
 
         try {
             const roadmap = await generateRoadmap(targetJob.gapAnalysis);
-            const updatedTargetJob = { ...targetJob, roadmap };
-            const updatedList = await Storage.saveTargetJob(updatedTargetJob);
+            const updatedList = await Storage.patchTargetJob(targetJob, () => ({ roadmap }));
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Roadmap Generation Failed", err);
@@ -153,12 +151,12 @@ export const useCoachManager = () => {
         const targetJob = targetJobs.find(tj => tj.id === targetJobId);
         if (!targetJob || !targetJob.roadmap) return;
 
-        const updatedRoadmap = targetJob.roadmap.map(m =>
-            m.id === milestoneId ? { ...m, status: (m.status === 'completed' ? 'pending' : 'completed') as 'pending' | 'completed' } : m
-        );
-        const updatedTargetJob = { ...targetJob, roadmap: updatedRoadmap };
         try {
-            const updatedList = await Storage.saveTargetJob(updatedTargetJob);
+            const updatedList = await Storage.patchTargetJob(targetJob, current => ({
+                roadmap: current.roadmap?.map(m =>
+                    m.id === milestoneId ? { ...m, status: m.status === 'completed' ? 'pending' as const : 'completed' as const } : m
+                ),
+            }));
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Failed to save milestone:", err);

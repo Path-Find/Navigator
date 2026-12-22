@@ -4,6 +4,14 @@ import { STORAGE_KEYS } from '../../constants';
 import { withTimeout } from '../../utils/promiseUtils';
 import type { RoleModelProfile, TargetJob } from '../../types';
 
+// Goal saves run one at a time: each writes the whole list, so overlapping ones would undo each other.
+let lastGoalSave: Promise<unknown> = Promise.resolve();
+const afterLastGoalSave = <T>(save: () => Promise<T>): Promise<T> => {
+    const result = lastGoalSave.then(save);
+    lastGoalSave = result.catch(() => {});
+    return result;
+};
+
 export const CoachStorage = {
     async getRoleModels(): Promise<RoleModelProfile[]> {
         const localResult = await Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS);
@@ -197,14 +205,25 @@ export const CoachStorage = {
         return updated;
     },
 
-    async saveTargetJob(targetJob: TargetJob) {
+    saveTargetJob(targetJob: TargetJob) {
+        return CoachStorage.patchTargetJob(targetJob, () => targetJob);
+    },
+
+    /** Changes only the given fields, on the goal as it is once earlier saves finish. */
+    patchTargetJob(targetJob: TargetJob, change: (current: TargetJob) => Partial<TargetJob>) {
+        return afterLastGoalSave(() => CoachStorage.writeTargetJob(targetJob, change));
+    },
+
+    async writeTargetJob(original: TargetJob, change: (current: TargetJob) => Partial<TargetJob>) {
         const localResult = await Vault.getSecure<TargetJob[]>(STORAGE_KEYS.TARGET_JOBS);
         if (localResult === undefined) {
              console.error("[CoachStorage] Decryption error. Aborting saveTargetJob.");
              throw new Error("Storage unavailable");
         }
         const existing: TargetJob[] = localResult || [];
-        const index = existing.findIndex(tj => tj.id === targetJob.id);
+        const index = existing.findIndex(tj => tj.id === original.id);
+        const current = existing[index] ?? original;
+        const targetJob: TargetJob = { ...current, ...change(current) };
         let updated: TargetJob[];
 
         if (index !== -1) {
