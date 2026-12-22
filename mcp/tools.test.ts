@@ -159,6 +159,33 @@ describe('learning what the user wants', () => {
         await expect(call('forget', { factId: saved[0].id })).rejects.toThrow('No remembered fact');
     });
 
+    it('adds and changes resume entries, leaving everything else alone', async () => {
+        await call('remember', { facts: [{ category: 'preference', value: 'Wants hybrid work' }] });
+        const { saved } = await call('save_resume_entries', { entries: [
+            { id: 'work-1', dateRange: '2024 – 2025' },
+            { type: 'volunteer', title: 'Tutor', organization: 'Library', bullets: ['Helped learners'] },
+        ] });
+        expect(saved).toHaveLength(2);
+        const [profile] = (await call('get_profile')).resumes;
+        expect(profile.blocks).toEqual([
+            resume.blocks[0],
+            { ...resume.blocks[1], dateRange: '2024 – 2025' },
+            resume.blocks[2],
+            { id: expect.any(String), type: 'volunteer', title: 'Tutor', organization: 'Library', dateRange: '', bullets: ['Helped learners'], isVisible: true },
+        ]);
+        expect(profile.candidateProfile.facts).toHaveLength(1);
+    });
+
+    it.each([
+        ['an unknown entry', { id: 'nope', title: 'X' }, 'No resume entry'],
+        ['an empty change', { id: 'work-1' }, 'Nothing to change'],
+        ['a new entry with no title', { type: 'work' }, 'needs a type and a title'],
+        ['a second summary', { type: 'summary', title: 'Me' }, 'one summary'],
+    ])('refuses %s without saving the rest', async (_name, entry, message) => {
+        await expect(call('save_resume_entries', { entries: [{ id: 'work-2', title: 'Changed' }, entry] })).rejects.toThrow(message);
+        expect((await call('get_profile')).resumes[0].blocks).toEqual(resume.blocks);
+    });
+
     it('keeps reactions through a rescore and uses them, with the facts, for the next job', async () => {
         const { job } = await save();
         await call('react_to_job', { id: job.id, verdict: 'pass', reason: 'Too much driving' });

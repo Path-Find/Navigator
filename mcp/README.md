@@ -20,13 +20,16 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 |---|---|
 | `get_profile` | Reads the career profile: resume, skills, what you want, and jobs you liked or passed on |
 | `remember`, `forget` | Adds or removes a fact about what you want. These also show in Settings, under Application preferences |
+| `save_resume_entries` | Adds resume entries or changes existing ones |
 | `react_to_job` | Records that you like or are passing on a job, and why |
 | `list_jobs`, `get_job` | Finds and reads saved jobs |
 | `save_job`, `update_job` | Saves a posting (no duplicates) or changes its status and details |
 | `prepare_scoring`, `save_score` | Gives Claude the scoring rules and evidence, then stores the score |
 | `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, then stores the letter |
 
-There is no tool to delete a job, and resume entries are read-only.
+There is no tool to delete a job or a resume entry. An entry can be hidden instead.
+
+If Navigator is open in a tab, refresh it to see changes made here.
 
 The scoring and letter rules come from `src/prompts/` and `src/services/ai/jobContext.ts`, the same files the app uses.
 

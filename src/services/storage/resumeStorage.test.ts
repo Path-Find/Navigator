@@ -107,4 +107,14 @@ describe('changes made outside the open tab', () => {
         await ResumeStorage.saveResumes([withFacts('kept', 'forgotten', 'new-here')], [withFacts('kept', 'removed-here', 'forgotten')]);
         expect(savedFacts()).toEqual(['kept', 'new-here', 'added']);
     });
+
+    it('keeps resume entries added or changed elsewhere, and this tab\'s own edits', async () => {
+        const entry = (id: string, title = id) => ({ ...block, id, title });
+        const loaded = profile('p1', { blocks: [entry('same'), entry('edited-here'), entry('edited-there'), entry('removed-here'), entry('removed-there')] });
+        stored(profile('p1', { blocks: [entry('same'), entry('edited-here'), entry('edited-there', 'New title'), entry('removed-here'), entry('added-there')] }));
+        await ResumeStorage.saveResumes([{ ...loaded, blocks: [
+            entry('same'), entry('edited-here', 'My title'), entry('edited-there'), entry('removed-there'), entry('added-here'),
+        ] }], [loaded]);
+        expect(written()[0].blocks.map(b => b.title)).toEqual(['same', 'My title', 'New title', 'added-here', 'added-there']);
+    });
 });
