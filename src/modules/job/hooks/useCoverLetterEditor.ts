@@ -16,6 +16,7 @@ import { RdStyleService } from '../../../services/ai/rd/styleService';
 import { createCandidateEducationContext, formatCandidateProfileContext, formatJourneyContext, formatVerifiedSkills } from '../../../services/candidateProfileContext';
 import { useUser } from '../../../contexts/UserContext';
 import { useSkillContext } from '../../skills/context/SkillContext';
+import { focusResume, getFitNote } from '../../../services/ai/coverLetterContext';
 import { finalizeCoverLetterOutput, getHardEligibilityRequirements } from '../../../services/ai/jobAiService';
 
 interface UseCoverLetterEditorProps {
@@ -134,11 +135,7 @@ export const useCoverLetterEditor = ({
 
             // Inject fit level so the prompt can calibrate framing
             const score = analysis.compatibilityScore ?? 0;
-            const fitNote = score < 50
-                ? `[FIT LEVEL: Low (${score}/100). Use a learning-trajectory framing — acknowledge the gap, lead with transferable skills and genuine interest. Do not overstate credentials.]`
-                : score < 70
-                ? `[FIT LEVEL: Moderate (${score}/100). Emphasize the strongest direct connections; be specific about what transfers and what will be learned on the job.]`
-                : `[FIT LEVEL: Strong (${score}/100). Lead with the most compelling direct evidence; avoid generic language.]`;
+            const fitNote = getFitNote(score);
             finalContext = finalContext ? `${fitNote}\n${finalContext}` : fitNote;
 
             // Trajectory Context
@@ -164,10 +161,7 @@ export const useCoverLetterEditor = ({
 
             // Filter resume to only blocks the analysis flagged as relevant.
             // Always keep the summary block. Falls back to full resume if no recommendations.
-            const recommendedIds = new Set(analysis.recommendedBlockIds ?? []);
-            const focusedResume = recommendedIds.size > 0
-                ? { ...bestResume, blocks: bestResume.blocks.filter(b => b.type === 'summary' || recommendedIds.has(b.id)) }
-                : bestResume;
+            const focusedResume = focusResume(bestResume, analysis.recommendedBlockIds);
             const candidateSignals = deriveCoverLetterSignals(bestResume, analysis.distilledJob);
             const profileForPrompt = transcript
                 ? {
@@ -417,15 +411,6 @@ export const useCoverLetterEditor = ({
             }
         }
     }, [localJob, onJobUpdate, showError, isNextGen, user, analysis, fullName]);
-
-    // Auto-Generate on Mount if no letter exists — skipped for AI-banned employers
-    useEffect(() => {
-        const isBanned = analysis.distilledJob?.isAiBanned;
-        if (!localJob.coverLetter && !generating && !localJob.coverLetterCritique && bestResume && !isBanned && !hasUnacknowledgedHardEligibility) {
-            handleGenerateCoverLetter();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [bestResume, !!localJob.coverLetter, !!localJob.coverLetterCritique]);
 
     return {
         generating,

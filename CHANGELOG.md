@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ## [Unreleased]
+### Added
+
+- **Added a Claude connection (MCP)**: Claude can save jobs, score them and write cover letters straight into Navigator, using a Claude subscription instead of a paid AI service.
+
+### Fixed
+
+- **Stopped paid AI calls nobody asked for**: opening the Cover Letter tab no longer writes a letter by itself, and jobs that scored 0 are no longer scored again every time they are opened.
+- **Counted short skill names**: skills such as GIS and SQL were left out of match scores and cover letters.
+- **Kept the link to the original posting**: it disappeared from a job after it synced.
+
 ### Changed
 
 - **Improved adaptive Skills scenarios**: follow-up questions now target earlier weaknesses without repeating the same setting or crisis.

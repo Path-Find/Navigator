@@ -1,0 +1,178 @@
+import { PGlite } from '@electric-sql/pglite';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTools, type Query } from './tools';
+
+const ME = '11111111-1111-4111-8111-111111111111';
+const OTHER = '22222222-2222-4222-8222-222222222222';
+const POSTING = 'Transit Planner\nPlan bus routes with GIS.\nMust hold a valid G licence.\nYou will write reports for council.';
+
+let db: PGlite;
+const query: Query = async (text, params) => (await db.query<Record<string, unknown>>(text, params as unknown[])).rows;
+const tools = createTools(query);
+
+// Same path the server takes: validate the input, then run.
+const call = async (name: keyof typeof tools, input: unknown = {}) => {
+    const tool = tools[name];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return await (tool.run as (value: unknown) => Promise<any>)(tool.input.parse(input));
+};
+
+const resume = {
+    id: 'primary', name: 'Resume',
+    blocks: [
+        { id: 'sum', type: 'summary', title: 'Summary', organization: '', dateRange: '', bullets: ['Planner'], isVisible: true },
+        { id: 'work-1', type: 'work', title: 'Planning Assistant', organization: 'City', dateRange: '2024', bullets: ['Mapped bus routes with GIS'], isVisible: true },
+        { id: 'work-2', type: 'work', title: 'Barista', organization: 'Cafe', dateRange: '2020', bullets: ['Served coffee'], isVisible: true },
+    ],
+};
+const parsed = {
+    roleTitle: 'Transit Planner', companyName: 'Metro', canonicalTitle: 'Transit Planner',
+    recipientName: 'Dana Smith', keySkills: ['GIS'], coreResponsibilities: ['Plan bus routes'],
+    requirements: [{ text: 'Valid G licence', category: 'hard_gate', priority: 'hard_gate' }],
+};
+const result = {
+    compatibilityScore: 72, reasoning: 'You have direct mapping experience.', strengths: ['GIS'], weaknesses: ['Council reports'],
+    resumeTailoringInstructions: ['Lead with GIS'], coverLetterTailoringInstructions: ['Lead with routes'],
+    recommendedBlockIds: ['work-1', 'made-up'],
+};
+const save = async (extra = {}) => (await call('save_job', { position: 'Transit Planner', company: 'Metro', posting: POSTING, ...extra }));
+
+beforeAll(async () => {
+    vi.stubGlobal('fetch', vi.fn(() => { throw new Error('The MCP tools must not make network calls'); }));
+    db = new PGlite();
+    await db.exec(`
+        CREATE TABLE profiles (id uuid PRIMARY KEY, full_name text, cover_letter_preferences text, journey text, is_admin boolean DEFAULT false);
+        CREATE TABLE resumes (user_id uuid, profile_id text, content jsonb, UNIQUE (user_id, profile_id));
+        CREATE TABLE user_skills (user_id uuid, name text, proficiency text, evidence text);
+        CREATE TABLE transcripts (user_id uuid, content jsonb, updated_at timestamptz);
+        CREATE TABLE jobs (
+            id uuid PRIMARY KEY, user_id uuid NOT NULL, job_title text, company text, location text, description text, url text,
+            analysis jsonb, status text DEFAULT 'saved' CHECK (status IN ('new','saved','applied','interview','offer','rejected','ghosted','feed','error','analyzing')),
+            fit_score integer, resume_id text, cover_letter text, cover_letter_critique jsonb, date_added timestamptz NOT NULL DEFAULT now(),
+            source_type text, canonical_role text, original_text text, updated_at timestamptz DEFAULT now(),
+            FOREIGN KEY (user_id, resume_id) REFERENCES resumes (user_id, profile_id));
+    `);
+});
+afterAll(async () => { await db.close(); vi.unstubAllGlobals(); });
+beforeEach(async () => {
+    await db.exec('DELETE FROM jobs; DELETE FROM resumes; DELETE FROM user_skills; DELETE FROM profiles;');
+    await query('INSERT INTO profiles (id, full_name, is_admin) VALUES ($1, $2, true), ($3, $4, false)', [ME, 'Sam Lee', OTHER, 'Someone Else']);
+    await query('INSERT INTO resumes VALUES ($1, $2, $3)', [ME, 'primary', JSON.stringify(resume)]);
+    await query('INSERT INTO user_skills VALUES ($1, $2, $3, NULL)', [ME, 'GIS', 'expert']);
+});
+
+describe('saving jobs', () => {
+    it('stores a job the app will not score by itself', async () => {
+        const { job } = await save({ url: 'https://example.com/1' });
+        const full = await call('get_job', { id: job.id });
+        expect(full).toMatchObject({ posting: POSTING, status: 'saved', score: null, url: 'https://example.com/1' });
+        expect(full.analysis).toMatchObject({ awaitingClaude: true, analysisVersion: 1 });
+    });
+
+    it('returns the existing job for the same link, or the same title and company', async () => {
+        const first = await save({ url: 'https://example.com/1' });
+        expect(await save({ url: 'https://example.com/1', position: 'Renamed' })).toMatchObject({ alreadySaved: true, job: { id: first.job.id } });
+        expect(await save({ company: 'METRO' })).toMatchObject({ alreadySaved: true, job: { id: first.job.id } });
+        expect(await save({ url: 'https://example.com/2' })).toMatchObject({ alreadySaved: false });
+    });
+
+    it('rejects links that are not web links', async () => {
+        await expect(save({ url: 'javascript:alert(1)' })).rejects.toThrow();
+    });
+});
+
+describe('listing and updating', () => {
+    it('filters by status and text, treating % as text', async () => {
+        await save();
+        await save({ position: 'Analyst', company: 'Bank', status: 'applied' });
+        expect((await call('list_jobs')).total).toBe(2);
+        expect((await call('list_jobs', { status: 'applied' })).jobs).toMatchObject([{ company: 'Bank' }]);
+        expect((await call('list_jobs', { search: 'metro' })).jobs).toMatchObject([{ company: 'Metro' }]);
+        expect((await call('list_jobs', { search: '%' })).total).toBe(0);
+    });
+
+    it('changes only the given fields, including the copy the app shows', async () => {
+        const { job } = await save();
+        await call('update_job', { id: job.id, status: 'applied', company: 'Metro North' });
+        const full = await call('get_job', { id: job.id });
+        expect(full).toMatchObject({ status: 'applied', company: 'Metro North', position: 'Transit Planner', posting: POSTING });
+        expect(full.analysis.distilledJob).toMatchObject({ companyName: 'Metro North', roleTitle: 'Transit Planner' });
+        await expect(call('update_job', { id: job.id })).rejects.toThrow('Nothing to change');
+    });
+
+    it("cannot see or change another person's job", async () => {
+        const id = '33333333-3333-4333-8333-333333333333';
+        await query("INSERT INTO jobs (id, user_id, job_title, original_text) VALUES ($1, $2, 'Secret', 'text')", [id, OTHER]);
+        expect((await call('list_jobs')).total).toBe(0);
+        await expect(call('get_job', { id })).rejects.toThrow('No job');
+        await expect(call('update_job', { id, status: 'applied' })).rejects.toThrow('No job');
+        await expect(call('save_cover_letter', { id, text: 'x' })).rejects.toThrow('No job');
+    });
+});
+
+describe('scoring', () => {
+    it('hands over the posting and resume evidence', async () => {
+        const { job } = await save();
+        const brief = await call('prepare_scoring', { id: job.id });
+        expect(brief).toContain('Plan bus routes with GIS.');
+        expect(brief).toContain('BLOCK_ID: work-1');
+        expect(brief).toContain('- GIS: expert');
+    });
+
+    it('stores a score in the shape the app reads and clears the unscored marker', async () => {
+        const { job } = await save();
+        await call('save_score', { id: job.id, job: parsed, result });
+        const full = await call('get_job', { id: job.id });
+        expect(full.score).toBe(72);
+        expect(full.analysis.awaitingClaude).toBeUndefined();
+        expect(full.analysis).toMatchObject({ bestResumeProfileId: 'primary', recommendedBlockIds: ['work-1'], distilledJob: { hardGates: ['Valid G licence'], isAiBanned: false } });
+        expect((await query('SELECT fit_score, canonical_role, resume_id FROM jobs'))[0]).toEqual({ fit_score: 72, canonical_role: 'Transit Planner', resume_id: 'primary' });
+    });
+
+    it('keeps an applied job applied, and accepts a score of 0', async () => {
+        const { job } = await save({ status: 'applied' });
+        await call('save_score', { id: job.id, job: parsed, result: { ...result, compatibilityScore: 0 } });
+        expect(await call('get_job', { id: job.id })).toMatchObject({ status: 'applied', score: 0 });
+    });
+
+    it('warns when the posting bans AI-written applications', async () => {
+        const { job } = await save({ posting: `${POSTING}\nDo not use AI to write your application.` });
+        expect((await call('save_score', { id: job.id, job: parsed, result })).warning).toContain('may not allow AI');
+        expect(await call('prepare_cover_letter', { id: job.id })).toMatch(/^STOP/);
+    });
+});
+
+describe('cover letters', () => {
+    it('needs a score first', async () => {
+        const { job } = await save();
+        await expect(call('prepare_cover_letter', { id: job.id })).rejects.toThrow('Score this job first');
+    });
+
+    it('asks about must-have conditions and uses only the recommended experience', async () => {
+        const { job } = await save();
+        await call('save_score', { id: job.id, job: parsed, result });
+        const brief = await call('prepare_cover_letter', { id: job.id, notes: 'Mention my move to Toronto' });
+        expect(brief).toMatch(/^ASK FIRST/);
+        expect(brief).toContain('Mapped bus routes with GIS');
+        expect(brief).not.toContain('Served coffee');
+        expect(brief).toContain('Mention my move to Toronto');
+        expect(brief).toContain('- GIS (expert)');
+    });
+
+    it('adds the greeting and sign-off, and will not overwrite a letter unless told to', async () => {
+        const { job } = await save();
+        await call('save_score', { id: job.id, job: parsed, result });
+        const review = { decision: 'Strong', feedback: ['Clear'] };
+        const { coverLetter } = await call('save_cover_letter', { id: job.id, text: 'I plan routes.', review });
+        expect(coverLetter).toBe('Dear Dana Smith,\n\nI plan routes.\n\nSincerely,\nSam Lee');
+        await expect(call('save_cover_letter', { id: job.id, text: 'New.' })).rejects.toThrow('already has a cover letter');
+        expect(await call('get_job', { id: job.id })).toMatchObject({ coverLetter, coverLetterReview: { decision: 'Strong', strengths: [] } });
+        await call('save_cover_letter', { id: job.id, text: 'New.', replace: true });
+        expect((await call('get_job', { id: job.id })).coverLetter).toContain('New.');
+    });
+});
+
+it('refuses to guess when there is not exactly one admin', async () => {
+    await query('UPDATE profiles SET is_admin = true');
+    await expect(call('list_jobs')).rejects.toThrow('exactly one admin');
+});

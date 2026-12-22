@@ -6,9 +6,17 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
-    environment: 'jsdom',
-    setupFiles: './src/test/setup.ts',
     css: true,
+    projects: [
+      {
+        extends: true,
+        test: { name: 'app', environment: 'jsdom', setupFiles: './src/test/setup.ts', exclude: ['mcp/**'] },
+      },
+      {
+        extends: true,
+        test: { name: 'mcp', environment: 'node', include: ['mcp/**/*.test.ts'] },
+      },
+    ],
     exclude: [
       '**/node_modules/**',
       '**/dist/**',
