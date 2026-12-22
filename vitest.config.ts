@@ -10,11 +10,11 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'app', environment: 'jsdom', setupFiles: './src/test/setup.ts', exclude: ['mcp/**'] },
+        test: { name: 'app', environment: 'jsdom', setupFiles: './src/test/setup.ts', exclude: ['mcp/**', 'tests/**', 'node_modules/**'] },
       },
       {
         extends: true,
-        test: { name: 'mcp', environment: 'node', include: ['mcp/**/*.test.ts'], hookTimeout: 30_000 },
+        test: { name: 'server', environment: 'node', include: ['mcp/**/*.test.ts', 'tests/api/**/*.test.ts'], hookTimeout: 30_000 },
       },
     ],
     exclude: [
@@ -24,7 +24,8 @@ export default defineConfig({
       '**/.{idea,git,cache,output,temp}/**',
       '**/{karma,rollup,webpack,vite,vitest,jest,ava,babel,nyc,cypress,tsup,build}.config.*',
       'supabase/**',
-      'tests/**',
+      'tests/e2e/**',
+      'tests/runs/**',
     ],
     coverage: {
       provider: 'v8',

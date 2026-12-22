@@ -32,4 +32,4 @@ The scoring and letter rules come from `src/prompts/` and `src/services/ai/jobCo
 
 ## Tests
 
-`npx vitest run --project mcp` runs against an in-memory database.
+`npx vitest run mcp` runs against an in-memory database.

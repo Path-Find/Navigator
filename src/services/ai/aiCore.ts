@@ -2,6 +2,7 @@ import { dataClient } from "../../lib/data-client";
 import { authClient } from "../../lib/auth-client";
 import { getUserFriendlyError, getRetryMessage } from "../../utils/errorMessages";
 import { API_CONFIG } from "../../constants";
+import { getInterviewId } from "./interviewSession";
 
 export type RetryProgressCallback = (message: string, attempt: number, maxAttempts: number) => void;
 
@@ -20,7 +21,6 @@ export interface ModelParams {
 
 export interface EmbeddingParams {
     task: 'embedding';
-    model?: string;
     feature?: string;
 }
 
@@ -45,6 +45,7 @@ export const getModel = async (params: ModelParams & { signal?: AbortSignal }) =
                     task: params.task,
                     generationConfig: payloadGenerationConfig ?? params.generationConfig,
                     feature: params.feature,
+                    ...(params.task === 'interview' ? { interviewId: getInterviewId() } : {}),
                 }),
                 signal: params.signal,
             });
@@ -90,8 +91,7 @@ export const getEmbeddingModel = async (params: EmbeddingParams) => {
                 body: JSON.stringify({
                     payload: { content: { parts: [{ text }] } },
                     task: 'embedding',
-                    feature: params.feature,
-                    model: params.model || 'gemini-embedding-001'
+                    feature: params.feature
                 }),
             });
 
