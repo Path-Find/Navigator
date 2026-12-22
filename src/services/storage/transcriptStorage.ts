@@ -26,7 +26,7 @@ export const TranscriptStorage = {
                 .maybeSingle();
 
             if (data?.content) {
-                let cloudTranscript = data.content as Transcript;
+                const cloudTranscript = data.content as Transcript;
                 
                 if (transcript) {
                     const cloudUpdatedAt = cloudTranscript.dateUploaded || 0;

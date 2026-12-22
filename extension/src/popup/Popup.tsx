@@ -27,9 +27,6 @@ export const Popup = () => {
     const [password, setPassword] = useState('');
 
     // ── Auth ───────────────────────────────────────────
-    useEffect(() => { checkAuth(); }, []);
-    useEffect(() => { if (isAuthenticated) extractFromTab(); }, [isAuthenticated]);
-
     const checkAuth = async () => {
         setAuthLoading(true);
         const { data: { session } } = await supabase.auth.getSession();
@@ -83,6 +80,9 @@ export const Popup = () => {
             });
         });
     };
+
+    useEffect(() => { checkAuth(); }, []);
+    useEffect(() => { if (isAuthenticated) extractFromTab(); }, [isAuthenticated]);
 
     // ── Save ───────────────────────────────────────────
     const handleSave = async (openAfter = false) => {

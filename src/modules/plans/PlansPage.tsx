@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, ArrowRight, Zap, Shield } from 'lucide-react';
 import { ROUTES, PLAN_LIMITS, PLAN_PRICING, USER_TIERS, HEADLINES } from '../../constants';
@@ -25,10 +25,7 @@ export const PlansPage: React.FC = () => {
     const { showError, showInfo } = useToast();
 
     // Cycle headline on each visit
-    const headline = useMemo(() => {
-        const choices = HEADLINES.plans;
-        return choices[Math.floor(Math.random() * choices.length)];
-    }, []);
+    const [headline] = useState(() => HEADLINES.plans[Math.floor(Math.random() * HEADLINES.plans.length)]);
 
     const plusPrice = isAnnual ? PLAN_PRICING[USER_TIERS.PLUS].ANNUAL_MONTHLY : PLAN_PRICING[USER_TIERS.PLUS].MONTHLY;
     const proPrice = isAnnual ? PLAN_PRICING[USER_TIERS.PRO].ANNUAL_MONTHLY : PLAN_PRICING[USER_TIERS.PRO].MONTHLY;

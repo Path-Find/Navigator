@@ -14,32 +14,6 @@ export const useJobFeed = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [sort, setSort] = useState<'date' | 'match'>('date');
 
-    useEffect(() => {
-        loadFeedWithCache();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    const loadFeedWithCache = async () => {
-        const ONE_DAY = 24 * 60 * 60 * 1000;
-        const cachedData = LocalStorage.get(STORAGE_KEYS.FEED_CACHE);
-        const cachedTimestamp = LocalStorage.get(STORAGE_KEYS.FEED_CACHE_TIMESTAMP);
-
-        if (cachedData && cachedTimestamp) {
-            const age = Date.now() - (parseInt(cachedTimestamp) || 0);
-            if (age < ONE_DAY) {
-                try {
-                    setFeed(JSON.parse(cachedData));
-                    setLoading(false);
-                    return;
-                } catch {
-                    LocalStorage.remove(STORAGE_KEYS.FEED_CACHE);
-                    LocalStorage.remove(STORAGE_KEYS.FEED_CACHE_TIMESTAMP);
-                }
-            }
-        }
-        await loadFeed();
-    };
-
     const loadFeed = async () => {
         setLoading(true);
         try {
@@ -76,6 +50,32 @@ export const useJobFeed = () => {
             setLoading(false);
         }
     };
+
+    const loadFeedWithCache = async () => {
+        const ONE_DAY = 24 * 60 * 60 * 1000;
+        const cachedData = LocalStorage.get(STORAGE_KEYS.FEED_CACHE);
+        const cachedTimestamp = LocalStorage.get(STORAGE_KEYS.FEED_CACHE_TIMESTAMP);
+
+        if (cachedData && cachedTimestamp) {
+            const age = Date.now() - (parseInt(cachedTimestamp) || 0);
+            if (age < ONE_DAY) {
+                try {
+                    setFeed(JSON.parse(cachedData));
+                    setLoading(false);
+                    return;
+                } catch {
+                    LocalStorage.remove(STORAGE_KEYS.FEED_CACHE);
+                    LocalStorage.remove(STORAGE_KEYS.FEED_CACHE_TIMESTAMP);
+                }
+            }
+        }
+        await loadFeed();
+    };
+
+    useEffect(() => {
+        loadFeedWithCache();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const getProcessedFeed = () => {
         let processed = [...feed];

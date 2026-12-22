@@ -11,6 +11,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Let you clear a failed job's text**: emptying the description or link box on a job that couldn't be read put the old text straight back.
 - **Stopped interviews restarting themselves**: the general interview made a new paid AI call whenever the resume or skills changed. Saving an answer as a story also wiped the answers so far.
 - **Counted interviews properly**: the monthly limit counted every AI call, so a Plus user was cut off partway through their first interview.
 - **Gave back failed analyses**: an analysis no longer uses up part of the allowance when the AI's answer can't be read or takes too long.
