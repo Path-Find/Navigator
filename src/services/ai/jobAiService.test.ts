@@ -91,48 +91,48 @@ describe('cleanCoverLetterOutput', () => {
 
 describe('finalizeCoverLetterOutput', () => {
     it('removes model-created closings and appends the account name', () => {
-        expect(finalizeCoverLetterOutput('Dear Hiring Manager,\n\nBody.\n\nSincerely,\n[Your Name]', 'Ryan Hanna'))
-            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nRyan Hanna');
+        expect(finalizeCoverLetterOutput('Dear Hiring Manager,\n\nBody.\n\nSincerely,\n[Your Name]', 'Alex Morgan'))
+            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
 
     it('adds the exact account name when the model omits a closing', () => {
-        expect(finalizeCoverLetterOutput('Dear Hiring Manager,\n\nBody.', 'Ryan Hanna'))
-            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nRyan Hanna');
+        expect(finalizeCoverLetterOutput('Dear Hiring Manager,\n\nBody.', 'Alex Morgan'))
+            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
 
     it('repairs a saved letter that has no salutation', () => {
-        expect(finalizeCoverLetterOutput('Body.', 'Ryan Hanna'))
-            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nRyan Hanna');
+        expect(finalizeCoverLetterOutput('Body.', 'Alex Morgan'))
+            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
 
     it('preserves an existing non-default salutation', () => {
-        expect(finalizeCoverLetterOutput('Dear Ms. Chen,\n\nBody.', 'Ryan Hanna'))
-            .toBe('Dear Ms. Chen,\n\nBody.\n\nSincerely,\nRyan Hanna');
+        expect(finalizeCoverLetterOutput('Dear Ms. Chen,\n\nBody.', 'Alex Morgan'))
+            .toBe('Dear Ms. Chen,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
 
     it('uses a clearly named recipient when the parser found one', () => {
-        expect(finalizeCoverLetterOutput('Body.', 'Ryan Hanna', { recipientName: 'Jane Smith' }))
-            .toBe('Dear Jane Smith,\n\nBody.\n\nSincerely,\nRyan Hanna');
+        expect(finalizeCoverLetterOutput('Body.', 'Alex Morgan', { recipientName: 'Jane Smith' }))
+            .toBe('Dear Jane Smith,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
 
     it('updates an older generic greeting when a named recipient is available', () => {
-        expect(finalizeCoverLetterOutput('Dear Hiring Manager,\n\nBody.', 'Ryan Hanna', { recipientName: 'Jane Smith' }))
-            .toBe('Dear Jane Smith,\n\nBody.\n\nSincerely,\nRyan Hanna');
+        expect(finalizeCoverLetterOutput('Dear Hiring Manager,\n\nBody.', 'Alex Morgan', { recipientName: 'Jane Smith' }))
+            .toBe('Dear Jane Smith,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
 
     it('uses a clearly stated hiring group when no person was named', () => {
-        expect(finalizeCoverLetterOutput('Body.', 'Ryan Hanna', { recipientTitle: 'Hiring Committee' }))
-            .toBe('Dear Hiring Committee,\n\nBody.\n\nSincerely,\nRyan Hanna');
+        expect(finalizeCoverLetterOutput('Body.', 'Alex Morgan', { recipientTitle: 'Hiring Committee' }))
+            .toBe('Dear Hiring Committee,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
 
     it('keeps the generic greeting when recipient data is absent or uncertain', () => {
-        expect(finalizeCoverLetterOutput('Body.', 'Ryan Hanna', { recipientName: 'Hiring Team' }))
-            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nRyan Hanna');
+        expect(finalizeCoverLetterOutput('Body.', 'Alex Morgan', { recipientName: 'Hiring Team' }))
+            .toBe('Dear Hiring Manager,\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
 
     it('preserves legacy hiring-management salutations instead of duplicating them', () => {
-        expect(finalizeCoverLetterOutput('To Hiring Management, City of Richmond Hill\n\nBody.', 'Ryan Hanna'))
-            .toBe('To Hiring Management, City of Richmond Hill\n\nBody.\n\nSincerely,\nRyan Hanna');
+        expect(finalizeCoverLetterOutput('To Hiring Management, City of Richmond Hill\n\nBody.', 'Alex Morgan'))
+            .toBe('To Hiring Management, City of Richmond Hill\n\nBody.\n\nSincerely,\nAlex Morgan');
     });
 });
 

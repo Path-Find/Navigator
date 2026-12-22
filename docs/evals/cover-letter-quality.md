@@ -75,7 +75,7 @@ If a box fails, fix that blocker — do not switch to direct Gemini.
 
 **Volume:** aim **50** pairs; stretch **100**.
 
-Resume anchors for this user (when useful, not a filter): TTC CIR, TransitCon comms, planning student, Canada Life claims, journalism.
+Resume anchors (when useful, not a filter): take them from the user's saved resume; do not write them here.
 
 ---
 

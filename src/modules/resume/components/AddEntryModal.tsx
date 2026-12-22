@@ -93,7 +93,7 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({ type, sectionLabel
                                 type="text"
                                 value={organization}
                                 onChange={e => setOrganization(e.target.value)}
-                                placeholder={type === 'education' ? 'e.g. York University' : type === 'project' ? 'e.g. Personal / Course / Work' : 'e.g. Canada Life'}
+                                placeholder={type === 'education' ? 'e.g. York University' : type === 'project' ? 'e.g. Personal / Course / Work' : 'e.g. City of Toronto'}
                                 className="w-full px-3 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-neutral-900 dark:text-white placeholder:text-neutral-300 dark:placeholder:text-neutral-600 text-sm font-medium focus:outline-none focus:border-neutral-300 dark:focus:border-neutral-700 focus:ring-2 focus:ring-neutral-500/10 transition-all"
                             />
                         </div>

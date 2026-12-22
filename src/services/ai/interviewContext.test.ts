@@ -9,7 +9,7 @@ const profile = {
             bullets: ['Supported zoning research and development applications.'],
         },
         {
-            id: 'claims', type: 'work', isVisible: true, title: 'Claims Examiner', organization: 'Canada Life', dateRange: '2021-2024',
+            id: 'claims', type: 'work', isVisible: true, title: 'Claims Examiner', organization: 'Example Insurance', dateRange: '2021-2024',
             bullets: ['Adjudicated claims and reviewed policy documentation.'],
         },
         {
