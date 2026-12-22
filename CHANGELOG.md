@@ -11,6 +11,8 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Protected the saved resume**: opening the resume page on a slow or failed connection could replace it with a blank one. Saving one resume also no longer removes the others, and edits made just before leaving the page are kept.
+- **Made PDF import more reliable**: the PDF reader now ships with the app instead of downloading from another site.
 - **Stopped paid AI calls nobody asked for**: opening the Cover Letter tab no longer writes a letter by itself, and jobs that scored 0 are no longer scored again every time they are opened.
 - **Counted short skill names**: skills such as GIS and SQL were left out of match scores and cover letters.
 - **Kept the link to the original posting**: it disappeared from a job after it synced.

@@ -24,27 +24,37 @@ export function useResumeEditor(
     // without triggering on every normal save (which would cause a perpetual-save loop).
     const syncKey = `${resumes[0]?.id}:${resumes[0]?.importRevision ?? 0}`;
     const lastSyncKeyRef = useRef<string | undefined>(undefined);
+    // The blocks as last loaded or saved. Autosave runs only when they differ, so
+    // opening the page never writes anything.
+    const savedBlocksRef = useRef(blocks);
     // eslint-disable-next-line react-hooks/refs
     if (resumes.length > 0 && syncKey !== lastSyncKeyRef.current) {
         // eslint-disable-next-line react-hooks/refs
         lastSyncKeyRef.current = syncKey;
-        setBlocks(resumes[0].blocks || []);
+        const loadedBlocks = resumes[0].blocks || [];
+        // eslint-disable-next-line react-hooks/refs
+        savedBlocksRef.current = loadedBlocks;
+        setBlocks(loadedBlocks);
     }
 
+    const blocksRef = useRef(blocks);
+    useEffect(() => { blocksRef.current = blocks; });
+
+    const saveIfChanged = useCallback(() => {
+        const resume = initialResumeRef.current;
+        if (!resume || blocksRef.current === savedBlocksRef.current) return;
+        savedBlocksRef.current = blocksRef.current;
+        onSaveRef.current([{ ...resume, blocks: blocksRef.current }]);
+        EventService.trackUsage(TRACKING_EVENTS.RESUMES);
+    }, []);
+
     useEffect(() => {
-        const handler = setTimeout(() => {
-            const resume = initialResumeRef.current;
-            if (!resume) return;
-            const updatedProfile = { ...resume, blocks };
-            onSaveRef.current([updatedProfile]);
-            EventService.trackUsage(TRACKING_EVENTS.RESUMES);
-        }, 800);
+        const handler = setTimeout(saveIfChanged, 800);
         return () => clearTimeout(handler);
-    // initialResume?.id covers profile switches; blocks covers user edits.
-    // The full initialResume object is intentionally excluded — it changes after
-    // every save and would cause an infinite save loop.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [blocks, initialResume?.id]);
+    }, [blocks, saveIfChanged]);
+
+    // Leaving the page cancels the timer above, so save any last edit here.
+    useEffect(() => saveIfChanged, [saveIfChanged]);
 
     const addBlock = useCallback((type: SectionType, initial?: { title?: string; organization?: string; dateRange?: string; credentialType?: ExperienceBlock['credentialType'] }) => {
         if (type === 'summary' && blocks.some(b => b.type === 'summary')) return;

@@ -174,7 +174,8 @@ export const JobStorage = {
                     date_added: new Date(job.dateAdded).toISOString(),
                     updated_at: new Date(job.updatedAt || job.dateAdded).toISOString()
                 })
-            ).catch(err => console.error('Cloud Sync Error (Add Job):', err));
+            ).then(({ error }) => { if (error) throw error; })
+                .catch(err => console.error('Cloud Sync Error (Add Job):', err));
         }
 
         return updated;
@@ -208,7 +209,8 @@ export const JobStorage = {
                     updated_at: new Date().toISOString()
                 }).eq('id', updatedJob.id)
                     .eq('user_id', userId)
-            ).catch(err => console.error('Cloud Sync Error (Update Job):', err));
+            ).then(({ error }) => { if (error) throw error; })
+                .catch(err => console.error('Cloud Sync Error (Update Job):', err));
         }
 
         return updated;
