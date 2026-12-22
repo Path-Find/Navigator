@@ -27,15 +27,19 @@ export const useAcademicLogic = () => {
 
     // Initial load from Storage (Local + Cloud Sync)
     useEffect(() => {
-        Storage.getTranscript().then(setTranscriptState);
+        Storage.getTranscript().then(setTranscriptState).catch(err => console.error('Failed to load transcript:', err));
     }, []);
 
     const setTranscript = useCallback(async (newTranscript: Transcript | null) => {
         setTranscriptState(newTranscript);
-        if (newTranscript) {
-            await Storage.saveTranscript(newTranscript);
+        // Requirements belong to one program, so a different one starts over.
+        if (newTranscript?.program !== transcript?.program || newTranscript?.university !== transcript?.university) {
+            setProgramRequirements(null);
         }
-    }, []);
+        if (newTranscript) {
+            await Storage.saveTranscript(newTranscript).catch(err => console.error('Failed to sync transcript:', err));
+        }
+    }, [transcript, setProgramRequirements]);
 
 
     const handleFileUpload = useCallback(async (files: File[]) => {
@@ -68,7 +72,7 @@ export const useAcademicLogic = () => {
                 reader.readAsDataURL(file);
             });
         } catch (e: unknown) {
-            setParseError(e instanceof Error ? e.message : 'An unexpected error occurred');
+            setParseError(getUserFriendlyError(e));
         } finally {
             setIsParsing(false);
         }
@@ -182,13 +186,6 @@ export const useAcademicLogic = () => {
             setIsAnalyzingRequirements(false);
         }
     }, [transcript, setProgramRequirements, setTargetCredits, showError]);
-
-    // Cleanup requirements if transcript is reset
-    useEffect(() => {
-        if (!transcript) {
-            setProgramRequirements(null);
-        }
-    }, [transcript, setProgramRequirements]);
 
     const addSemester = useCallback(() => {
         if (!transcript) return;

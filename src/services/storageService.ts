@@ -186,6 +186,8 @@ export const Storage = {
             STORAGE_KEYS.ROLE_MODELS,
             STORAGE_KEYS.TARGET_JOBS,
             STORAGE_KEYS.TRANSCRIPT_CACHE,
+            'NAVIGATOR_PROGRAM_REQUIREMENTS',
+            'NAVIGATOR_TARGET_CREDITS',
             'jobfit_vault_seed',
             'navigator_test_user',
             'navigator_user_tier'
