@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getGradePoint } from './gpaUtils';
+import { getGradePoint, lastTwoYearsCredits, newestFirst } from './gpaUtils';
 
 describe('gpaUtils', () => {
     describe('OMSAS Scale', () => {
@@ -71,4 +71,31 @@ describe('gpaUtils', () => {
             expect(getGradePoint('F', 'STANDARD_4')).toBe(0.0);
         });
     });
+});
+
+it('reads percentages stored as text', () => {
+    expect(getGradePoint('85', 'OMSAS')).toBe(3.9);
+    expect(getGradePoint('85%', 'OMSAS')).toBe(3.9);
+    expect(getGradePoint('82', 'YORK')).toBe(3.8);
+    expect(getGradePoint('8', 'YORK')).toBe(3.8);
+    expect(getGradePoint('75', 'STANDARD_4')).toBe(3);
+});
+
+it('leaves out courses with no GPA value, but counts a fail', () => {
+    for (const scale of ['OMSAS', 'YORK', 'STANDARD_4'] as const) {
+        for (const grade of ['Pass', 'W', 'CR', 'In Progress', '']) expect(getGradePoint(grade, scale)).toBeNull();
+        expect(getGradePoint('F', scale)).toBe(0);
+    }
+    expect(getGradePoint('A+', 'STANDARD_4')).toBe(4);
+});
+
+it('orders terms newest first from either direction', () => {
+    const terms = [['Winter', 2024], ['Fall', 2023], ['Summer', 2023]].map(([term, year]) => ({ term: String(term), year: Number(year), courses: [] }));
+    expect(newestFirst(terms)).toEqual(terms);
+    expect(newestFirst([...terms].reverse())).toEqual(terms);
+});
+
+it('sizes two years by what a course is worth', () => {
+    expect(lastTwoYearsCredits([0.5, 0.5, 1])).toBe(10);
+    expect(lastTwoYearsCredits([3, 3, 6])).toBe(60);
 });

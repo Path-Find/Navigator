@@ -1,3 +1,4 @@
+import { isCurrentEntry } from './utils/currentEntry';
 import React, { useState, useEffect, useRef } from 'react';
 import { Upload, Loader2, Plus, Briefcase, Code, Zap, Sparkles, Heart, FileText, Download, X, UserRound } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
@@ -318,7 +319,7 @@ export const ResumeEditor: React.FC = () => {
             ) : (
                 <div className="flex flex-col lg:flex-row gap-8 items-start relative print-container">
                     {/* Left Column: Editor Sections */}
-                    <div className="flex-1 space-y-12">
+                    <div className="w-full min-w-0 flex-1 space-y-12">
                         {importError && (
                             <div className="mb-10">
                                 <Alert
@@ -335,8 +336,8 @@ export const ResumeEditor: React.FC = () => {
                                 const sectionBlocks = blocks.filter(b => b.type === section.type);
                                 if (!movingBlockId) {
                                     sectionBlocks.sort((a, b) => {
-                                        const aIsCurrent = initialResume.candidateProfile?.currentBlockIds?.includes(a.id) ? 1 : 0;
-                                        const bIsCurrent = initialResume.candidateProfile?.currentBlockIds?.includes(b.id) ? 1 : 0;
+                                        const aIsCurrent = isCurrentEntry(a, initialResume.candidateProfile?.currentBlockIds) ? 1 : 0;
+                                        const bIsCurrent = isCurrentEntry(b, initialResume.candidateProfile?.currentBlockIds) ? 1 : 0;
                                         return bIsCurrent - aIsCurrent || getSortDate(b.dateRange) - getSortDate(a.dateRange);
                                     });
                                 }
@@ -388,7 +389,7 @@ export const ResumeEditor: React.FC = () => {
                                                     onMoveBullet={moveBullet}
                                                     onRemoveBlock={removeBlock}
                                                     onSetMovingBlockId={setMovingBlockId}
-                                                    current={initialResume.candidateProfile?.currentBlockIds?.includes(block.id) || false}
+                                                    current={isCurrentEntry(block, initialResume.candidateProfile?.currentBlockIds)}
                                                     onToggleCurrent={toggleCurrentBlock}
                                                     onStartInterview={setInterviewBlock}
                                                 />
@@ -452,7 +453,7 @@ export const ResumeEditor: React.FC = () => {
                                 <Button onClick={handlePrint} variant="subtle" size="xs" icon={<Download className="w-3.5 h-3.5" />}>
                                     Download PDF
                                 </Button>
-                                <Button
+                                <Button aria-label="Close preview"
                                     onClick={() => setIsPreviewOpen(false)}
                                     variant="ghost"
                                     size="xs"

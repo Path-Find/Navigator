@@ -1,4 +1,6 @@
+import { getUserFriendlyError } from '../utils/errorMessages';
 import React from 'react';
+import { canSeeExactScore, getScoreLabel } from '../modules/job/utils/jobUtils';
 import type { UsageLimitResult } from '../services/usageLimits';
 import { X, Sparkles, Zap, Check, Shield, Cpu, Loader2 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
@@ -44,7 +46,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ limitInfo, onClose, 
         } catch (error: unknown) {
             const err = error instanceof Error ? error : new Error(String(error));
             console.error('Checkout error:', err);
-            showError(err.message || 'Something went wrong during checkout. Please try again.');
+            showError(getUserFriendlyError(err));
         } finally {
             setLoadingPlan(null);
         }
@@ -110,7 +112,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ limitInfo, onClose, 
             <div className={`bg-white dark:bg-[#0a0a0a] rounded-[2.5rem] shadow-2xl ${view === 'compare' ? 'max-w-5xl' : 'max-w-md'} w-full relative animate-in zoom-in-95 fade-in duration-300 border border-neutral-200 dark:border-neutral-800 flex flex-col max-h-[90vh]`}>
 
                 {/* Close Button */}
-                <button
+                <button aria-label="Close"
                     onClick={onClose}
                     className="absolute top-6 right-8 text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors z-10"
                 >
@@ -139,7 +141,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ limitInfo, onClose, 
                                     </div>
                                     <div className="w-px h-10 bg-neutral-200 dark:bg-neutral-700" />
                                     <div className="text-center">
-                                        <div className="text-3xl font-black text-neutral-500 tracking-tight">{averageScore}%</div>
+                                        <div className="text-3xl font-black text-neutral-500 tracking-tight">{canSeeExactScore(userTier) ? `${averageScore}%` : getScoreLabel(averageScore)}</div>
                                         <div className="text-[11px] font-bold text-neutral-400 uppercase tracking-widest mt-1">Avg Match Score</div>
                                     </div>
                                 </div>

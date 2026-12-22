@@ -50,7 +50,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
                 <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
                     <div className="flex items-center gap-4">
                         {onBack && (
-                            <button
+                            <button aria-label="Back"
                                 onClick={onBack}
                                 className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-xl transition-all group"
                             >

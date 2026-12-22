@@ -2,6 +2,7 @@ import { dataClient } from "../../lib/data-client";
 import { authClient } from "../../lib/auth-client";
 import { getUserFriendlyError, getRetryMessage } from "../../utils/errorMessages";
 import { API_CONFIG } from "../../constants";
+import { getInterviewId } from "./interviewSession";
 
 export type RetryProgressCallback = (message: string, attempt: number, maxAttempts: number) => void;
 
@@ -20,7 +21,6 @@ export interface ModelParams {
 
 export interface EmbeddingParams {
     task: 'embedding';
-    model?: string;
     feature?: string;
 }
 
@@ -45,6 +45,7 @@ export const getModel = async (params: ModelParams & { signal?: AbortSignal }) =
                     task: params.task,
                     generationConfig: payloadGenerationConfig ?? params.generationConfig,
                     feature: params.feature,
+                    ...(params.task === 'interview' ? { interviewId: getInterviewId() } : {}),
                 }),
                 signal: params.signal,
             });
@@ -90,8 +91,7 @@ export const getEmbeddingModel = async (params: EmbeddingParams) => {
                 body: JSON.stringify({
                     payload: { content: { parts: [{ text }] } },
                     task: 'embedding',
-                    feature: params.feature,
-                    model: params.model || 'gemini-embedding-001'
+                    feature: params.feature
                 }),
             });
 
@@ -127,9 +127,8 @@ export const logToSupabase = async (params: {
         const { data: { session } } = await authClient.getSession();
         const userId = session?.user?.id;
 
-        await dataClient.from('logs').insert({
+        const { error } = await dataClient.from('logs').insert({
             user_id: userId,
-            job_id: params.job_id,
             event_type: params.event_type,
             model_name: params.model_name,
             prompt_text: redactContent(params.prompt_text),
@@ -137,8 +136,10 @@ export const logToSupabase = async (params: {
             latency_ms: params.latency_ms,
             status: params.status,
             error_message: params.error_message,
-            metadata: params.metadata || {}
+            // `logs` has no job_id column.
+            metadata: { ...params.metadata, ...(params.job_id ? { job_id: params.job_id } : {}) }
         });
+        if (error) throw error;
 
         // Token usage is now tracked centrally in the Edge Function for proxy calls.
         // We only log it to the logs table here for visibility.
@@ -187,6 +188,8 @@ export const callWithRetry = async <T>(
             console.error("AI Service Error:", err);
             const errorMessage = err.message || '';
             const isDailyQuota = errorMessage.includes("PerDay");
+            // The user's own plan limit, from the proxy. It also arrives as a 429, but waiting won't help.
+            const isPlanLimit = /"reason":"(\w+_limit(_reached)?|email_unverified)"/.test(errorMessage);
 
             if (isDailyQuota) {
                 logToSupabase({
@@ -201,7 +204,7 @@ export const callWithRetry = async <T>(
                 throw new Error(getUserFriendlyError("DAILY_QUOTA_EXCEEDED"), { cause: error });
             }
 
-            const isQuotaError = (
+            const isQuotaError = !isPlanLimit && (
                 errorMessage.includes("429") ||
                 errorMessage.includes("Quota") ||
                 errorMessage.includes("quota") ||

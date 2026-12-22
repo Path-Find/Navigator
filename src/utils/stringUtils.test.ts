@@ -16,9 +16,9 @@ describe('toTitleCase', () => {
         expect(toTitleCase('JavaScript Developer')).toBe('JavaScript Developer');
     });
 
-    it('converts all-uppercase acronyms to title case (expected behaviour)', () => {
-        // All-uppercase strings are treated as needing conversion — 'GIS' → 'Gis'
-        expect(toTitleCase('GIS')).toBe('Gis');
+    it('keeps a short acronym as it is', () => {
+        expect(toTitleCase('GIS')).toBe('GIS');
+        expect(toTitleCase('SQL')).toBe('SQL');
     });
 
     it('handles a single word', () => {

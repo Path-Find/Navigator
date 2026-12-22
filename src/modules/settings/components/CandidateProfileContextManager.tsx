@@ -165,7 +165,7 @@ export const CandidateProfileContextManager: React.FC = () => {
             ...(startTiming === 'specific_date' && startDate ? { startDate } : {}),
             updatedAt: Date.now(),
         };
-        await handleUpdateResume({
+        const isSaved = await handleUpdateResume({
             ...primaryResume,
             candidateProfile: {
                 signals: context?.signals || [],
@@ -178,14 +178,14 @@ export const CandidateProfileContextManager: React.FC = () => {
                 completedAt: context?.completedAt,
             },
         });
-        showSuccess('Availability preferences saved.');
+        if (isSaved) showSuccess('Availability preferences saved.');
     };
 
     const handleClearSavedInsights = async () => {
         if (!primaryResume || storedInsights.length === 0) return;
 
         const context = primaryResume.candidateProfile;
-        await handleUpdateResume({
+        const isSaved = await handleUpdateResume({
             ...primaryResume,
             candidateProfile: signals.length || stories.length
                 || storedFacts.length
@@ -202,7 +202,7 @@ export const CandidateProfileContextManager: React.FC = () => {
                 }
                 : undefined,
         });
-        showSuccess('Saved observation choices cleared.');
+        if (isSaved) showSuccess('Saved observation choices cleared.');
     };
 
     const removeContext = async (type: 'signal' | 'story' | 'fact', id: string) => {
@@ -219,9 +219,9 @@ export const CandidateProfileContextManager: React.FC = () => {
             ? storedFacts.filter(fact => fact.id !== id)
             : storedFacts;
 
-        await handleUpdateResume({
+        const isSaved = await handleUpdateResume({
             ...primaryResume,
-            candidateProfile: nextSignals.length || nextStories.length || nextFacts.length || educationContext || context?.availability
+            candidateProfile: nextSignals.length || nextStories.length || nextFacts.length || educationContext || context?.availability || context?.insights?.length
                 ? {
                     signals: nextSignals,
                     stories: nextStories,
@@ -229,11 +229,12 @@ export const CandidateProfileContextManager: React.FC = () => {
                     education: context?.education,
                     availability: context?.availability,
                     currentBlockIds,
+                    insights: context?.insights,
                     completedAt: context?.completedAt,
                 }
                 : undefined,
         });
-        showSuccess('Removed from your reusable profile.');
+        if (isSaved) showSuccess('Removed from your reusable profile.');
     };
 
     return (
@@ -410,7 +411,7 @@ export const CandidateProfileContextManager: React.FC = () => {
                         </p>
                     </div>
                     <div className="relative group sm:w-56 shrink-0">
-                        <select
+                        <select aria-label="Current focus"
                             value={journey || ''}
                             onChange={(event) => {
                                 void updateProfile({ journey: event.target.value }).catch(() => showError('Failed to save current focus.'));

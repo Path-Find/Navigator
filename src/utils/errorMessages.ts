@@ -13,6 +13,7 @@ export const ERROR_MESSAGES = {
   DAILY_QUOTA_EXCEEDED: "You've reached your daily limit. Try again tomorrow, or upgrade to Navigator Pro for unlimited access.",
   WEEKLY_QUOTA_EXCEEDED: "You've reached your weekly limit. Consider upgrading for a higher cap.",
   FREE_LIMIT_REACHED: "You've used your free analyses. Upgrade to Plus or Pro to continue.",
+  MONTHLY_INTERVIEWS_REACHED: "You've used this month's interviews. Upgrade for more, or come back next month.",
   RATE_LIMIT_EXCEEDED: "The AI is working hard right now! Please take a quick break and try again in a moment.",
 
   // Network errors
@@ -29,6 +30,7 @@ export const ERROR_MESSAGES = {
   AUTH_USER_NOT_FOUND: "No account found with that email.",
   AUTH_EMAIL_IN_USE: "An account with this email already exists.",
   AUTH_WEAK_PASSWORD: "Password should be at least 6 characters.",
+  AUTH_EMAIL_UNVERIFIED: "Please verify your email address first.",
   AUTH_INVALID_INVITE: "Invalid or expired invite code. If you're having trouble, please contact support.",
 
   // Generic errors
@@ -37,15 +39,21 @@ export const ERROR_MESSAGES = {
   NOT_A_JOB: "This content doesn't look like a valid job description. Please check your source and try again.",
 } as const;
 
+/** Database, browser and stack-trace wording that means nothing to the person reading it. */
+const TECHNICAL_MESSAGE = /\n\s+at |violates .*(constraint|policy)|schema cache|does not exist|\bjwt\b|cannot read propert|is not (a function|defined|iterable|valid json)|unexpected (token|end of json)|syntax error|PGRST/i;
+
 /**
  * Converts technical error messages to user-friendly ones
  */
-export function getUserFriendlyError(error: Error | string): string {
-  const originalMessage = typeof error === 'string' ? error : error.message;
+export function getUserFriendlyError(error: unknown): string {
+  const originalMessage = typeof error === 'string' ? error : (error as { message?: unknown } | null | undefined)?.message;
+  if (typeof originalMessage !== 'string' || !originalMessage) return ERROR_MESSAGES.UNKNOWN_ERROR;
   // Use lowercase for insensitive matching, but keep original for fallback
   const message = originalMessage.toLowerCase();
 
   // Plan & Quota limits
+  if (message.includes('monthly_interview_limit')) return ERROR_MESSAGES.MONTHLY_INTERVIEWS_REACHED;
+  if (message.includes('email_unverified')) return ERROR_MESSAGES.AUTH_EMAIL_UNVERIFIED;
   if (message.includes('free_limit_reached') || (message.includes('limit') && message.includes('free'))) {
     return ERROR_MESSAGES.FREE_LIMIT_REACHED;
   }
@@ -57,7 +65,7 @@ export function getUserFriendlyError(error: Error | string): string {
   }
 
   // General "limit" catch-all if we didn't specify the tier
-  if (message.includes('limit reached') || message.includes('limit_reached')) {
+  if (message.includes('limit_reached')) {
     return ERROR_MESSAGES.DAILY_QUOTA_EXCEEDED;
   }
 
@@ -71,7 +79,7 @@ export function getUserFriendlyError(error: Error | string): string {
     return ERROR_MESSAGES.NETWORK_ERROR;
   }
 
-  if (message.includes('timeout')) {
+  if (message.includes('timeout') || message.includes('operation timed out')) {
     return ERROR_MESSAGES.TIMEOUT_ERROR;
   }
 
@@ -112,7 +120,7 @@ export function getUserFriendlyError(error: Error | string): string {
   }
 
   // If no match, return the original message if it doesn't look like a code crash
-  const isCodeCrash = message.includes('at ') || message.includes('node_modules') || (message.includes('error:') && message.length > 150);
+  const isCodeCrash = TECHNICAL_MESSAGE.test(originalMessage) || message.includes('node_modules') || (message.includes('error:') && message.length > 150);
 
   if (isCodeCrash || message.length > 300) {
     return ERROR_MESSAGES.UNKNOWN_ERROR;

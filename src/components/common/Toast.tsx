@@ -42,7 +42,7 @@ const ToastItem: React.FC<ToastItemProps> = ({ id, message, type }) => {
                 {getIcon()}
             </div>
             <p className="flex-1 text-sm font-semibold pr-2">{message}</p>
-            <button
+            <button aria-label="Dismiss"
                 onClick={() => removeToast(id)}
                 className="p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
             >

@@ -223,6 +223,6 @@ These micro-cleanups will make the larger architectural work (monorepo, state st
 
 **Related**:
 - [Audit.md](./Audit.md)
-- [ROADMAP_TECHNICAL.md](./ROADMAP_TECHNICAL.md) (many items already completed)
+- [ROADMAP_TECHNICAL.md](../roadmap/TECHNICAL.md) (many items already completed)
 
 *This deep dive was produced via direct source analysis, lint runs, and targeted file reviews in April 2026.*

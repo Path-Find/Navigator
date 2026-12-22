@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../utils/errorMessages';
 import React from 'react';
 import { Lock, Star, Puzzle, Mail, Activity, ArrowRight, User as UserIcon } from 'lucide-react';
 import { ROUTES } from '../../constants';
@@ -33,7 +34,7 @@ export const SettingsPage: React.FC = () => {
                 redirectTo: window.location.origin + ROUTES.RESET_PASSWORD,
             });
             if (error) {
-                showError(error.message);
+                showError(getUserFriendlyError(error));
             } else {
                 showInfo("Password reset email sent!");
             }

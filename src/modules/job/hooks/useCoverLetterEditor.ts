@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useEffect, useCallback } from 'react';
 import type { SavedJob, ResumeProfile, JobAnalysis, TargetJob, CoverLetterCritique, CoverLetterVariant } from '../../../types';
 import { Logger } from '../../../utils/logger';
@@ -16,6 +17,7 @@ import { RdStyleService } from '../../../services/ai/rd/styleService';
 import { createCandidateEducationContext, formatCandidateProfileContext, formatJourneyContext, formatVerifiedSkills } from '../../../services/candidateProfileContext';
 import { useUser } from '../../../contexts/UserContext';
 import { useSkillContext } from '../../skills/context/SkillContext';
+import { focusResume, getFitNote } from '../../../services/ai/coverLetterContext';
 import { finalizeCoverLetterOutput, getHardEligibilityRequirements } from '../../../services/ai/jobAiService';
 
 interface UseCoverLetterEditorProps {
@@ -74,7 +76,12 @@ export const useCoverLetterEditor = ({
     }, [analysis.distilledJob, job, fullName, onJobUpdate]);
 
     const handleCopy = useCallback(async (text: string) => {
-        await navigator.clipboard.writeText(text);
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            showError('Failed to copy cover letter');
+            return;
+        }
         setCopiedState('cl');
         setTimeout(() => setCopiedState(null), 2000);
         if (isNextGen && user) {
@@ -89,7 +96,7 @@ export const useCoverLetterEditor = ({
                 sensitiveValues: [fullName, localJob.company, analysis.distilledJob?.canonicalTitle],
             });
         }
-    }, [analysis.distilledJob?.canonicalTitle, fullName, isNextGen, localJob, user]);
+    }, [analysis.distilledJob?.canonicalTitle, fullName, isNextGen, localJob, user, showError]);
 
     const handleUpdateContext = useCallback(async (value: string) => {
         const updated = { ...localJob, contextNotes: value };
@@ -134,11 +141,7 @@ export const useCoverLetterEditor = ({
 
             // Inject fit level so the prompt can calibrate framing
             const score = analysis.compatibilityScore ?? 0;
-            const fitNote = score < 50
-                ? `[FIT LEVEL: Low (${score}/100). Use a learning-trajectory framing — acknowledge the gap, lead with transferable skills and genuine interest. Do not overstate credentials.]`
-                : score < 70
-                ? `[FIT LEVEL: Moderate (${score}/100). Emphasize the strongest direct connections; be specific about what transfers and what will be learned on the job.]`
-                : `[FIT LEVEL: Strong (${score}/100). Lead with the most compelling direct evidence; avoid generic language.]`;
+            const fitNote = getFitNote(score);
             finalContext = finalContext ? `${fitNote}\n${finalContext}` : fitNote;
 
             // Trajectory Context
@@ -164,10 +167,7 @@ export const useCoverLetterEditor = ({
 
             // Filter resume to only blocks the analysis flagged as relevant.
             // Always keep the summary block. Falls back to full resume if no recommendations.
-            const recommendedIds = new Set(analysis.recommendedBlockIds ?? []);
-            const focusedResume = recommendedIds.size > 0
-                ? { ...bestResume, blocks: bestResume.blocks.filter(b => b.type === 'summary' || recommendedIds.has(b.id)) }
-                : bestResume;
+            const focusedResume = focusResume(bestResume, analysis.recommendedBlockIds);
             const candidateSignals = deriveCoverLetterSignals(bestResume, analysis.distilledJob);
             const profileForPrompt = transcript
                 ? {
@@ -234,8 +234,7 @@ export const useCoverLetterEditor = ({
                     analysis.distilledJob
                 );
 
-                const updated = {
-                    ...localJob,
+                const updated = await Storage.patchJob(localJob, () => ({
                     coverLetter: result.text,
                     initialCoverLetter: result.text,
                     promptVersion: result.promptVersion,
@@ -250,9 +249,7 @@ export const useCoverLetterEditor = ({
                         feedback: [],
                         strengths: []
                     },
-                };
-
-                await Storage.updateJob(updated);
+                }));
                 setLocalJob(updated);
                 onJobUpdate(updated);
                 EventService.trackUsage(TRACKING_EVENTS.COVER_LETTERS);
@@ -291,24 +288,21 @@ export const useCoverLetterEditor = ({
                     analysis.distilledJob
                 );
 
-                const updated = {
-                    ...localJob,
+                const updated = await Storage.patchJob(localJob, () => ({
                     coverLetter: letter,
                     initialCoverLetter: letter,
                     promptVersion: promptVersion,
                     coverLetterStyle: styleCategory,
                     coverLetterStyleLabel: styleLabel,
                     coverLetterCritique: undefined
-                };
-
-                await Storage.updateJob(updated);
+                }));
                 setLocalJob(updated);
                 onJobUpdate(updated);
                 EventService.trackUsage(TRACKING_EVENTS.COVER_LETTERS);
             }
         } catch (e) {
             console.error(e);
-            showError(`Failed to generate cover letter: ${(e as Error).message}`);
+            showError(`Failed to generate cover letter: ${getUserFriendlyError(e)}`);
         } finally {
             setGenerating(false);
             setAnalysisProgress(null);
@@ -327,6 +321,8 @@ export const useCoverLetterEditor = ({
             promptVersion: variant.promptVersion,
             coverLetterStyle: variant.styleCategory,
             coverLetterStyleLabel: variant.styleLabel,
+            // The old critique was about the letter this one replaces.
+            coverLetterCritique: undefined,
         };
 
         setLocalJob(updated);
@@ -417,15 +413,6 @@ export const useCoverLetterEditor = ({
             }
         }
     }, [localJob, onJobUpdate, showError, isNextGen, user, analysis, fullName]);
-
-    // Auto-Generate on Mount if no letter exists — skipped for AI-banned employers
-    useEffect(() => {
-        const isBanned = analysis.distilledJob?.isAiBanned;
-        if (!localJob.coverLetter && !generating && !localJob.coverLetterCritique && bestResume && !isBanned && !hasUnacknowledgedHardEligibility) {
-            handleGenerateCoverLetter();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [bestResume, !!localJob.coverLetter, !!localJob.coverLetterCritique]);
 
     return {
         generating,

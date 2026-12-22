@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback } from 'react';
 import { formatParsedJobContext, generateTailoredSummary } from '../../../services/geminiService';
 import { Storage } from '../../../services/storageService';
@@ -30,11 +31,9 @@ export const useSummaryGeneration = (
                 job.id
             );
 
-            const updatedJob: SavedJob = { ...job, tailoredSummary: summary };
-            await Storage.updateJob(updatedJob);
-            onUpdateJob(updatedJob);
+            onUpdateJob(await Storage.patchJob(job, () => ({ tailoredSummary: summary })));
         } catch (err) {
-            showError("Summary generation failed: " + (err as Error).message);
+            showError("Summary generation failed: " + getUserFriendlyError(err));
         } finally {
             setGeneratingSummary(false);
         }

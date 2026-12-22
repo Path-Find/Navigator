@@ -4,8 +4,6 @@ import { Storage } from '../../../services/storageService';
 import { parseRoleModel, analyzeGap, analyzeRoleModelGap, generateRoadmap } from '../../../services/geminiService';
 import { ScraperService } from '../../../services/scraperService';
 import { useToast } from '../../../contexts/ToastContext';
-import { useLocalStorage } from '../../../hooks/useLocalStorage';
-import { STORAGE_KEYS } from '../../../constants';
 import { checkRoleModelLimit } from '../../../services/usageLimits';
 import { authClient } from '../../../lib/auth-client';
 
@@ -14,7 +12,7 @@ export const useCoachManager = () => {
 
     const [roleModels, setRoleModels] = useState<RoleModelProfile[]>([]);
     const [targetJobs, setTargetJobs] = useState<TargetJob[]>([]);
-    const [transcript, setTranscript] = useLocalStorage<Transcript | null>(STORAGE_KEYS.TRANSCRIPT_CACHE, null);
+    const [transcript, setTranscript] = useState<Transcript | null>(null);
     const [activeAnalysisIds, setActiveAnalysisIds] = useState<Set<string>>(new Set());
     const [isLoading, setIsLoading] = useState(true);
 
@@ -24,13 +22,15 @@ export const useCoachManager = () => {
         setIsLoading(true);
         (async () => {
             try {
-                const [loadedRoleModels, loadedTargetJobs] = await Promise.all([
+                const [loadedRoleModels, loadedTargetJobs, loadedTranscript] = await Promise.all([
                     Storage.getRoleModels(),
-                    Storage.getTargetJobs()
+                    Storage.getTargetJobs(),
+                    Storage.getTranscript()
                 ]);
                 if (mounted) {
                     setRoleModels(loadedRoleModels);
                     setTargetJobs(loadedTargetJobs);
+                    setTranscript(loadedTranscript);
                     setIsLoading(false);
                 }
             } catch (err) {
@@ -110,8 +110,7 @@ export const useCoachManager = () => {
 
             const analysis: GapAnalysisResult = await analysisPromise;
 
-            const updatedTargetJob = { ...targetJob, gapAnalysis: analysis };
-            const updatedList = await Storage.saveTargetJob(updatedTargetJob);
+            const updatedList = await Storage.patchTargetJob(targetJob, () => ({ gapAnalysis: analysis }));
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Gap Analysis Failed", err);
@@ -134,8 +133,7 @@ export const useCoachManager = () => {
 
         try {
             const roadmap = await generateRoadmap(targetJob.gapAnalysis);
-            const updatedTargetJob = { ...targetJob, roadmap };
-            const updatedList = await Storage.saveTargetJob(updatedTargetJob);
+            const updatedList = await Storage.patchTargetJob(targetJob, () => ({ roadmap }));
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Roadmap Generation Failed", err);
@@ -153,12 +151,12 @@ export const useCoachManager = () => {
         const targetJob = targetJobs.find(tj => tj.id === targetJobId);
         if (!targetJob || !targetJob.roadmap) return;
 
-        const updatedRoadmap = targetJob.roadmap.map(m =>
-            m.id === milestoneId ? { ...m, status: (m.status === 'completed' ? 'pending' : 'completed') as 'pending' | 'completed' } : m
-        );
-        const updatedTargetJob = { ...targetJob, roadmap: updatedRoadmap };
         try {
-            const updatedList = await Storage.saveTargetJob(updatedTargetJob);
+            const updatedList = await Storage.patchTargetJob(targetJob, current => ({
+                roadmap: current.roadmap?.map(m =>
+                    m.id === milestoneId ? { ...m, status: m.status === 'completed' ? 'pending' as const : 'completed' as const } : m
+                ),
+            }));
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Failed to save milestone:", err);
@@ -200,7 +198,7 @@ export const useCoachManager = () => {
             console.error("Failed to add target job:", err);
             throw err;
         }
-    }, []);
+    }, [targetJobs]);
 
     const handleEmulateRoleModel = useCallback(async (roleModelId: string) => {
         const roleModel = roleModels.find(rm => rm.id === roleModelId);

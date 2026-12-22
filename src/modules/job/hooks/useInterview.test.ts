@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getInterviewJobContext, getInterviewResumes } from './useInterview';
+import { act, renderHook } from '@testing-library/react';
+import { analyzeAndFollowUp, generateGeneralBehavioralQuestions } from '../../../services/geminiService';
+import { getInterviewJobContext, getInterviewResumes, useInterview } from './useInterview';
 
 vi.mock('../../../services/geminiService', () => ({
     analyzeAndFollowUp: vi.fn(),
@@ -57,4 +59,16 @@ describe('getInterviewJobContext', () => {
         expect(focused[0].id).toBe('resume-1');
         expect(focused[0].blocks.map((block: { id: string }) => block.id)).toEqual(['work-1']);
     });
+});
+
+it('lets you answer again when the feedback fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(generateGeneralBehavioralQuestions).mockResolvedValue([{ id: 'q', question: 'Why?' }] as any);
+    vi.mocked(analyzeAndFollowUp).mockRejectedValue(new Error('busy'));
+    const { result } = renderHook(() => useInterview());
+    await act(async () => { await result.current.loadGeneralQuestions(); });
+    let ok: boolean | undefined;
+    await act(async () => { ok = await result.current.submitResponse('q', 'Because'); });
+    expect(ok).toBe(false);
+    expect(result.current.responses).toEqual({});
 });

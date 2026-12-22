@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { checkAnalysisLimit, getUsageStats, incrementAnalysisCount } from './usageLimits';
+import { checkAnalysisLimit, checkInterviewLimit, getUsageStats, incrementAnalysisCount } from './usageLimits';
 import { dataClient } from '../lib/data-client';
 
 vi.mock('../lib/data-client', () => ({
@@ -285,4 +285,11 @@ describe('getUsageStats', () => {
 
         consoleSpy.mockRestore();
     });
+});
+
+it('does not report a reached interview limit when usage could not be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(dataClient.from).mockImplementation(() => { throw new Error('offline'); });
+    expect(await checkInterviewLimit('user-123')).toEqual({ allowed: true });
 });

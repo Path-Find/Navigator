@@ -1,3 +1,4 @@
+import { isCurrentEntry, withCurrentEnd } from '../utils/currentEntry';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { ExperienceBlock, ResumeProfile, ResumeSuggestion } from '../types';
 import { EventService } from '../../../services/eventService';
@@ -8,7 +9,7 @@ type SectionType = ExperienceBlock['type'];
 export function useResumeEditor(
     initialResume: ResumeProfile | null,
     resumes: ResumeProfile[],
-    onSave: (resumes: ResumeProfile[]) => void
+    onSave: (resumes: ResumeProfile[]) => Promise<boolean>
 ) {
     const [blocks, setBlocks] = useState<ExperienceBlock[]>(initialResume?.blocks || []);
     const [movingBlockId, setMovingBlockId] = useState<string | null>(null);
@@ -24,27 +25,42 @@ export function useResumeEditor(
     // without triggering on every normal save (which would cause a perpetual-save loop).
     const syncKey = `${resumes[0]?.id}:${resumes[0]?.importRevision ?? 0}`;
     const lastSyncKeyRef = useRef<string | undefined>(undefined);
+    // The blocks as last loaded or saved. Autosave runs only when they differ, so
+    // opening the page never writes anything.
+    const savedBlocksRef = useRef(blocks);
     // eslint-disable-next-line react-hooks/refs
     if (resumes.length > 0 && syncKey !== lastSyncKeyRef.current) {
         // eslint-disable-next-line react-hooks/refs
         lastSyncKeyRef.current = syncKey;
-        setBlocks(resumes[0].blocks || []);
+        const loadedBlocks = resumes[0].blocks || [];
+        // eslint-disable-next-line react-hooks/refs
+        savedBlocksRef.current = loadedBlocks;
+        setBlocks(loadedBlocks);
     }
 
+    const blocksRef = useRef(blocks);
+    useEffect(() => { blocksRef.current = blocks; });
+
+    const saveIfChanged = useCallback(() => {
+        const resume = initialResumeRef.current;
+        if (!resume || blocksRef.current === savedBlocksRef.current) return;
+        const previous = savedBlocksRef.current;
+        const saving = blocksRef.current;
+        savedBlocksRef.current = saving;
+        void onSaveRef.current([{ ...resume, blocks: saving }]).then(saved => {
+            // Still unsaved, so the next edit or leaving the page tries again.
+            if (!saved && savedBlocksRef.current === saving) savedBlocksRef.current = previous;
+        });
+        EventService.trackUsage(TRACKING_EVENTS.RESUMES);
+    }, []);
+
     useEffect(() => {
-        const handler = setTimeout(() => {
-            const resume = initialResumeRef.current;
-            if (!resume) return;
-            const updatedProfile = { ...resume, blocks };
-            onSaveRef.current([updatedProfile]);
-            EventService.trackUsage(TRACKING_EVENTS.RESUMES);
-        }, 800);
+        const handler = setTimeout(saveIfChanged, 800);
         return () => clearTimeout(handler);
-    // initialResume?.id covers profile switches; blocks covers user edits.
-    // The full initialResume object is intentionally excluded — it changes after
-    // every save and would cause an infinite save loop.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [blocks, initialResume?.id]);
+    }, [blocks, saveIfChanged]);
+
+    // Leaving the page cancels the timer above, so save any last edit here.
+    useEffect(() => saveIfChanged, [saveIfChanged]);
 
     const addBlock = useCallback((type: SectionType, initial?: { title?: string; organization?: string; dateRange?: string; credentialType?: ExperienceBlock['credentialType'] }) => {
         if (type === 'summary' && blocks.some(b => b.type === 'summary')) return;
@@ -146,13 +162,16 @@ export function useResumeEditor(
 
         const context = resume.candidateProfile;
         const existingIds = context?.currentBlockIds || [];
-        const nextIds = existingIds.includes(blockId)
-            ? existingIds.filter(id => id !== blockId)
-            : [...existingIds, blockId];
+        const block = blocks.find(b => b.id === blockId);
+        if (!block) return;
+        const current = !isCurrentEntry(block, existingIds);
+        const nextIds = [...existingIds.filter(id => id !== blockId), ...(current ? [blockId] : [])];
+        const nextBlocks = blocks.map(b => b.id === blockId ? { ...b, dateRange: withCurrentEnd(b.dateRange, current) } : b);
+        setBlocks(nextBlocks);
 
         onSaveRef.current([{
             ...resume,
-            blocks,
+            blocks: nextBlocks,
             candidateProfile: {
                 signals: context?.signals || [],
                 stories: context?.stories || [],

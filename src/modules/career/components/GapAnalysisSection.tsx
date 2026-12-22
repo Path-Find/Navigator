@@ -40,7 +40,7 @@ export const GapAnalysisSection: React.FC<GapAnalysisSectionProps> = ({
     onCompare,
     activeAnalysisIds = new Set()
 }) => {
-    const { showSuccess } = useToast();
+    const { showSuccess, showError } = useToast();
 
     return (
         <div className="max-w-4xl mx-auto px-6 space-y-8 animate-in fade-in duration-500">
@@ -214,9 +214,13 @@ export const GapAnalysisSection: React.FC<GapAnalysisSectionProps> = ({
 
                                                                 {action.resumeBullet && (
                                                                     <button
-                                                                        onClick={() => {
-                                                                            navigator.clipboard.writeText(action.resumeBullet!);
-                                                                            showSuccess("Evidence copied! Paste this into your profile or resume.");
+                                                                        onClick={async () => {
+                                                                            try {
+                                                                                await navigator.clipboard.writeText(action.resumeBullet!);
+                                                                                showSuccess("Evidence copied! Paste this into your profile or resume.");
+                                                                            } catch {
+                                                                                showError('Failed to copy evidence');
+                                                                            }
                                                                         }}
                                                                         className="absolute right-2 top-1/2 -translate-y-1/2 p-2 bg-white dark:bg-neutral-800 text-neutral-400 hover:text-emerald-600 rounded-lg border border-neutral-100 dark:border-neutral-700 opacity-0 group-hover/action:opacity-100 transition-all shadow-sm"
                                                                         title="Copy Resume Bullet"

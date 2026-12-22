@@ -24,6 +24,8 @@ The admin panel in Settings shows what the engine has learned so far — writing
 
 ## Implementation status
 
+These are built in code. Semantic matching has no data to work with yet: its table, `rd_user_embeddings`, doesn't exist in the live database.
+
 - [x] Feedback signal capture (save, approve, outcome)
 - [x] Style distillation from cover letter edits
 - [x] Style injection into cover letter generation

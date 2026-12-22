@@ -25,20 +25,21 @@ export async function getSkillVerificationQuestions(skillName: string, proficien
 
     // Generate new questions
     const questions = await generateQuestionsForSkill(skillName, proficiency);
+    if (!questions) return getFallbackQuestions(skillName);
 
-    // Cache them
+    // Only real questions are kept, so a failed attempt is retried next time.
     saveToCache(skillName, proficiency, questions);
 
     return questions;
 }
 
-async function generateQuestionsForSkill(skillName: string, proficiency: string): Promise<string[]> {
+async function generateQuestionsForSkill(skillName: string, proficiency: string): Promise<string[] | null> {
     try {
         const { questions } = await generateSkillQuestions(skillName, proficiency);
-        return questions.length > 0 ? questions : getFallbackQuestions(skillName);
+        return questions.length > 0 ? questions : null;
     } catch (error) {
         console.error("AI Generation failed, using fallback", error);
-        return getFallbackQuestions(skillName);
+        return null;
     }
 }
 

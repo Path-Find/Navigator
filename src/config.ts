@@ -13,15 +13,9 @@ import { z } from 'zod';
  */
 
 const envSchema = z.object({
-  // Supabase Configuration (Required)
-  VITE_SUPABASE_URL: z
-    .string()
-    .url('VITE_SUPABASE_URL must be a valid URL')
-    .min(1, 'VITE_SUPABASE_URL is required'),
-
-  VITE_SUPABASE_ANON_KEY: z
-    .string()
-    .min(1, 'VITE_SUPABASE_ANON_KEY is required'),
+  // Neon sign-in and data (required)
+  VITE_NEON_AUTH_URL: z.string().url('must be a valid URL'),
+  VITE_NEON_DATA_API_URL: z.string().url('must be a valid URL'),
 
   // Development/Production Mode
   MODE: z.enum(['development', 'production', 'test']).optional(),
@@ -50,7 +44,7 @@ function validateEnv(): { env: Env | null; errors: string[] } {
 
   console.error('Environment validation failed:');
   errors.forEach(e => console.error(`  - ${e}`));
-  console.error('Required variables: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY');
+  console.error('Required variables: VITE_NEON_AUTH_URL, VITE_NEON_DATA_API_URL');
 
   return { env: null, errors };
 }

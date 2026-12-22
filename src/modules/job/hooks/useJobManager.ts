@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useEffect, useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import { useNavigate } from 'react-router';
 import type { SavedJob, AppState } from '../../../types';
@@ -147,14 +148,17 @@ export const useJobManager = (): UseJobManagerReturn => {
 
             const roleTitle = analysis.distilledJob?.roleTitle || job.position;
 
+            // Analysis takes a while: keep anything changed since, such as the status.
+            const current = jobsRef.current.find(j => j.id === job.id) ?? job;
+            const inProgress = !current.status || ['analyzing', 'error', 'feed'].includes(current.status);
             const completedJob: SavedJob = {
-                ...job,
+                ...current,
                 description: textToAnalyze,
-                status: 'saved' as const,
-                analysis,
+                status: inProgress ? 'saved' : current.status,
+                analysis: { ...analysis, reaction: current.analysis?.reaction },
                 position: roleTitle,
-                company: analysis.distilledJob?.companyName || job.company,
-                roleId: analysis.distilledJob?.canonicalTitle || job.roleId,
+                company: analysis.distilledJob?.companyName || current.company,
+                roleId: analysis.distilledJob?.canonicalTitle || current.roleId,
                 progress: 100,
                 progressMessage: 'Analysis complete!'
             };
@@ -162,7 +166,12 @@ export const useJobManager = (): UseJobManagerReturn => {
             await handleUpdateJob(completedJob);
             return completedJob;
         } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : 'Analysis failed';
+            const errorMessage = getUserFriendlyError(err);
+            if (job.status !== 'analyzing' && job.analysis?.compatibilityScore != null) {
+                // A failed re-score: keep the score they already had.
+                setJobs(prev => prev.map(j => j.id === job.id ? { ...j, progress: undefined, progressMessage: undefined } : j));
+                throw err;
+            }
             const failedJob = { ...job, status: 'error' as const, progress: 0, progressMessage: errorMessage };
             await handleUpdateJob(failedJob);
             throw err;
@@ -242,11 +251,16 @@ export const useJobManager = (): UseJobManagerReturn => {
     }, [navigate, showInfo]);
 
     const handleDeleteJob = useCallback((id: string) => {
-        Storage.deleteJob(id);
+        const removed = jobsRef.current.find(j => j.id === id);
         setJobs(prev => prev.filter(j => j.id !== id));
+        Storage.deleteJob(id).catch(err => {
+            console.error('Failed to delete job:', err);
+            if (removed) setJobs(prev => prev.some(j => j.id === id) ? prev : [...prev, removed].sort((a, b) => b.dateAdded - a.dateAdded));
+            showError("Couldn't delete that job. Please try again.");
+        });
         setActiveJobId(prev => prev === id ? null : prev);
         navigate(ROUTES.HISTORY);
-    }, [navigate]);
+    }, [navigate, showError]);
 
     return {
         jobs,

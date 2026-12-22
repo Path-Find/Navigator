@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
 import { Card } from '../../../components/ui/Card';
 import { toSentenceCase } from '../../../utils/stringUtils';
-import { getScoreLabel, getScoreColorClasses, SCORE_THRESHOLDS } from '../utils/jobUtils';
+import { canSeeExactScore, getScoreLabel, getScoreColorClasses, SCORE_THRESHOLDS } from '../utils/jobUtils';
 import type { SavedJob } from '../types';
 import type { ModalType, ModalData } from '../../../contexts/ModalContext';
 
@@ -21,6 +21,7 @@ export const MatchSidebar: React.FC<MatchSidebarProps> = ({
     openModal
 }) => {
     const analysis = job.analysis;
+    const showExactScore = canSeeExactScore(userTier);
 
     if (job.status === 'analyzing' || analysisProgress) {
         return (
@@ -43,18 +44,22 @@ export const MatchSidebar: React.FC<MatchSidebarProps> = ({
     return (
         <Card variant="premium" className="p-8 border-accent-primary/10 shadow-neutral-500/10">
             <div className="flex items-end justify-between mb-3">
-                <div className="flex items-baseline gap-2">
-                    <span className="text-3xl font-black text-neutral-900 dark:text-white">
-                        {analysis?.compatibilityScore ?? '—'}
-                    </span>
-                    <span className="text-xs font-medium text-neutral-400">/ 100</span>
-                </div>
+                {showExactScore ? (
+                    <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-black text-neutral-900 dark:text-white">
+                            {analysis?.compatibilityScore ?? '—'}
+                        </span>
+                        <span className="text-xs font-medium text-neutral-400">/ 100</span>
+                    </div>
+                ) : (
+                    <span className="text-sm font-black text-neutral-900 dark:text-white">Match</span>
+                )}
                 <div className={`px-3 py-1 rounded-full text-[10px] font-bold border ${getScoreColorClasses(analysis?.compatibilityScore)}`}>
                     {analysisProgress ? 'Processing...' : getScoreLabel(analysis?.compatibilityScore)}
                 </div>
             </div>
 
-            <div className="relative h-1.5 w-full bg-neutral-100 dark:bg-neutral-800 rounded-full mb-8">
+            {showExactScore ? <div className="relative h-1.5 w-full bg-neutral-100 dark:bg-neutral-800 rounded-full mb-8">
                 <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${analysis?.compatibilityScore || 0}%` }}
@@ -69,7 +74,7 @@ export const MatchSidebar: React.FC<MatchSidebarProps> = ({
                 >
                     <div className="absolute inset-0 bg-white/20 animate-[shimmer_2s_infinite]" />
                 </motion.div>
-            </div>
+            </div> : <div className="mb-5" />}
 
             <div>
                 <h3 className="text-xs font-bold text-neutral-500 dark:text-neutral-400 mb-4 flex items-center gap-2">

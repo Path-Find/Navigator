@@ -61,4 +61,9 @@ describe('ArchetypeUtils', () => {
         const archetypes = ArchetypeUtils.calculateArchetypes(juniorJobs as SavedJob[]);
         expect(archetypes.some(a => a.name === 'Rising Professional')).toBe(true);
     });
+
+    it('does not read "Internal" or "International" as an internship', () => {
+        const jobs = [{ position: 'Internal Auditor' }, { position: 'International Trade Officer' }] as unknown as Parameters<typeof ArchetypeUtils.calculateArchetypes>[0];
+        expect(ArchetypeUtils.calculateArchetypes(jobs)).toEqual([]);
+    });
 });

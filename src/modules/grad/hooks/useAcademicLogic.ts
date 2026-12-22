@@ -1,7 +1,8 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { Storage } from '../../../services/storageService';
-import type { Transcript, Course, AdmissionEligibility } from '../types';
+import { getCourseCompletionStatus, type Transcript, type Course, type AdmissionEligibility } from '../types';
 import { analyzeCurrentProgramRequirements } from '../../../services/ai/eduAiService';
 import { parseTranscript } from '../../../services/geminiService';
 import { useToast } from '../../../contexts/ToastContext';
@@ -26,15 +27,19 @@ export const useAcademicLogic = () => {
 
     // Initial load from Storage (Local + Cloud Sync)
     useEffect(() => {
-        Storage.getTranscript().then(setTranscriptState);
+        Storage.getTranscript().then(setTranscriptState).catch(err => console.error('Failed to load transcript:', err));
     }, []);
 
     const setTranscript = useCallback(async (newTranscript: Transcript | null) => {
         setTranscriptState(newTranscript);
-        if (newTranscript) {
-            await Storage.saveTranscript(newTranscript);
+        // Requirements belong to one program, so a different one starts over.
+        if (newTranscript?.program !== transcript?.program || newTranscript?.university !== transcript?.university) {
+            setProgramRequirements(null);
         }
-    }, []);
+        if (newTranscript) {
+            await Storage.saveTranscript(newTranscript).catch(err => console.error('Failed to sync transcript:', err));
+        }
+    }, [transcript, setProgramRequirements]);
 
 
     const handleFileUpload = useCallback(async (files: File[]) => {
@@ -67,7 +72,7 @@ export const useAcademicLogic = () => {
                 reader.readAsDataURL(file);
             });
         } catch (e: unknown) {
-            setParseError(e instanceof Error ? e.message : 'An unexpected error occurred');
+            setParseError(getUserFriendlyError(e));
         } finally {
             setIsParsing(false);
         }
@@ -176,18 +181,11 @@ export const useAcademicLogic = () => {
                 setTargetCredits(result.targetCredits);
             }
         } catch (err: unknown) {
-            showError(err instanceof Error ? err.message : "Failed to analyze program requirements");
+            showError(getUserFriendlyError(err));
         } finally {
             setIsAnalyzingRequirements(false);
         }
     }, [transcript, setProgramRequirements, setTargetCredits, showError]);
-
-    // Cleanup requirements if transcript is reset
-    useEffect(() => {
-        if (!transcript) {
-            setProgramRequirements(null);
-        }
-    }, [transcript, setProgramRequirements]);
 
     const addSemester = useCallback(() => {
         if (!transcript) return;
@@ -231,21 +229,21 @@ export const useAcademicLogic = () => {
     const addCourse = useCallback((semIndex: number) => {
         if (!transcript) return;
 
-        const newSemesters = [...transcript.semesters];
-        newSemesters[semIndex].courses.push({
+        const newCourse: Course = {
             code: 'NEW 100',
             title: 'New Course',
             grade: '', // Empty grade = Planned
             credits: 3.0 // Default credits (usually 3.0 or 0.5 depending on system, user can edit)
-        });
+        };
+        const newSemesters = transcript.semesters.map((sem, i) => i === semIndex ? { ...sem, courses: [...sem.courses, newCourse] } : sem);
 
         setTranscript({ ...transcript, semesters: newSemesters });
     }, [transcript, setTranscript]);
 
     const totalCredits = useMemo(() => transcript
         ? transcript.semesters.reduce((acc, s) => acc + s.courses.reduce((cAcc, c) => {
-            // Only count completed courses (with a grade)
-            return (c.grade && c.grade.trim().length > 0) ? cAcc + (c.credits || 0) : cAcc;
+            // Only count credits earned: not planned, withdrawn or failed courses
+            return getCourseCompletionStatus(c) === 'completed' && !/^(e|f|fail)$|progress/i.test(c.grade.trim()) ? cAcc + (c.credits || 0) : cAcc;
         }, 0), 0)
         : 0, [transcript]);
 

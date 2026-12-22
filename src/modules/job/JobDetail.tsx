@@ -1,7 +1,8 @@
+import { getUserFriendlyError } from '../../utils/errorMessages';
 import React, { useState, useEffect } from 'react';
 import { Storage } from '../../services/storageService';
 import { useJobAnalysis } from './hooks/useJobAnalysis';
-import { getBestResume, copyResumeToClipboard, getDeadlineInfo, getScoreLabel, getScoreColorClasses } from './utils/jobUtils';
+import { getBestResume, copyResumeToClipboard, getDeadlineInfo, canSeeExactScore, getScoreLabel, getScoreColorClasses } from './utils/jobUtils';
 import {
     FileText, PenTool, ExternalLink,
     BookOpen, Sparkles, ChevronDown
@@ -68,11 +69,14 @@ export const JobDetail: React.FC = () => {
         Storage.getTargetJobs().then(setTargetJobs);
     }, []);
 
-    // Keep state in sync if job was missing on initial render
-    useEffect(() => {
-        if (!manualText && job?.description) setManualText(job.description);
-        if (!editUrl && job?.url) setEditUrl(job.url);
-    }, [job?.description, job?.url, manualText, editUrl]);
+    // Fill the form once per job: the job may load after the first render, and
+    // refilling whenever a field is empty would make it impossible to clear.
+    const [formJobId, setFormJobId] = useState(job?.id);
+    if (job && job.id !== formJobId) {
+        setFormJobId(job.id);
+        setManualText(job.description || '');
+        setEditUrl(job.url || '');
+    }
 
     const { analysisProgress } = useJobAnalysis(
         job!,
@@ -106,8 +110,8 @@ export const JobDetail: React.FC = () => {
     const handleCopyResumeAction = async () => {
         setGenerating(true);
         try {
-            await copyResumeToClipboard(job, bestResume);
-            showSuccess('Resume copied to clipboard!');
+            if (await copyResumeToClipboard(job, bestResume)) showSuccess('Resume copied to clipboard!');
+            else showError('Failed to copy resume');
         } catch {
             showError('Failed to copy resume');
         } finally {
@@ -136,7 +140,7 @@ export const JobDetail: React.FC = () => {
             await Storage.updateJob(updatedJob);
             onUpdateJob(updatedJob);
         } catch (err) {
-            showError(`Failed to update job: ${(err as Error).message}`);
+            showError(`Failed to update job: ${getUserFriendlyError(err)}`);
         } finally {
             setRetrying(false);
         }
@@ -175,12 +179,12 @@ export const JobDetail: React.FC = () => {
                 <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-[10px] font-black border ${getScoreColorClasses(job.analysis.compatibilityScore)}`}>
                     <span className="opacity-50 tracking-tight">Match</span>
                     <div className="flex items-center gap-1.5">
-                        {job.analysis.compatibilityScore} <span className="opacity-30">·</span> {getScoreLabel(job.analysis.compatibilityScore)}
+                        {canSeeExactScore(userTier) && <>{job.analysis.compatibilityScore} <span className="opacity-30">·</span></>} {getScoreLabel(job.analysis.compatibilityScore)}
                     </div>
                 </div>
             )}
             <div className="relative flex items-center">
-                <select
+                <select aria-label="Application status"
                     value={job.status}
                     onChange={async (e) => {
                         const updated = { ...job, status: e.target.value as SavedJob['status'] };
@@ -198,11 +202,12 @@ export const JobDetail: React.FC = () => {
                     <option value="interview">Interview</option>
                     <option value="offer">Offer</option>
                     <option value="rejected">Rejected</option>
+                    {job.status === 'ghosted' && <option value="ghosted">Ghosted</option>}
                 </select>
                 <ChevronDown className="absolute right-2 w-3 h-3 text-neutral-400 pointer-events-none" />
             </div>
             {job.url && (
-                <Button
+                <Button aria-label="Open original posting"
                     variant="secondary"
                     size="sm"
                     icon={<ExternalLink className="w-4 h-4" />}
@@ -277,6 +282,7 @@ export const JobDetail: React.FC = () => {
                             {activeTab === 'analysis' && (
                                 <AnalysisTab
                                     job={job}
+                                    analysisProgress={analysisProgress}
                                     userTier={userTier}
                                     openModal={openModal}
                                 />

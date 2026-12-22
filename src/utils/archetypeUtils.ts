@@ -84,8 +84,8 @@ export class ArchetypeUtils {
     }
 
     private static detectSeniority(titles: string[]): CareerArchetype | null {
-        const seniors = titles.filter(t => t.includes('senior') || t.includes('sr') || t.includes('lead') || t.includes('principal') || t.includes('staff'));
-        const juniors = titles.filter(t => t.includes('junior') || t.includes('jr') || t.includes('entry') || t.includes('intern') || t.includes('associate'));
+        const seniors = titles.filter(t => /\b(senior|sr|lead|principal|staff)\b/.test(t));
+        const juniors = titles.filter(t => /\b(junior|jr|entry|intern|internship|associate)\b/.test(t));
 
         if (seniors.length >= titles.length * 0.5 && seniors.length >= 2) {
             return {

@@ -47,7 +47,7 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({ type, sectionLabel
                     <h3 className="font-black text-neutral-900 dark:text-white text-lg">
                         Add {sectionLabel === 'Professional Summary' ? 'Summary' : 'Entry'}
                     </h3>
-                    <button
+                    <button aria-label="Close"
                         onClick={onClose}
                         className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
                     >
@@ -73,7 +73,7 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({ type, sectionLabel
                     {type === 'education' && (
                         <div className="space-y-1.5">
                             <label className="text-xs font-bold text-neutral-500 uppercase tracking-wide">Credential type</label>
-                            <select
+                            <select aria-label="Credential type"
                                 value={credentialType}
                                 onChange={event => setCredentialType(event.target.value as EducationCredentialType | '')}
                                 className="w-full px-3 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm font-medium focus:outline-none focus:border-neutral-300 dark:focus:border-neutral-700 focus:ring-2 focus:ring-neutral-500/10 transition-all"

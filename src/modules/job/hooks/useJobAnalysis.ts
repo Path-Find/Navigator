@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { analyzeJobFit } from '../../../services/geminiService';
 import { Storage } from '../../../services/storageService';
@@ -87,7 +88,7 @@ export const useJobAnalysis = (
                     signal
                 );
 
-                const finalJob: SavedJob = { ...job, analysis: result, status: 'saved' as const };
+                const finalJob: SavedJob = { ...job, analysis: { ...result, reaction: job.analysis?.reaction }, status: 'saved' as const };
                 await Storage.updateJob(finalJob);
                 onUpdateJob(finalJob);
             }
@@ -98,7 +99,7 @@ export const useJobAnalysis = (
             console.error("useJobAnalysis performAnalysis caught an error:", error);
             if (error.message === 'AbortError' || error.message.includes('aborted')) return;
             setAnalysisProgress(null);
-            showError("Analysis failed: " + error.message);
+            showError("Analysis failed: " + getUserFriendlyError(error));
         } finally {
             if (abortControllerRef.current?.signal === signal) {
                 abortControllerRef.current = null;
@@ -112,9 +113,10 @@ export const useJobAnalysis = (
         const isStale = Boolean(
             job.analysis && job.analysis.analysisVersion !== CURRENT_JOB_ANALYSIS_VERSION
         );
-        const isHollow = job.status === 'saved' && (
+        // 0 is a real score, so only a missing one counts as unscored.
+        const isHollow = job.status === 'saved' && !job.analysis?.awaitingClaude && (
             !job.analysis ||
-            !job.analysis.compatibilityScore ||
+            job.analysis.compatibilityScore == null ||
             isStale
         );
         if (job.status !== 'analyzing' && !isHollow) {

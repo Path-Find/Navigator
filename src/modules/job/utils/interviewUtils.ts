@@ -30,7 +30,7 @@ export const computeSnippets = (resumes: ResumeProfile[]) => {
 export const handleBankSuggestion = async (
     suggestion: { type: BankSuggestionType; suggestion: string; impact: string },
     resumes: ResumeProfile[],
-    handleUpdateResume: (resume: ResumeProfile) => Promise<void>
+    handleUpdateResume: (resume: ResumeProfile) => Promise<boolean>
 ) => {
     if (resumes.length === 0) return;
 

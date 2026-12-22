@@ -35,6 +35,9 @@ export const AcademicProfileSummary: React.FC<AcademicProfileSummaryProps> = ({
         });
         setIsEditing(false);
     };
+    // '0.00' means no course has a grade to count, so use the transcript's own GPA.
+    const shownGpa = (gpa !== '0.00' && gpa) || transcript.cgpa || '0.00';
+
     return (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 mb-12">
             {/* Profile Card */}
@@ -135,13 +138,13 @@ export const AcademicProfileSummary: React.FC<AcademicProfileSummaryProps> = ({
                             fill="transparent"
                             className="text-amber-500 transition-all duration-1000 ease-out"
                             strokeDasharray={351.86}
-                            strokeDashoffset={351.86 - (351.86 * (parseFloat(String(gpa || transcript.cgpa || '0')) / 4.0))}
+                            strokeDashoffset={351.86 - (351.86 * Math.min(parseFloat(String(shownGpa)) / 4.0, 1))}
                             strokeLinecap="round"
                         />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
                         <div className="text-4xl font-bold text-neutral-900 dark:text-white font-mono leading-none tracking-tighter">
-                            {gpa || transcript.cgpa || '0.00'}
+                            {shownGpa}
                         </div>
                         <div className="text-xs font-bold text-neutral-400 mt-1">/ 4.00</div>
                     </div>

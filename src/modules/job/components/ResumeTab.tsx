@@ -99,7 +99,7 @@ export const ResumeTab: React.FC<ResumeTabProps> = ({
 
                 {(() => {
                     const recommendedBlocks = bestResume?.blocks.filter((b: ExperienceBlock) =>
-                        analysis?.recommendedBlockIds ? analysis.recommendedBlockIds.includes(b.id) : b.isVisible
+                        b.isVisible && (!analysis?.recommendedBlockIds?.length || analysis.recommendedBlockIds.includes(b.id))
                     ) || [];
 
                     const renderBlock = (block: ExperienceBlock, showTailor: boolean) => {

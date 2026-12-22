@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { verifyUser, getCorsHeaders } from './_lib/verifyAuth.js';
+import { AuthError, verifyUser, getCorsHeaders } from './_lib/verifyAuth.js';
 
 // Vercel Function replacing direct client-side supabase.from('profiles') calls.
 // Neon has no client-safe direct-Postgres access (unlike Supabase's RLS + anon key),
@@ -106,7 +106,7 @@ async function handler(req: Request): Promise<Response> {
         console.error('Profile API error:', message);
         return new Response(JSON.stringify({ error: 'Unable to load your profile. Please try again.' }), {
             headers: { ...cors, 'Content-Type': 'application/json' },
-            status: 401,
+            status: error instanceof AuthError ? 401 : 500,
         });
     }
 }

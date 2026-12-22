@@ -45,7 +45,7 @@ export const RoleModelComparison: React.FC<RoleModelComparisonProps> = ({
             <div className="sticky top-0 bg-white/80 dark:bg-neutral-950/80 backdrop-blur-xl border-b border-neutral-100 dark:border-neutral-800 z-10">
                 <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
                     <div className="flex items-center gap-6">
-                        <button
+                        <button aria-label="Back"
                             onClick={onBack}
                             className="p-2.5 hover:bg-neutral-100 dark:hover:bg-neutral-900 rounded-xl transition-all group"
                         >

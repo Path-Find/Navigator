@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 import {
     generateTailoredInterviewQuestions,
     generateGeneralBehavioralQuestions,
@@ -69,7 +70,7 @@ export const useInterview = () => {
             setCurrentQuestionIndex(0);
             setResponses({});
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Failed to load questions");
+            setError(getUserFriendlyError(err));
         } finally {
             setIsLoading(false);
         }
@@ -97,17 +98,17 @@ export const useInterview = () => {
             setCurrentQuestionIndex(0);
             setResponses({});
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Failed to generate tailored questions");
+            setError(getUserFriendlyError(err));
         } finally {
             setIsLoading(false);
         }
     }, []);
 
-    const submitResponse = useCallback(async (questionId: string, responseText: string, job?: SavedJob, resumes: ResumeProfile[] = [], skills: CustomSkill[] = []) => {
+    const submitResponse = useCallback(async (questionId: string, responseText: string, job?: SavedJob, resumes: ResumeProfile[] = [], skills: CustomSkill[] = []): Promise<boolean> => {
         const questionIndex = questions.findIndex(q => q.id === questionId);
         const question = questions[questionIndex];
 
-        if (!question) return;
+        if (!question) return false;
 
         // 1. Save the response immediately
         setResponses(prev => ({
@@ -154,9 +155,12 @@ export const useInterview = () => {
                     return newQuestions;
                 });
             }
-
+            return true;
         } catch (err: unknown) {
             console.error("Failed to analyze response:", err);
+            // Without feedback the session can't move on, so let them answer again.
+            setResponses(({ [questionId]: _unanswered, ...rest }) => rest);
+            return false;
         } finally {
             setIsLoading(false);
         }

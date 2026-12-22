@@ -5,8 +5,68 @@ All notable changes to this project will be documented in this file.
 See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ## [Unreleased]
+### Added
+
+- **Added a Claude connection (MCP)**: Claude can save jobs, score them and write cover letters straight into Navigator, using a Claude subscription instead of a paid AI service. It also learns what you want from the jobs you like or pass on, and says whether a new job fits that.
+
+### Fixed
+
+- **Cleared the old Match Profile result when you pick another program**: it stayed on screen under the new program's name.
+- **Made "Request Addition" on the Programs page open the contact page**: it did nothing.
+- **Fixed editing the wrong course while searching your transcript**: changing or deleting a course or term from search results could hit a different one.
+- **Stopped saying "copied" when copying failed**, for resumes, cover letters, interview suggestions and growth evidence.
+- **Told you when a skill can't be added, removed or suggested**: failures showed nothing, and a skill that couldn't be removed came back later.
+- **Showed ghosted jobs as ghosted on the job page**: the status menu said "Saved".
+- **Stopped showing made-up numbers in Match Profile**: a missing GPA appeared as 8.2/10, and the match percentage was a fixed number for each rating. It now shows your real GPA and the rating itself.
+- **Kept your program requirements between visits**: they were erased each time an education page opened.
+- **Kept every career goal change when several save at once**: switching between General and Technical could change only some goals, and work finishing in the background could undo ticked milestones.
+- **Stopped saying "Saved" when a profile change didn't save**, and kept confirmed observations when you remove a story or signal.
+- **Kept your last interview answer when the summary fails**, so you can send it again.
+- **Stopped reporting a reached interview limit when usage couldn't be checked**.
+- **Kept job changes made while AI is working**: marking a job as applied while a letter, summary or score was being written could be undone when it finished.
+- **Left hidden resume entries out of a job's Resume tab**, and showed your resume there when no entries were recommended.
+- **Let you answer an interview question again when its feedback fails**: the session used to get stuck.
+- **Stopped reading "Internal" and "International" jobs as internships**: it could steer cover letters toward junior roles.
+- **Retried skill questions after a failure**: generic stand-ins were kept for 30 days.
+- **Fixed GPA for percentage grades**: they counted as zero, and so did passes, withdrawals and transfer credits.
+- **Fixed the last-two-years GPA**: it could use the oldest courses, and too few of them at schools where a course is worth 3 credits.
+- **Counted only earned credits toward a degree**: withdrawn and failed courses were included.
+- **Left hidden entries out of a copied resume**, and kept your own summary in it.
+- **Fixed the days left on job deadlines**: a job closing tomorrow said "Closes in 2d".
+- **Read salary ranges like "$90-110K" correctly**: the low end was taken as $90.
+- **Fixed job links typed without https://**: they were refused as if the site were the problem.
+- **Said why a job link failed**: being signed out or over your limit used to show as "couldn't reach that URL", and counted against the site until Navigator stopped trying it.
+- **Kept the link on jobs you paste in**: it was lost when the site couldn't be read automatically.
+- **Made resume, history and job pages fit phones**: parts of them ran off the screen, including a job's status menu.
+- **Fixed the GPA calculator**: the page crashed when opened.
+- **Used your transcript in gap analysis**: the Coach never found the saved one.
+- **Kept your score when scoring again fails**: the job used to switch to an error screen.
+- **Kept "Present" on resume dates**: editing the start date of a current job could erase it. Marking a job as current now updates its dates too.
+- **Named icon buttons and menus for screen readers**: many were read out only as "button".
+- **Kept short acronyms in capitals**: GIS showed as "Gis".
+- **Fixed PDF download for resumes and cover letters**: the print dialog never opened, and the page behind it was blank.
+- **Stopped the resume preview joining words**: "staff members" showed as "staffmembers".
+- **Removed the job's location from your cover letter header**: it was shown as if it were your own.
+- **Reported failed deletes and Coach saves**: a job, role model or goal the server refused to change looked fine until the next load undid it.
+- **Protected newer data from old copies**: signing in on a poor connection could overwrite skills and goals with an older version from the browser.
+- **Scored outdated jobs once**: opening one made two paid AI calls.
+- **Explained plan limits**: reaching one was retried, then shown as the AI being busy.
+- **Replaced technical error messages**: database and code errors no longer appear on screen.
+- **Counted AI use on jobs**: usage totals left out every AI call made about a job.
+- **Numbered duplicate goal titles**: goals added in one visit could share a name.
+- **Let you clear a failed job's text**: emptying the description or link box on a job that couldn't be read put the old text straight back.
+- **Stopped interviews restarting themselves**: the general interview made a new paid AI call whenever the resume or skills changed. Saving an answer as a story also wiped the answers so far.
+- **Counted interviews properly**: the monthly limit counted every AI call, so a Plus user was cut off partway through their first interview.
+- **Gave back failed analyses**: an analysis no longer uses up part of the allowance when the AI's answer can't be read or takes too long.
+- **Protected the saved resume**: opening the resume page on a slow or failed connection could replace it with a blank one. Saving one resume also no longer removes the others, and edits made just before leaving the page, or when a save fails, are kept.
+- **Made PDF import more reliable**: the PDF reader now ships with the app instead of downloading from another site.
+- **Stopped paid AI calls nobody asked for**: opening the Cover Letter tab no longer writes a letter by itself, and jobs that scored 0 are no longer scored again every time they are opened.
+- **Counted short skill names**: skills such as GIS and SQL were left out of match scores and cover letters.
+- **Kept the link to the original posting**: it disappeared from a job after it synced.
+
 ### Changed
 
+- **Exact match scores are now a Pro feature**: Free and Plus see the label, such as Strong or Fair.
 - **Improved adaptive Skills scenarios**: follow-up questions now target earlier weaknesses without repeating the same setting or crisis.
 - **Reduced Skills interview page height**: removed the duplicate viewport reservation so the conversation and answer box fit more naturally on screen.
 - **Made Skills interviews adaptive**: questions now arrive one at a time, with the next question chosen from the answer and the interview ending when enough evidence is collected.

@@ -243,7 +243,13 @@ async function handler(req: Request): Promise<Response> {
             const totalTokens = result.usageMetadata?.totalTokenCount || 0;
             if (totalTokens > 0) {
                 try {
-                    await sql`SELECT track_usage(${totalTokens}, false)`;
+                    await sql`
+                        INSERT INTO daily_usage (user_id, date, request_count, token_count)
+                        VALUES (${userId}, CURRENT_DATE, 1, ${totalTokens})
+                        ON CONFLICT (user_id, date) DO UPDATE SET
+                            request_count = daily_usage.request_count + 1,
+                            token_count = daily_usage.token_count + EXCLUDED.token_count
+                    `;
                 } catch (usageError) {
                     console.error('Usage tracking error:', usageError);
                 }

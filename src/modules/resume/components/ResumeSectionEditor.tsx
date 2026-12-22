@@ -66,11 +66,11 @@ export const ResumeSectionEditor: React.FC<ResumeSectionEditorProps> = ({
                     <div className="space-y-6">
                         {/* Title Area */}
                         {block.type !== 'summary' && (
-                            <div className="pr-52">
+                            <div className="pr-28 sm:pr-52">
                                 <textarea
                                     value={block.title}
                                     onChange={(e) => onUpdateBlock(block.id, 'title', e.target.value)}
-                                    className="w-full text-2xl font-black text-neutral-900 dark:text-white bg-transparent border-none placeholder:text-neutral-200 focus:ring-0 p-0 resize-none overflow-hidden leading-tight whitespace-pre-wrap break-words"
+                                    className="w-full text-xl sm:text-2xl font-black text-neutral-900 dark:text-white bg-transparent border-none placeholder:text-neutral-200 focus:ring-0 p-0 resize-none overflow-hidden leading-tight whitespace-pre-wrap break-words"
                                     placeholder={block.type === 'skill' ? "Technical Skills" : "Role / Title"}
                                     rows={1}
                                     ref={(el) => {
@@ -101,7 +101,7 @@ export const ResumeSectionEditor: React.FC<ResumeSectionEditorProps> = ({
 
                         {/* Organization & Date Row */}
                         {block.type !== 'summary' && block.type !== 'skill' && (
-                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pr-12">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:pr-12">
                                 <div className="flex items-center gap-2 flex-1">
                                     <textarea
                                         value={block.organization}
@@ -171,7 +171,7 @@ export const ResumeSectionEditor: React.FC<ResumeSectionEditorProps> = ({
                                                 target.style.height = target.scrollHeight + 'px';
                                             }}
                                         />
-                                        <div className="opacity-0 group-hover/line:opacity-100 flex items-center gap-0.5 no-print">
+                                        <div className="opacity-0 group-hover/line:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 flex items-center gap-0.5 no-print">
                                             {block.type !== 'summary' && block.bullets.length > 1 && (
                                                 <>
                                                     <Button
@@ -211,7 +211,7 @@ export const ResumeSectionEditor: React.FC<ResumeSectionEditorProps> = ({
                             </div>
 
                             {block.type !== 'summary' && (
-                                <div className="mt-6 flex items-center gap-3 no-print min-h-9">
+                                <div className="mt-6 flex flex-wrap items-center gap-3 no-print min-h-9">
                                     <Button
                                         onClick={() => onAddBullet(block.id)}
                                         variant="subtle"
@@ -235,7 +235,7 @@ export const ResumeSectionEditor: React.FC<ResumeSectionEditorProps> = ({
                                         </Button>
                                     )}
 
-                                    <div className="flex items-center gap-1 group/move relative h-full">
+                                    <div className="flex flex-wrap items-center gap-1 group/move relative h-full">
                                         <Button
                                             onClick={() => onSetMovingBlockId(movingBlockId === block.id ? null : block.id)}
                                             variant={movingBlockId === block.id ? "accent" : "subtle"}
@@ -252,7 +252,7 @@ export const ResumeSectionEditor: React.FC<ResumeSectionEditorProps> = ({
                                                     initial={{ opacity: 0, x: -10, scale: 0.95 }}
                                                     animate={{ opacity: 1, x: 0, scale: 1 }}
                                                     exit={{ opacity: 0, x: -10, scale: 0.95 }}
-                                                    className="flex items-center gap-1 ml-2 p-1 px-1 bg-white/80 dark:bg-neutral-900/80 rounded-full border border-white/30 dark:border-neutral-800/50 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.06)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)] z-10 h-7"
+                                                    className="flex flex-wrap items-center gap-1 sm:ml-2 p-1 px-1 bg-white/80 dark:bg-neutral-900/80 rounded-full border border-white/30 dark:border-neutral-800/50 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.06)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)] z-10 h-7"
                                                 >
                                                     {sections.filter(s => s.type !== 'summary').map(s => {
                                                         const isSelected = block.type === s.type;
@@ -288,7 +288,7 @@ export const ResumeSectionEditor: React.FC<ResumeSectionEditorProps> = ({
                                         </AnimatePresence>
                                     </div>
 
-                                    <Button
+                                    <Button aria-label="Delete entry"
                                         onClick={() => onRemoveBlock(block.id)}
                                         variant="subtle"
                                         size="xs"

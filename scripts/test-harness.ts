@@ -93,7 +93,7 @@ function slugify(str: string): string {
 function preCleanJobText(text: string): string {
   const junkPatterns = [
     /^ontario\.ca homepage/i, /^français/i, /^search job openings/i,
-    /^menu$/i, /^\← back to search/i, /^back to search results/i,
+    /^menu$/i, /^← back to search/i, /^back to search results/i,
     /^home$/i, /^accessibility$/i, /^privacy$/i, /^terms of use$/i,
     /^contact us$/i, /^site map$/i, /^top$/i, /^skip to main content/i,
     /^skip to footer/i, /^view all jobs/i, /^apply now/i,
