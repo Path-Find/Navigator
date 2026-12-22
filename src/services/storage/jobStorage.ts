@@ -2,6 +2,7 @@ import { dataClient } from '../../lib/data-client';
 import { Vault, getUserId } from './storageCore';
 import { STORAGE_KEYS } from '../../constants';
 import { withTimeout } from '../../utils/promiseUtils';
+import { fromCloudAnalysis, toCloudAnalysis } from './tailoredText';
 import type { SavedJob } from '../../types';
 
 export const JobStorage = {
@@ -51,7 +52,7 @@ export const JobStorage = {
                         resumeId: row.resume_id,
                         coverLetter: row.cover_letter,
                         coverLetterCritique: row.cover_letter_critique,
-                        analysis: row.analysis,
+                        ...fromCloudAnalysis(row.analysis, localJobs.find(l => l.id === row.id)),
                     }));
 
                     // Non-destructive merge: 
@@ -128,7 +129,7 @@ export const JobStorage = {
                 company: job.analysis?.distilledJob?.companyName || job.company || 'Unknown Company',
                 original_text: job.description,
                 url: job.url,
-                analysis: job.analysis,
+                analysis: toCloudAnalysis(job),
                 canonical_role: job.analysis?.distilledJob?.canonicalTitle,
                 status: job.status || 'saved',
                 resume_id: job.resumeId,
@@ -164,7 +165,7 @@ export const JobStorage = {
                     original_text: job.description,
                     location: job.analysis?.distilledJob?.location || job.location,
                     url: job.url,
-                    analysis: job.analysis,
+                    analysis: toCloudAnalysis(job),
                     canonical_role: job.analysis?.distilledJob?.canonicalTitle,
                     status: (job.status === 'analyzing' || !job.status) ? 'saved' : job.status,
                     resume_id: job.resumeId,
@@ -212,7 +213,7 @@ export const JobStorage = {
                     location: updatedJob.analysis?.distilledJob?.location || updatedJob.location,
                     url: updatedJob.url,
                     status: updatedJob.status || 'saved',
-                    analysis: updatedJob.analysis,
+                    analysis: toCloudAnalysis(updatedJob),
                     canonical_role: updatedJob.analysis?.distilledJob?.canonicalTitle,
                     resume_id: updatedJob.resumeId,
                     cover_letter: updatedJob.coverLetter,
@@ -265,7 +266,7 @@ export const JobStorage = {
                         original_text: job.description,
                         location: job.analysis?.distilledJob?.location || job.location,
                         url: job.url,
-                        analysis: job.analysis,
+                        analysis: toCloudAnalysis(job),
                         canonical_role: job.analysis?.distilledJob?.canonicalTitle,
                         status: (job.status === 'analyzing' || !job.status) ? 'saved' : job.status,
                         resume_id: job.resumeId,

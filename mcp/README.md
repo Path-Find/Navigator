@@ -29,6 +29,7 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 | `list_jobs`, `get_job` | Finds and reads saved jobs |
 | `save_job`, `update_job` | Saves a posting (no duplicates) or changes its status and details |
 | `prepare_scoring`, `save_score` | Gives Claude the scoring rules and evidence, then stores the score |
+| `prepare_resume`, `save_tailored_resume` | Gives Claude the job and your evidence, then stores a version of your resume for that job. Your main resume stays as it is |
 | `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, then stores the letter |
 
 There is no tool to delete a job or a resume entry. An entry can be hidden instead.
