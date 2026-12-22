@@ -32,7 +32,7 @@ it('shows the exact score to Pro only', () => {
 describe('a job Claude saved but has not scored', () => {
     it('reads as not analyzed, with no made-up score and no paid call', async () => {
         const { container } = render(<>
-            <AnalysisTab job={job} userTier="free" openModal={vi.fn()} />
+            <AnalysisTab job={job} analysisProgress={null} userTier="free" openModal={vi.fn()} />
             <MatchSidebar job={job} analysisProgress={null} userTier="free" openModal={vi.fn()} />
         </>);
         await new Promise(resolve => setTimeout(resolve, 10));
@@ -40,4 +40,11 @@ describe('a job Claude saved but has not scored', () => {
         expect(container.textContent).not.toMatch(/undefined|NaN/);
         expect(analyze).not.toHaveBeenCalled();
     });
+});
+
+it('the Analysis tab does not start a second analysis of an outdated score', async () => {
+    const outdated = { ...job, analysis: { ...analysis, awaitingClaude: undefined, compatibilityScore: 72, analysisVersion: -1 } };
+    render(<AnalysisTab job={outdated} analysisProgress={null} userTier="pro" openModal={vi.fn()} />);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(analyze).not.toHaveBeenCalled();
 });

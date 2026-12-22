@@ -1,3 +1,4 @@
+import { getUserFriendlyError } from '../../utils/errorMessages';
 import React, { useState, useEffect } from 'react';
 import { Storage } from '../../services/storageService';
 import { useJobAnalysis } from './hooks/useJobAnalysis';
@@ -139,7 +140,7 @@ export const JobDetail: React.FC = () => {
             await Storage.updateJob(updatedJob);
             onUpdateJob(updatedJob);
         } catch (err) {
-            showError(`Failed to update job: ${(err as Error).message}`);
+            showError(`Failed to update job: ${getUserFriendlyError(err)}`);
         } finally {
             setRetrying(false);
         }
@@ -280,6 +281,7 @@ export const JobDetail: React.FC = () => {
                             {activeTab === 'analysis' && (
                                 <AnalysisTab
                                     job={job}
+                                    analysisProgress={analysisProgress}
                                     userTier={userTier}
                                     openModal={openModal}
                                 />
