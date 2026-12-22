@@ -349,8 +349,13 @@ export const InterviewSessionScreen = ({
                                                                                                         <span>{isBanked ? 'Saved' : 'Save suggestion'}</span>
                                                                                                     </button>
                                                                                                     <button
-                                                                onClick={() => {
-                                                                    navigator.clipboard.writeText(suggestion.suggestion);
+                                                                onClick={async () => {
+                                                                    try {
+                                                                        await navigator.clipboard.writeText(suggestion.suggestion);
+                                                                    } catch {
+                                                                        showError('Failed to copy suggestion');
+                                                                        return;
+                                                                    }
                                                                     setCopiedText(suggestion.suggestion);
                                                                     setTimeout(() => setCopiedText(null), 2000);
                                                                 }}
@@ -389,7 +394,7 @@ export const InterviewSessionScreen = ({
         }
 
         return msgs;
-    }, [questions, currentQuestionIndex, responses, mode, resumes, copiedText, resumeSnippets, onBankSuggestion, onSaveStory, sessionType, selectedJobId, jobs, onJobSelected, isSessionLoading, isLoading, isLastQuestion, helpTopics, hasStartedInterview, showContinueChoice, starExample]);
+    }, [questions, currentQuestionIndex, responses, mode, resumes, copiedText, resumeSnippets, onBankSuggestion, onSaveStory, sessionType, selectedJobId, jobs, onJobSelected, isSessionLoading, isLoading, isLastQuestion, helpTopics, hasStartedInterview, showContinueChoice, starExample, showError]);
 
     if (mode === 'session') {
         const isInitialJobSelection = sessionType === 'tailored' && !selectedJobId;

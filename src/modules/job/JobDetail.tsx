@@ -110,8 +110,8 @@ export const JobDetail: React.FC = () => {
     const handleCopyResumeAction = async () => {
         setGenerating(true);
         try {
-            await copyResumeToClipboard(job, bestResume);
-            showSuccess('Resume copied to clipboard!');
+            if (await copyResumeToClipboard(job, bestResume)) showSuccess('Resume copied to clipboard!');
+            else showError('Failed to copy resume');
         } catch {
             showError('Failed to copy resume');
         } finally {
@@ -202,6 +202,7 @@ export const JobDetail: React.FC = () => {
                     <option value="interview">Interview</option>
                     <option value="offer">Offer</option>
                     <option value="rejected">Rejected</option>
+                    {job.status === 'ghosted' && <option value="ghosted">Ghosted</option>}
                 </select>
                 <ChevronDown className="absolute right-2 w-3 h-3 text-neutral-400 pointer-events-none" />
             </div>
