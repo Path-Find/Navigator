@@ -20,6 +20,7 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 |---|---|
 | `get_profile` | Reads the career profile: resume, skills, what you want, and jobs you liked or passed on |
 | `remember`, `forget` | Adds a fact about what you want, or removes a fact or story. These also show in Settings, under Application preferences |
+| `start_interview` | Gives Claude the questions to ask and what it already knows, so you can just talk. Also a command: `/mcp__navigator__interview` |
 | `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews |
 | `save_resume_entries` | Adds resume entries or changes existing ones |
 | `save_contact_details` | Sets the phone, email or website at the top of the resume |
