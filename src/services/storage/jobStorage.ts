@@ -205,7 +205,7 @@ export const JobStorage = {
                     resume_id: updatedJob.resumeId,
                     cover_letter: updatedJob.coverLetter,
                     cover_letter_critique: updatedJob.coverLetterCritique,
-                    fit_score: updatedJob.fitScore || updatedJob.analysis?.compatibilityScore,
+                    fit_score: updatedJob.analysis?.compatibilityScore ?? updatedJob.fitScore,
                     updated_at: new Date().toISOString()
                 }).eq('id', updatedJob.id)
                     .eq('user_id', userId)

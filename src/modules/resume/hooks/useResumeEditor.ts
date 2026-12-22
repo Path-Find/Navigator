@@ -8,7 +8,7 @@ type SectionType = ExperienceBlock['type'];
 export function useResumeEditor(
     initialResume: ResumeProfile | null,
     resumes: ResumeProfile[],
-    onSave: (resumes: ResumeProfile[]) => void
+    onSave: (resumes: ResumeProfile[]) => Promise<boolean>
 ) {
     const [blocks, setBlocks] = useState<ExperienceBlock[]>(initialResume?.blocks || []);
     const [movingBlockId, setMovingBlockId] = useState<string | null>(null);
@@ -43,8 +43,13 @@ export function useResumeEditor(
     const saveIfChanged = useCallback(() => {
         const resume = initialResumeRef.current;
         if (!resume || blocksRef.current === savedBlocksRef.current) return;
-        savedBlocksRef.current = blocksRef.current;
-        onSaveRef.current([{ ...resume, blocks: blocksRef.current }]);
+        const previous = savedBlocksRef.current;
+        const saving = blocksRef.current;
+        savedBlocksRef.current = saving;
+        void onSaveRef.current([{ ...resume, blocks: saving }]).then(saved => {
+            // Still unsaved, so the next edit or leaving the page tries again.
+            if (!saved && savedBlocksRef.current === saving) savedBlocksRef.current = previous;
+        });
         EventService.trackUsage(TRACKING_EVENTS.RESUMES);
     }, []);
 

@@ -65,6 +65,19 @@ describe('resume autosave', () => {
         expect(screen.getByTestId('all')).toHaveTextContent('primary,second');
     });
 
+    it('tries again when a save failed', async () => {
+        storage.getResumes.mockResolvedValue([primary]);
+        storage.saveResumes.mockRejectedValueOnce(new Error('offline'));
+        const { unmount } = open();
+        await wait(0);
+        act(() => screen.getByText('edit').click());
+        await wait(1000);
+        expect(showError).toHaveBeenCalledOnce();
+        unmount();
+        expect(storage.saveResumes).toHaveBeenCalledTimes(2);
+        expect(storage.saveResumes.mock.calls[1][0][0].blocks[0].title).toBe('Senior Planner');
+    });
+
     it('saves an edit made just before leaving the page', async () => {
         storage.getResumes.mockResolvedValue([primary]);
         const { unmount } = open();

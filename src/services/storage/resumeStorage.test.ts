@@ -89,3 +89,22 @@ describe('addResume', () => {
         expect(result.blocks[0].bullets).toEqual(['Built things', 'New bullet']);
     });
 });
+
+describe('changes made outside the open tab', () => {
+    const fact = (id: string) => ({ id, category: 'preference' as const, value: id, tags: [], source: 'profile_interview' as const, sourceLabel: '', sourceVersion: '', status: 'confirmed' as const, updatedAt: 1 });
+    const withFacts = (...ids: string[]) => profile('p1', { candidateProfile: { signals: [], stories: [], facts: ids.map(fact) } });
+    const savedFacts = () => written()[0].candidateProfile?.facts?.map(f => f.id);
+
+    it('keeps facts Claude added or removed when only the resume was edited', async () => {
+        stored(withFacts('kept', 'added'));
+        await ResumeStorage.saveResumes([{ ...withFacts('kept', 'forgotten'), blocks: [] }], [withFacts('kept', 'forgotten')]);
+        expect(savedFacts()).toEqual(['kept', 'added']);
+        expect(written()[0].blocks).toEqual([]);
+    });
+
+    it('combines them with facts changed in this tab', async () => {
+        stored(withFacts('kept', 'removed-here', 'added'));
+        await ResumeStorage.saveResumes([withFacts('kept', 'forgotten', 'new-here')], [withFacts('kept', 'removed-here', 'forgotten')]);
+        expect(savedFacts()).toEqual(['kept', 'new-here', 'added']);
+    });
+});

@@ -36,7 +36,7 @@ vi.mock('../../components/common/SharedPageLayout', () => ({
 }));
 
 describe('ResumeEditor', () => {
-    const mockOnSave = vi.fn();
+    const mockOnSave = vi.fn().mockResolvedValue(true);
     const mockOnImport = vi.fn();
 
     const makeContext = (overrides = {}) => ({
@@ -181,7 +181,7 @@ describe('ResumeEditor', () => {
 });
 
 describe('ResumeEditor — block editing', () => {
-    const mockOnSave = vi.fn();
+    const mockOnSave = vi.fn().mockResolvedValue(true);
     const mockOnImport = vi.fn();
 
     const makeContext = (overrides = {}) => ({
@@ -303,7 +303,7 @@ describe('ResumeEditor — block editing', () => {
 });
 
 describe('ResumeEditor — sidebar', () => {
-    const mockOnSave = vi.fn();
+    const mockOnSave = vi.fn().mockResolvedValue(true);
     const mockOnImport = vi.fn();
 
     const makeContext = (overrides = {}) => ({
@@ -390,7 +390,7 @@ describe('ResumeEditor — sidebar', () => {
 });
 
 describe('ResumeEditor — preview modal', () => {
-    const mockOnSave = vi.fn();
+    const mockOnSave = vi.fn().mockResolvedValue(true);
     const mockOnImport = vi.fn();
 
     const makeContext = (overrides = {}) => ({
