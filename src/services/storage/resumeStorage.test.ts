@@ -95,6 +95,13 @@ describe('changes made outside the open tab', () => {
     const withFacts = (...ids: string[]) => profile('p1', { candidateProfile: { signals: [], stories: [], facts: ids.map(fact) } });
     const savedFacts = () => written()[0].candidateProfile?.facts?.map(f => f.id);
 
+    it('keeps contact details Claude set after this tab loaded', async () => {
+        const loaded = profile('a');
+        stored({ ...loaded, contact: { phone: '555-0100' } });
+        await ResumeStorage.saveResumes([{ ...loaded, blocks: [{ ...block, title: 'Lead' }] }], [loaded]);
+        expect(written()[0]).toMatchObject({ contact: { phone: '555-0100' }, blocks: [{ title: 'Lead' }] });
+    });
+
     it('keeps facts Claude added or removed when only the resume was edited', async () => {
         stored(withFacts('kept', 'added'));
         await ResumeStorage.saveResumes([{ ...withFacts('kept', 'forgotten'), blocks: [] }], [withFacts('kept', 'forgotten')]);
