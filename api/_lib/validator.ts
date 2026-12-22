@@ -1,3 +1,14 @@
+import { BlockList } from 'node:net';
+import { resolve4, resolve6 } from 'node:dns/promises';
+
+const PUBLIC_IPV6 = new BlockList();
+PUBLIC_IPV6.addSubnet('2000::', 3, 'ipv6');
+const RESERVED_IPV6 = new BlockList();
+RESERVED_IPV6.addSubnet('2001::', 23, 'ipv6'); // protocol assignments, Teredo
+RESERVED_IPV6.addSubnet('2001:db8::', 32, 'ipv6'); // documentation
+RESERVED_IPV6.addSubnet('2002::', 16, 'ipv6'); // 6to4
+RESERVED_IPV6.addSubnet('3fff::', 20, 'ipv6'); // documentation
+
 // Helper to check if string is a strict IPv4 address (canonical format)
 function isStrictIPv4(ip: string): boolean {
     const parts = ip.split('.');
@@ -17,42 +28,14 @@ function isStrictIPv4(ip: string): boolean {
 
 // Helper to check if an IP address is private or reserved
 export function isPrivateIP(ip: string): boolean {
-    // IPv6 logic (Check first to handle IPv4-mapped IPv6)
+    // Only public IPv6 is allowed. Listing the private ranges instead missed
+    // other spellings of them, such as ::ffff:7f00:1 for 127.0.0.1.
     if (ip.includes(':')) {
-        const lower = ip.toLowerCase();
-
-        // ::1 (Loopback)
-        if (lower === '::1' || lower === '0:0:0:0:0:0:0:1') return true;
-
-        // :: (Unspecified)
-        if (lower === '::' || lower === '0:0:0:0:0:0:0:0') return true;
-
-        // fc00::/7 (Unique Local)
-        if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
-
-        // fe80::/10 (Link-local)
-        if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) return true;
-
-        // IPv4-mapped IPv6 ::ffff:0:0/96
-        if (lower.startsWith('::ffff:')) {
-            const v4Part = ip.split(':').pop() || '';
-            return isPrivateIP(v4Part);
-        }
-
-        // 64:ff9b::/96 (IPv4/IPv6 translation)
-        if (lower.startsWith('64:ff9b:')) return true;
-
-        // 2001:db8::/32 (Documentation)
-        if (lower.startsWith('2001:db8:')) return true;
-
-        // 2002::/16 (6to4) - can be used for encapsulation
-        if (lower.startsWith('2002:')) return true;
-
-        return false;
+        return !PUBLIC_IPV6.check(ip, 'ipv6') || RESERVED_IPV6.check(ip, 'ipv6');
     }
 
     // IPv4 logic
-    if (ip.includes('.')) {
+    if (isStrictIPv4(ip)) {
         // Basic format check
         const parts = ip.split('.').map(Number);
         if (parts.length !== 4 || parts.some(isNaN)) return false;
@@ -108,47 +91,16 @@ export function isPrivateIP(ip: string): boolean {
         return false;
     }
 
-    return false;
+    // Not an address we can read, so not one we can call public.
+    return true;
 }
 
 type DnsResolver = (hostname: string) => Promise<string[]>;
 
+// Both families: the fetch may connect over either one.
 export const defaultDnsResolver: DnsResolver = async (hostname) => {
-    // Check if Deno is available
-    if (typeof (globalThis as any).Deno !== 'undefined') {
-        const Deno = (globalThis as any).Deno;
-        try {
-            const ipv4 = await Deno.resolveDns(hostname, 'A');
-            return ipv4;
-        } catch (e) {
-            // Only throw if strictly no records found, or handle AAAA if needed.
-            // For now, let's assume we primarily care about IPv4 for this scraper or handle IPv6 if returned.
-            // If Deno throws NotFound, maybe try AAAA?
-            try {
-                const ipv6 = await Deno.resolveDns(hostname, 'AAAA');
-                return ipv6;
-            } catch {
-                throw e;
-            }
-        }
-    }
-
-    // Fallback for testing environments (Node/Bun)
-    try {
-        const dns = await import('node:dns/promises');
-        try {
-            return await dns.resolve4(hostname);
-        } catch {
-            try {
-                return await dns.resolve6(hostname);
-            } catch {
-                // If both fail, throw error
-                throw new Error('No DNS records found');
-            }
-        }
-    } catch {
-        throw new Error('DNS resolution not available in this environment');
-    }
+    const found = await Promise.allSettled([resolve4(hostname), resolve6(hostname)]);
+    return found.flatMap(result => result.status === 'fulfilled' ? result.value : []);
 };
 
 export async function validateUrl(url: string, resolver: DnsResolver = defaultDnsResolver): Promise<string[]> {
@@ -228,12 +180,12 @@ export async function fetchSafe(inputUrl: string, options: RequestInit = {}): Pr
         const parsedUrl = new URL(currentUrl);
         if (parsedUrl.protocol === 'http:' && !isStrictIPv4(parsedUrl.hostname) && !parsedUrl.hostname.startsWith('[')) {
             const u = new URL(currentUrl);
-            u.hostname = resolvedIp;
+            u.hostname = resolvedIp.includes(':') ? `[${resolvedIp}]` : resolvedIp;
             fetchUrl = u.toString();
 
             // Set Host header to original hostname
             const headers = new Headers(fetchOptions.headers);
-            headers.set('Host', parsedUrl.hostname);
+            headers.set('Host', parsedUrl.host);
             fetchOptions.headers = headers;
         }
 

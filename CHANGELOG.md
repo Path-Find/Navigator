@@ -37,6 +37,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Fixed job links typed without https://**: they were refused as if the site were the problem.
 - **Said why a job link failed**: being signed out or over your limit used to show as "couldn't reach that URL", and counted against the site until Navigator stopped trying it.
 - **Kept the link on jobs you paste in**: it was lost when the site couldn't be read automatically.
+- **Tightened which addresses job links can reach**: some spellings of private addresses got past the check.
 - **Made resume, history and job pages fit phones**: parts of them ran off the screen, including a job's status menu.
 - **Fixed the GPA calculator**: the page crashed when opened.
 - **Used your transcript in gap analysis**: the Coach never found the saved one.
