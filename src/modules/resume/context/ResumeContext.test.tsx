@@ -9,6 +9,7 @@ const toast = vi.hoisted(() => ({ showError: vi.fn() }));
 vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => toast }));
 vi.mock('../../../contexts/UserContext', () => ({ useUser: () => ({ user: { id: 'user-1' } }) }));
 
+import { parseResumeFile } from '../../../services/geminiService';
 import { ResumeProvider, useResumeContext } from './ResumeContext';
 
 const profile = (name: string): ResumeProfile => ({ id: 'primary', name, blocks: [] });
@@ -48,4 +49,16 @@ it('still counts a change as unsaved after its save fails', async () => {
     await act(async () => { expect(await result.current.handleUpdateResume(profile('failed'))).toBe(false); });
     await act(async () => { expect(await result.current.handleUpdateResume(profile('retry'))).toBe(true); });
     expect(names(1)).toEqual(['retry', 'loaded']);
+});
+
+it('reports whether an import worked, and refuses files the AI service cannot read', async () => {
+    const result = await open();
+    storage.addResume.mockResolvedValue([profile('imported')]);
+    const upload = (type: string) => act(async () => result.current.handleImportResume(new File(['x'], 'cv', { type })));
+    expect(await upload('application/vnd.openxmlformats-officedocument.wordprocessingml.document')).toBe(false);
+    expect(parseResumeFile).not.toHaveBeenCalled();
+    expect(await upload('text/plain')).toBe(true);
+    expect(result.current.resumes[0].name).toBe('imported');
+    vi.mocked(parseResumeFile).mockRejectedValue(new Error('offline'));
+    expect(await upload('text/plain')).toBe(false);
 });

@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useState } from 'react';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** Months are "YYYY-MM", and either half can be empty while it is unknown or not chosen yet. */
 interface DateRangeParts {
     startMonth: string;
     endMonth: string;
@@ -18,24 +19,21 @@ const parseMonth = (value: string): string => {
     const year = value.match(/\d{4}/)?.[0];
     if (!year) return '';
     const monthIndex = MONTHS.findIndex(month => value.toLowerCase().startsWith(month.toLowerCase()));
-    return `${year}-${String(monthIndex >= 0 ? monthIndex + 1 : 1).padStart(2, '0')}`;
+    return `${year}-${monthIndex >= 0 ? String(monthIndex + 1).padStart(2, '0') : ''}`;
 };
 
 const parseDateRange = (value: string): DateRangeParts => {
     const parts = value.split(/\s*(?:-|–|—|\bto\b)\s*/i).map(part => part.trim()).filter(Boolean);
     const startMonth = parseMonth(parts[0] || '');
     const endValue = parts[1] || '';
-    return {
-        startMonth,
-        endMonth: /present|current/i.test(endValue) ? '' : parseMonth(endValue),
-        isCurrent: /present|current/i.test(endValue),
-    };
+    const isCurrent = /present|current/i.test(parts.at(-1) || '');
+    return { startMonth, endMonth: isCurrent ? '' : parseMonth(endValue), isCurrent };
 };
 
 const formatMonth = (value: string): string => {
-    const match = value.match(/^(\d{4})-(\d{2})$/);
-    if (!match) return '';
-    return `${MONTHS[Number(match[2]) - 1] || MONTHS[0]} ${match[1]}`;
+    const [year, month] = value.split('-');
+    if (!year) return '';
+    return [MONTHS[Number(month) - 1], year].filter(Boolean).join(' ');
 };
 
 const formatDateRange = ({ startMonth, endMonth, isCurrent }: DateRangeParts): string => {
@@ -54,7 +52,7 @@ interface ResumeDateRangeFieldsProps {
 
 const MonthYearSelect: React.FC<{ value: string; onChange: (value: string) => void; label: string }> = ({ value, onChange, label }) => {
     const [year = '', month = ''] = value.split('-');
-    const update = (nextYear: string, nextMonth: string) => onChange(nextYear && nextMonth ? `${nextYear}-${nextMonth}` : '');
+    const update = (nextYear: string, nextMonth: string) => onChange(nextYear || nextMonth ? `${nextYear}-${nextMonth}` : '');
 
     return (
         <div className="flex items-center gap-1">
@@ -81,9 +79,16 @@ const MonthYearSelect: React.FC<{ value: string; onChange: (value: string) => vo
 };
 
 export const ResumeDateRangeFields: React.FC<ResumeDateRangeFieldsProps> = ({ value, onChange, compact = false, hideCurrentToggle = false, isCurrentOverride }) => {
-    const parts = useMemo(() => parseDateRange(value), [value]);
+    // The text can't hold a month without its year, or an end without a start, so
+    // remember what was picked for as long as the text is the one it produced.
+    const [picked, setPicked] = useState<{ value: string; parts: DateRangeParts } | null>(null);
+    const parts = picked?.value === value ? picked.parts : parseDateRange(value);
     const isCurrent = isCurrentOverride || parts.isCurrent;
-    const update = (next: DateRangeParts) => onChange(formatDateRange({ ...next, isCurrent }));
+    const update = (next: DateRangeParts) => {
+        const nextValue = formatDateRange({ ...next, isCurrent: isCurrentOverride || next.isCurrent });
+        setPicked({ value: nextValue, parts: next });
+        onChange(nextValue);
+    };
 
     return (
         <div className={compact ? 'space-y-2' : 'flex flex-wrap items-center gap-2'}>
