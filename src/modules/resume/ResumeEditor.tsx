@@ -19,6 +19,7 @@ import { ResumeDiscoverySidebar } from './components/ResumeDiscoverySidebar';
 import { AddEntryModal } from './components/AddEntryModal';
 import { SECTIONS, getTypeColor, sortEntries } from './constants';
 import type { SectionType } from './constants';
+import { useUser } from '../../contexts/UserContext';
 import { useSkillContext } from '../skills/context/SkillContext';
 import { printElement } from '../../utils/printService';
 import { ROUTES } from '../../constants';
@@ -44,6 +45,14 @@ export const ResumeEditor: React.FC = () => {
     } = useSkillContext();
 
     const initialResume = resumes.length > 0 ? resumes[0] : { id: 'primary', name: 'Primary Experience', blocks: [] };
+
+    const { user, fullName } = useUser();
+    const header = {
+        name: fullName || user?.user_metadata?.full_name || '',
+        email: initialResume.contact?.email || user?.email,
+        phone: initialResume.contact?.phone,
+        website: initialResume.contact?.website,
+    };
 
     const {
         blocks,
@@ -215,7 +224,7 @@ export const ResumeEditor: React.FC = () => {
             </style>
 
             <div id="resume-preview-print-target" className="hidden print-only bg-white">
-                <ResumePreview blocks={blocks} currentBlockIds={initialResume.candidateProfile?.currentBlockIds} />
+                <ResumePreview blocks={blocks} currentBlockIds={initialResume.candidateProfile?.currentBlockIds} header={header} />
             </div>
             <GlobalDragOverlay onDrop={(files) => onImport(files[0])} />
 
@@ -460,7 +469,7 @@ export const ResumeEditor: React.FC = () => {
                         </div>
                         <div className="flex-1 overflow-y-auto p-8 md:p-12 scrollbar-none">
                             <div className="mx-auto shadow-2xl origin-top scale-[0.85] md:scale-100">
-                                <ResumePreview blocks={blocks} currentBlockIds={initialResume.candidateProfile?.currentBlockIds} />
+                                <ResumePreview blocks={blocks} currentBlockIds={initialResume.candidateProfile?.currentBlockIds} header={header} />
                             </div>
                         </div>
                     </div>

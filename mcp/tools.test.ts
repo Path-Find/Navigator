@@ -61,6 +61,15 @@ beforeEach(async () => {
     await query('INSERT INTO user_skills VALUES ($1, $2, $3, NULL)', [ME, 'GIS', 'expert']);
 });
 
+it('saves contact details without touching the rest of the resume', async () => {
+    await call('save_contact_details', { phone: '555-0100', website: 'example.com' });
+    expect((await call('save_contact_details', { website: '' })).contact).toEqual({ phone: '555-0100', website: '' });
+    const { resumes } = await call('get_profile');
+    expect(resumes[0]).toEqual({ ...resume, contact: { phone: '555-0100', website: '' } });
+    await expect(call('save_contact_details', {})).rejects.toThrow('at least one');
+    await expect(call('save_contact_details', { email: 'nope' })).rejects.toThrow();
+});
+
 describe('saving jobs', () => {
     it('stores a job the app will not score by itself', async () => {
         const { job } = await save({ url: 'https://example.com/1' });

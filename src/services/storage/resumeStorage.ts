@@ -26,7 +26,8 @@ const mergeBlocks = (next: ResumeProfile, loaded: ResumeProfile, stored: ResumeP
  */
 const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?: ResumeProfile): ResumeProfile => {
     if (!loaded || !stored) return tab;
-    const next = { ...tab, blocks: mergeBlocks(tab, loaded, stored) };
+    // Nothing in the app edits contact details, so the stored copy is always right.
+    const next = { ...tab, contact: stored.contact, blocks: mergeBlocks(tab, loaded, stored) };
     if (JSON.stringify(next.candidateProfile) === JSON.stringify(loaded.candidateProfile)) {
         return { ...next, candidateProfile: stored.candidateProfile };
     }
