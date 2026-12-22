@@ -58,8 +58,6 @@ export const OnboardingPage: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const { resumes, handleImportResume, isParsingResume } = useResumeContext();
-    const [lastKnownResumeCount, setLastKnownResumeCount] = useState(resumes.length);
-
 
     const [parsingSnapshot, setParsingSnapshot] = useState<{ skills: number, roles: number, education: boolean } | null>(null);
 
@@ -82,8 +80,7 @@ export const OnboardingPage: React.FC = () => {
     // Auto-advance from Feature Highlight (Step 5) when parsing completes
     useEffect(() => {
         if (step === 5 && !isParsingResume && resumeUploaded) {
-            const hasNewResume = resumes.length > lastKnownResumeCount;
-            const lastResume = hasNewResume ? resumes[resumes.length - 1] : null;
+            const lastResume = resumes[0];
 
             if (lastResume) {
                 const detected = detectStudentStatus(lastResume.blocks);
@@ -97,15 +94,13 @@ export const OnboardingPage: React.FC = () => {
 
             }
 
-            setLastKnownResumeCount(resumes.length);
-
             const delay = 2500; // Give a bit more time for the delight snapshot
             const timer = setTimeout(() => {
                 setStep(6);
             }, delay);
             return () => clearTimeout(timer);
         }
-    }, [step, isParsingResume, resumeUploaded, resumes, lastKnownResumeCount, selectedJourneys]);
+    }, [step, isParsingResume, resumeUploaded, resumes]);
 
     // Save state to localStorage to persist across redirects and tabs (e.g. Stripe)
     useEffect(() => {
@@ -153,12 +148,12 @@ export const OnboardingPage: React.FC = () => {
         );
     };
 
-    const handleFileUpload = (file: File) => {
-        if (file && (file.type === 'application/pdf' || file.type === 'text/plain' || file.name.endsWith('.docx'))) {
-            handleImportResume(file);
-            setResumeUploaded(true);
-            setTimeout(() => setStep(5), 500);
-        }
+    const handleFileUpload = async (file: File) => {
+        setResumeUploaded(false);
+        setStep(5);
+        // The error is already on screen, so go back to where another file can be picked.
+        if (await handleImportResume(file)) setResumeUploaded(true);
+        else setStep(4);
     };
 
     const handleDrop = (e: React.DragEvent) => {

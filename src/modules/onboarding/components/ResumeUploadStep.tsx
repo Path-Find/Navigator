@@ -38,15 +38,20 @@ export const ResumeUploadStep = ({ tailoredContent, handleDrop, isDragging, setI
                     <input
                         ref={fileInputRef}
                         type="file"
-                        accept=".pdf,.txt,.docx"
-                        onChange={(e) => e.target.files?.[0] && handleFileUpload(e.target.files[0])}
+                        accept=".pdf,.txt,.png,.jpg,.jpeg"
+                        onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            // Cleared so the same file can be picked again after a failure.
+                            e.target.value = '';
+                            if (file) handleFileUpload(file);
+                        }}
                         className="hidden"
                     />
                     <div className="w-24 h-24 bg-white dark:bg-neutral-800 rounded-3xl shadow-xl flex items-center justify-center mb-6 ring-8 ring-neutral-500/5">
                         <Upload className="w-10 h-10 text-neutral-600 dark:text-neutral-400" />
                     </div>
                     <p className="text-2xl font-black text-neutral-900 dark:text-white mb-2">Drop it here</p>
-                    <p className="text-neutral-500 dark:text-neutral-400 font-medium">PDF, DOCX, or TXT</p>
+                    <p className="text-neutral-500 dark:text-neutral-400 font-medium">PDF, PNG, JPEG, or TXT</p>
 
                     {isParsingResume && (
                         <div className="absolute inset-0 bg-white/80 dark:bg-neutral-900/80 backdrop-blur-sm flex flex-col items-center justify-center z-10">
