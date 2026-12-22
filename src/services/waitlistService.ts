@@ -1,41 +1,22 @@
-import { dataClient } from '../lib/data-client';
 import { withTimeout } from '../utils/promiseUtils';
 
-export interface WaitlistEntry {
-    email: string;
-    source?: string;
-    metadata?: any;
-}
+const FAILED = 'Failed to join waitlist. Please try again.';
 
 export const WaitlistService = {
+    /** Works signed out: most people joining don't have an account yet. */
     async joinWaitlist(email: string, source: string = 'auth_modal'): Promise<{ success: boolean; error?: string }> {
         try {
-            const { error } = await withTimeout(
-                dataClient
-                    .from('waitlist')
-                    .insert({
-                        email: email.toLowerCase().trim(),
-                        source,
-                        created_at: new Date().toISOString()
-                    })
-            );
-
-            if (error) {
-                // If it's a conflict (already on list), we treat as success but different UI if needed
-                if (error.code === '23505') {
-                    return { success: true };
-                }
-                console.error('Waitlist error:', error);
-                throw error;
-            }
-
-            return { success: true };
-        } catch (err: any) {
+            const res = await withTimeout(fetch('/api/join-waitlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, source }),
+            }));
+            const body = await res.json().catch(() => null) as { success?: boolean; error?: string } | null;
+            if (res.ok && body?.success) return { success: true };
+            return { success: false, error: body?.error || FAILED };
+        } catch (err) {
             console.error('Failed to join waitlist:', err);
-            return {
-                success: false,
-                error: err.message || 'Failed to join waitlist. Please try again.'
-            };
+            return { success: false, error: FAILED };
         }
-    }
+    },
 };

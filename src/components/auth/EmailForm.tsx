@@ -1,5 +1,5 @@
 import React from 'react';
-import { Mail, ArrowRight, Loader2, CheckCircle } from 'lucide-react';
+import { Mail, ArrowRight, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import type { FeatureDefinition } from '../../featureRegistry';
 
 interface EmailFormProps {
@@ -7,6 +7,7 @@ interface EmailFormProps {
     setEmail: (email: string) => void;
     onSubmit: (e: React.FormEvent) => void;
     loading: boolean;
+    error: string | null;
     featureContext?: FeatureDefinition;
 }
 
@@ -15,6 +16,7 @@ export const EmailForm: React.FC<EmailFormProps> = ({
     setEmail,
     onSubmit,
     loading,
+    error,
     featureContext
 }) => {
     return (
@@ -46,6 +48,13 @@ export const EmailForm: React.FC<EmailFormProps> = ({
                     </div>
                 </div>
             </div>
+
+            {error && (
+                <div role="alert" className="p-4 bg-rose-50 dark:bg-rose-900/20 border border-rose-100 dark:border-rose-800 rounded-2xl flex items-start gap-3 text-rose-600 dark:text-rose-400 text-sm">
+                    <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                    <span className="font-medium">{error}</span>
+                </div>
+            )}
 
             {featureContext && (
                 <div className="space-y-3 pt-2">
