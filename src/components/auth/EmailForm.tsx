@@ -36,7 +36,7 @@ export const EmailForm: React.FC<EmailFormProps> = ({
                         placeholder="you@email.com"
                     />
                     <div className="absolute inset-y-0 right-1.5 flex items-center">
-                        <button
+                        <button aria-label="Continue"
                             type="submit"
                             disabled={loading || !email}
                             className="p-2.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-xl shadow-[0_4px_14px_0_rgba(0,0,0,0.1)] hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:hover:scale-100 flex items-center justify-center"

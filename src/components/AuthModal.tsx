@@ -230,7 +230,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, featureCo
                             <h3 className="font-bold text-xl text-neutral-900 dark:text-white tracking-tight">
                                 {getHeading()}
                             </h3>
-                            <button
+                            <button aria-label="Close"
                                 onClick={onClose}
                                 className="p-2 -mr-2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-full"
                             >

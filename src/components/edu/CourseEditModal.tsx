@@ -63,7 +63,7 @@ export const CourseEditModal: React.FC<CourseEditModalProps> = ({
                 {/* Header */}
                 <div className="px-6 py-4 border-b border-neutral-100 dark:border-neutral-800 flex justify-between items-center bg-neutral-50/50 dark:bg-neutral-800/50">
                     <h3 className="font-black text-lg text-neutral-900 dark:text-white">Edit Course</h3>
-                    <button onClick={onClose} className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-full transition-colors text-neutral-500">
+                    <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-full transition-colors text-neutral-500">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -115,7 +115,7 @@ export const CourseEditModal: React.FC<CourseEditModalProps> = ({
                         </div>
                         <div className="space-y-1">
                             <label className="text-[10px] font-black capitalize tracking-wider text-neutral-500 pl-1">Course Term</label>
-                            <select
+                            <select aria-label="Course term"
                                 value={editedCourse.term || ''}
                                 onChange={(e) => setEditedCourse({ ...editedCourse, term: e.target.value })}
                                 className="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-sm font-bold focus:ring-2 focus:ring-neutral-500 outline-none appearance-none cursor-pointer"
@@ -133,7 +133,7 @@ export const CourseEditModal: React.FC<CourseEditModalProps> = ({
                     <div className="space-y-1">
                         <label className="text-[10px] font-black capitalize tracking-wider text-neutral-500 pl-1">Academic Term</label>
                         <div className="relative">
-                            <select
+                            <select aria-label="Academic term"
                                 value={targetSemIndex}
                                 onChange={(e) => setTargetSemIndex(parseInt(e.target.value))}
                                 className="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-sm font-bold focus:ring-2 focus:ring-neutral-500 outline-none appearance-none cursor-pointer"

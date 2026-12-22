@@ -57,7 +57,7 @@ export const ResumeUploadStep = ({ tailoredContent, handleDrop, isDragging, setI
                 </motion.div>
 
                 <div className="flex gap-4">
-                    <button
+                    <button aria-label="Back"
                         onClick={() => setStep(1)}
                         className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all group"
                     >

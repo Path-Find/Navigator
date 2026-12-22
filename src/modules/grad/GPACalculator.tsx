@@ -86,7 +86,7 @@ export const GPACalculator: React.FC<GPACalculatorProps> = ({ transcript }) => {
                 <div className="p-6 bg-neutral-900 dark:bg-neutral-950 rounded-2xl md:col-span-2 shadow-inner">
                     <label className="text-[10px] font-black text-neutral-400 tracking-[0.2em] block mb-3">Grading Scale</label>
                     <div className="relative">
-                        <select
+                        <select aria-label="Grading scale"
                             value={selectedScale}
                             onChange={(e) => setSelectedScale(e.target.value as keyof typeof GPA_SCALES)}
                             className="w-full bg-neutral-800 border-none text-white rounded-xl p-3 text-sm focus:ring-2 focus:ring-neutral-500 appearance-none cursor-pointer"

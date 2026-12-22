@@ -2,6 +2,7 @@
  * Converts a string to Title Case.
  * Example: "PRINCIPAL COMPETENCIES" -> "Principal Competencies"
  * Example: "graphic design" -> "Graphic Design"
+ * A short all-caps word on its own is an acronym and stays: "GIS" -> "GIS"
  */
 export const toTitleCase = (str: string): string => {
     if (!str) return '';
@@ -12,6 +13,7 @@ export const toTitleCase = (str: string): string => {
     const isAllLower = str === str.toLowerCase() && str !== str.toUpperCase();
 
     if (!isAllUpper && !isAllLower) return str;
+    if (/^[A-Z]{2,4}$/.test(str)) return str;
 
     return str
         .toLowerCase()

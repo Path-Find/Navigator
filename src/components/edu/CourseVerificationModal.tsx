@@ -58,7 +58,7 @@ export const CourseVerificationModal: React.FC<CourseVerificationModalProps> = (
                         </h2>
                         <p className="text-sm text-neutral-500 mt-1">Please confirm accuracy.</p>
                     </div>
-                    <button onClick={onClose} className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-full transition-colors">
+                    <button aria-label="Close" onClick={onClose} className="p-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-full transition-colors">
                         <X className="w-5 h-5 text-neutral-500" />
                     </button>
                 </div>
@@ -165,7 +165,7 @@ export const CourseVerificationModal: React.FC<CourseVerificationModalProps> = (
                                             />
                                         </div>
                                         <div className="col-span-1 flex justify-end">
-                                            <button
+                                            <button aria-label="Remove course"
                                                 onClick={() => removeCourse(sIdx, cIdx)}
                                                 className="p-1.5 text-neutral-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
                                             >

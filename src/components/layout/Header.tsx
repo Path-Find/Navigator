@@ -117,7 +117,7 @@ export const Header: React.FC = () => {
                                         </AnimatePresence>
 
                                         <div className="relative z-10 flex items-center gap-1">
-                                            <button
+                                            <button aria-label={group.label}
                                                 onClick={() => onViewChange(group.defaultView || group.items[0].id)}
                                                 className={`px-2 py-1.5 rounded-2xl text-[11px] font-bold transition-all duration-300 flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-500/50 cursor-pointer ${group.isActive
                                                     ? (group.id === 'plans' ? 'text-amber-500' : 'text-neutral-600')
@@ -196,7 +196,7 @@ export const Header: React.FC = () => {
                                     >
                                         {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                                     </button>
-                                    <button
+                                    <button aria-label="Settings"
                                         onClick={() => onViewChange('settings')}
                                         className="p-1.5 text-neutral-400 hover:text-neutral-900 dark:text-neutral-500 dark:hover:text-neutral-100 transition-all active:scale-90 cursor-pointer"
                                     >
@@ -214,7 +214,7 @@ export const Header: React.FC = () => {
                                     <span className="tracking-wider">Exit</span>
                                 </button>
                             ) : (
-                                <button
+                                <button aria-label="Sign Out"
                                     onClick={signOut}
                                     className="group flex items-center gap-1.5 px-2 py-1.5 text-xs font-bold rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/80 transition-all text-neutral-500 dark:text-neutral-400 cursor-pointer active:scale-95"
                                 >

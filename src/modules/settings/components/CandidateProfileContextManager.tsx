@@ -410,7 +410,7 @@ export const CandidateProfileContextManager: React.FC = () => {
                         </p>
                     </div>
                     <div className="relative group sm:w-56 shrink-0">
-                        <select
+                        <select aria-label="Current focus"
                             value={journey || ''}
                             onChange={(event) => {
                                 void updateProfile({ journey: event.target.value }).catch(() => showError('Failed to save current focus.'));

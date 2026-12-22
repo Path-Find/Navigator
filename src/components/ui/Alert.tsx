@@ -77,7 +77,7 @@ export const Alert: React.FC<AlertProps> = ({
             </div>
 
             {onClose && (
-                <button
+                <button aria-label="Dismiss"
                     onClick={onClose}
                     className="shrink-0 w-8 h-8 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-all h-fit self-start active:scale-90"
                 >
