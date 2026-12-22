@@ -144,6 +144,25 @@ describe('listing and updating', () => {
     });
 });
 
+it('tailors a resume to one job, and leaves the main resume alone', async () => {
+    const { job } = await save();
+    await expect(call('prepare_resume', { id: job.id })).rejects.toThrow('Score this job first');
+    await call('save_score', { id: job.id, job: parsed, result });
+    const brief = await call('prepare_resume', { id: job.id });
+    for (const part of ['Lead with GIS', 'BLOCK_ID: work-1', 'Valid G licence']) expect(brief).toContain(part);
+
+    await call('save_tailored_resume', { id: job.id, summary: 'Planner who maps.', entries: [{ id: 'work-1', bullets: ['Mapped routes'] }] });
+    await call('save_tailored_resume', { id: job.id, entries: [{ id: 'work-2', bullets: ['Served riders'] }], include: ['work-1', 'work-2'] });
+    const kept = { summary: 'Planner who maps.', bullets: { 'work-1': ['Mapped routes'], 'work-2': ['Served riders'] } };
+    const analysis = async () => (await call('get_job', { id: job.id })).analysis;
+    expect(await analysis()).toMatchObject({ compatibilityScore: 72, recommendedBlockIds: ['work-1', 'work-2'], tailored: kept });
+    await call('save_score', { id: job.id, job: parsed, result });
+    expect((await analysis()).tailored).toEqual(kept);
+
+    expect((await call('get_profile')).resumes[0].blocks).toEqual(resume.blocks);
+    for (const id of ['sum', 'made-up']) await expect(call('save_tailored_resume', { id: job.id, entries: [{ id, bullets: ['x'] }] })).rejects.toThrow('Not an entry');
+});
+
 describe('scoring', () => {
     it('hands over the posting and resume evidence', async () => {
         const { job } = await save();
