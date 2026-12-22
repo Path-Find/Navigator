@@ -11,6 +11,8 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Cleared the old Match Profile result when you pick another program**: it stayed on screen under the new program's name.
+- **Made "Request Addition" on the Programs page open the contact page**: it did nothing.
 - **Fixed editing the wrong course while searching your transcript**: changing or deleting a course or term from search results could hit a different one.
 - **Stopped saying "copied" when copying failed**, for resumes, cover letters, interview suggestions and growth evidence.
 - **Told you when a skill can't be added, removed or suggested**: failures showed nothing, and a skill that couldn't be removed came back later.
