@@ -10,3 +10,6 @@ export const AI_CONTEXT_BUDGETS = {
     educationCourses: 5,
     verifiedSkills: 8,
 } as const;
+
+/** Words too common in postings to show that a skill is relevant. */
+export const GENERIC_SKILL_WORDS = new Set(['management', 'operations', 'skills', 'planning', 'general', 'service', 'services', 'based', 'team', 'text']);

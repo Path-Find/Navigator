@@ -63,6 +63,13 @@ describe('candidate profile prompt context', () => {
         expect(context).not.toContain('Baking');
     });
 
+    it('keeps the skills the job names when there are more than fit', () => {
+        const skill = (name: string, evidence = 'I handled transportation planning with maps') => ({ id: name, user_id: 'user-1', name, proficiency: 'comfortable' as const, evidence, created_at: '', updated_at: '' });
+        const context = formatVerifiedSkills([...'ABCDEFGHIJ'].map(letter => skill(`${letter} Hobby`)).concat(skill('Microsoft Excel', '')), 'transportation planning with Microsoft Excel');
+        expect(context.split('\n')[1]).toContain('Microsoft Excel');
+        expect(formatVerifiedSkills([skill('Cash Handling', 'I trained staff to prevent theft')], 'Supervise staff and plan timetables')).toBe('');
+    });
+
     it('derives cautious observations without treating them as confirmed facts', () => {
         const insights = deriveCandidateProfileInsights({
             id: 'resume-1',

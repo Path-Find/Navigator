@@ -11,7 +11,7 @@ import type {
 import type { CustomSkill } from '../modules/skills/types';
 import type { Transcript } from '../modules/grad/types';
 import { getCourseCompletionStatus } from '../modules/grad/types';
-import { AI_CONTEXT_BUDGETS } from './ai/contextBudgets';
+import { AI_CONTEXT_BUDGETS, GENERIC_SKILL_WORDS } from './ai/contextBudgets';
 
 const STOP_WORDS = new Set([
     'about', 'after', 'also', 'before', 'between', 'candidate', 'experience',
@@ -290,14 +290,21 @@ export const formatVerifiedSkills = (skills: CustomSkill[], jobContext = ''): st
     // normalize() drops short words, so match names like GIS or SQL as whole phrases.
     const toPhrase = (value: string) => ` ${value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
     const jobPhrases = toPhrase(jobContext);
+    // Rank before cutting to the limit, or an alphabetical list crowds out what the job asks for.
+    const relevance = (skill: CustomSkill): number => {
+        const name = toPhrase(skill.name);
+        if (name.trim().length >= 2 && jobPhrases.includes(name)) return 3;
+        if (normalize(skill.name).some(term => jobTerms.has(term) && !GENERIC_SKILL_WORDS.has(term))) return 2;
+        // One shared word in the evidence ("staff") is a coincidence; two is a link.
+        const shared = new Set(normalize(skill.evidence || '').filter(term => jobTerms.has(term) && !GENERIC_SKILL_WORDS.has(term)));
+        return shared.size >= 2 ? 1 : 0;
+    };
     const relevantSkills = skills
-        .filter(skill => {
-            const name = toPhrase(skill.name);
-            if (name.trim().length >= 2 && jobPhrases.includes(name)) return true;
-            const skillTerms = normalize(`${skill.name} ${skill.evidence || ''}`);
-            return !jobContext.trim() || skillTerms.some(term => jobTerms.has(term));
-        })
-        .slice(0, AI_CONTEXT_BUDGETS.verifiedSkills);
+        .map(skill => ({ skill, score: relevance(skill) }))
+        .filter(({ score }) => !jobContext.trim() || score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, AI_CONTEXT_BUDGETS.verifiedSkills)
+        .map(({ skill }) => skill);
 
     if (relevantSkills.length === 0) return '';
     return [
