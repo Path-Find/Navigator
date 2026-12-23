@@ -7,7 +7,7 @@ import type {
     Transcript
 } from "../../types";
 import { getCourseCompletionStatus } from '../../modules/grad/types';
-import { AI_CONTEXT_BUDGETS } from './contextBudgets';
+import { AI_CONTEXT_BUDGETS, GENERIC_SKILL_WORDS } from './contextBudgets';
 import { formatResumeBlocks } from './resumeContext';
 
 // Rules for reading a posting, choosing resume evidence and finishing a letter.
@@ -155,10 +155,14 @@ export const normalizeJobRequirements = (rawJob: Record<string, unknown>): Pick<
         rawJob.preferredRequirements.forEach(value => add(value, 'other', 'preferred'));
     }
 
-    const uniqueRequirements = [...new Map(requirements.map(requirement => [
-        `${requirement.category}|${requirement.priority}|${requirement.text.toLowerCase()}`,
-        requirement
-    ])).values()];
+    // The lists below repeat entries from `requirements`, so the first one wins: otherwise a
+    // preferred degree comes back as a required one. A hard gate always wins.
+    const byText = new Map<string, JobRequirement>();
+    for (const requirement of requirements) {
+        const key = requirement.text.toLowerCase();
+        if (!byText.has(key) || (requirement.priority === 'hard_gate' && byText.get(key)?.priority !== 'hard_gate')) byText.set(key, requirement);
+    }
+    const uniqueRequirements = [...byText.values()];
     const textFor = (predicate: (requirement: JobRequirement) => boolean) => uniqueRequirements
         .filter(predicate)
         .map(requirement => requirement.text);
@@ -222,8 +226,10 @@ export const buildJobCandidateContext = (
     const jobSkillPhrases = ` ${normalizeForContextMatch(jobSkillText)} `;
     const relevantSkills = userSkills.filter(skill => {
         const name = normalizeForContextMatch(skill.name);
+        // "management" in a posting says nothing about inventory management.
+        const distinctive = name.split(' ').filter(word => !GENERIC_SKILL_WORDS.has(word)).join(' ');
         return (name.length >= 2 && jobSkillPhrases.includes(` ${name} `))
-            || matchesContextRequirement(skill.name, [jobSkillText]);
+            || matchesContextRequirement(distinctive, [jobSkillText]);
     });
     const skillsContext = relevantSkills.length > 0
         ? `ADDITIONAL SKILLS RELEVANT TO THIS JOB:\n${relevantSkills.map(skill => `- ${skill.name}: ${skill.proficiency}`).join('\n')}`
@@ -335,9 +341,13 @@ const AI_BAN_PATTERNS: RegExp[] = [
     /use of (ai|artificial intelligence|chatgpt|generative).{0,30}(prohibited|not permitted|not allowed)/i,
 ];
 
+// Employers also say how they use AI themselves ("we do not use AI to screen applicants").
+const EMPLOYER_AI_USE = /\b(we|our (team|system|recruiters?)|the (city|region|company|employer|university))\b[^.\n]{0,80}\b(use|uses|using|utilize)\b[^.\n]{0,60}\b(ai|artificial intelligence)\b[^.\n]{0,40}\b(to|in|for|when)\b[^.\n]{0,20}\b(screen|assess|select|review|evaluat|shortlist|hir|recruit)\w*[^.\n]*/gi;
+
 export const detectAiBan = (text: string): { isBanned: boolean; reason: string | null } => {
+    const aboutApplicants = text.replace(EMPLOYER_AI_USE, '');
     for (const pattern of AI_BAN_PATTERNS) {
-        const match = text.match(pattern);
+        const match = aboutApplicants.match(pattern);
         if (match) return { isBanned: true, reason: match[0] };
     }
     return { isBanned: false, reason: null };
@@ -379,7 +389,7 @@ export const preCleanJobText = (text: string): string => {
         /^search by/i,
         /^create alert/i,
         /^share this job/i,
-        /facebook|twitter|linkedin|email/i,
+        /\b(facebook|twitter|linkedin|email)\b/i,
         /^apply now/i,
         /^add to favorites/i,
         /^map pin/i,
@@ -387,7 +397,7 @@ export const preCleanJobText = (text: string): string => {
         /^job title or keywords/i,
         /^search$/i,
         /^flexible working locations/i,
-        /logo/i,
+        /\blogo\b/i,
         /^careers home/i,
         /^english$/i,
         /^sign in/i,
@@ -420,10 +430,10 @@ export const preCleanJobText = (text: string): string => {
             const trimmed = line.trim();
             // Filter out empty lines, single character lines, and junk patterns
             if (trimmed.length < 3) return false;
-            // Filter out social links / boilerplate that are usually long but useless
-            if (trimmed.length > 500 && (trimmed.includes('http') || trimmed.includes('www.'))) return false;
+            // Page labels are short. A longer line, a bullet or a sentence is part of the posting.
+            const isLabel = trimmed.split(/\s+/).length <= 6 && !/^[-*•·]|[.:;@]/.test(trimmed);
 
-            return !junkPatterns.some(pattern => pattern.test(trimmed));
+            return !isLabel || !junkPatterns.some(pattern => pattern.test(trimmed));
         })
         .join('\n')
         .substring(0, 12000);
