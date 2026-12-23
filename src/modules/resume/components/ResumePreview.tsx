@@ -32,11 +32,11 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks: allBlocks,
     const other = blocks.filter(b => b.type === 'other');
 
     const renderBlock = (block: ExperienceBlock, sectionTitle?: string) => (
-        <div key={block.id} className="mb-6 last:mb-0">
-            <div className="flex justify-between items-baseline mb-1">
+        <div key={block.id} className="mb-6 last:mb-0 print:mb-3">
+            <div className="flex justify-between items-baseline mb-1 break-after-avoid print:mb-0">
                 {/* Hide title if it's just 'Skills' in the Skills section to avoid redundancy */}
                 {!(sectionTitle === "Skills" && (block.title.toLowerCase() === 'skills' || block.title.toLowerCase() === 'technical skills')) && block.title && (
-                    <h4 className="text-lg font-bold text-neutral-900 dark:text-white leading-tight">
+                    <h4 className="text-lg print:text-base font-bold text-neutral-900 dark:text-white leading-tight">
                         {cleanText(block.title)}
                     </h4>
                 )}
@@ -47,14 +47,14 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks: allBlocks,
                 )}
             </div>
             {block.organization && (
-                <div className="text-md font-semibold text-neutral-700 dark:text-neutral-300 mb-2">
+                <div className="text-md print:text-sm font-semibold text-neutral-700 dark:text-neutral-300 mb-2 break-after-avoid print:mb-1">
                     {cleanText(block.organization)}
                 </div>
             )}
             {block.bullets && block.bullets.length > 0 && (
-                <ul className="list-disc ml-4 space-y-1">
+                <ul className="list-disc ml-4 space-y-1 print:space-y-0">
                     {block.bullets.map((bullet, idx) => bullet.trim() && (
-                        <li key={idx} className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                        <li key={idx} className="break-inside-avoid text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed print:text-[13px] print:leading-snug">
                             {cleanText(bullet)}
                         </li>
                     ))}
@@ -66,11 +66,11 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks: allBlocks,
     const renderSection = (title: string, sectionBlocks: ExperienceBlock[]) => {
         if (sectionBlocks.length === 0) return null;
         return (
-            <div className="mb-8">
-                <h3 className="text-xs font-black text-neutral-600 dark:text-neutral-400 mb-4 border-b border-neutral-100 dark:border-neutral-900/50 pb-1">
+            <div className="mb-8 print:mb-5">
+                <h3 className="break-after-avoid print:mb-2 text-xs font-black text-neutral-600 dark:text-neutral-400 mb-4 border-b border-neutral-100 dark:border-neutral-900/50 pb-1">
                     {title}
                 </h3>
-                <div className="space-y-6">
+                <div className="space-y-6 print:space-y-3">
                     {sectionBlocks.map(b => renderBlock(b, title))}
                 </div>
             </div>
@@ -87,13 +87,13 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ blocks: allBlocks,
 
             {/* Summary */}
             {summary && (
-                <div className="mb-10">
-                    <h2 className="text-3xl font-black text-neutral-900 dark:text-white mb-4 tracking-tight">
+                <div className="mb-10 print:mb-5">
+                    <h2 className="text-3xl font-black text-neutral-900 dark:text-white mb-4 tracking-tight print:text-lg print:mb-1">
                         Professional Summary
                     </h2>
                     <div className="space-y-4">
                         {summary.bullets.map((bullet, idx) => bullet.trim() && (
-                            <p key={idx} className="text-md text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                            <p key={idx} className="text-md print:text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
                                 {cleanText(bullet)}
                             </p>
                         ))}

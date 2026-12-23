@@ -242,7 +242,8 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                         companyName={job.analysis?.distilledJob.companyName || job.company}
                         userProfile={{
                             name: fullName || user?.user_metadata?.full_name || 'User',
-                            email: user?.email || '',
+                            email: bestResume.contact?.email || user?.email || '',
+                            phone: bestResume.contact?.phone,
                         }}
                     />
                 )}

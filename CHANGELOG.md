@@ -15,6 +15,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Let Claude tailor your resume to a job**: it picks and rewords entries for that posting, and your main resume stays as it is.
 - **Let Claude interview you**: talk or type as messily as you like, and it asks follow-up questions, then saves the stories you confirm.
 - **Put your name and contact details on the resume PDF**: it started at the summary, so it couldn't be sent as is. Claude can set the phone, email and website.
+- **Download a tailored resume**: a job's Resume tab can now save its tailored version as a PDF. Before, the only download was your full main resume.
 
 ### Fixed
 
@@ -28,6 +29,8 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Made the contact form work**: it said "Message Received" but never sent anything. Messages are now saved, and Claude can read them through the MCP.
 - **Stopped dragged text from opening the "Drop to Analyze" screen** on the resume and education pages.
 - **Let you pick the same file again after an upload fails**.
+- **Matched the contact details on letters and resumes**: letters used your sign-in email and left out your phone number.
+- **Shortened printed resumes and letters**: most letters fit on one page, and a job title no longer gets stranded at the bottom of a page.
 - **Removed the "Verified" label from role models**: nothing had checked them.
 - **Made the remove button for organizations reachable on phones and by keyboard**.
 - **Fixed resume dates that couldn't be entered**: picking a month or year on a new entry did nothing, and neither did its "Current" box.

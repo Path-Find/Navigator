@@ -43,18 +43,18 @@ export const CoverLetterPreview: React.FC<CoverLetterPreviewProps> = ({
                 highlight={roleTitle}
             />
 
-            <div className="space-y-6 max-w-2xl mx-auto pt-4">
-                <div className="text-sm font-sans font-medium text-neutral-900 mb-8 border-l-2 border-neutral-100 pl-4 py-1">
+            <div className="space-y-6 max-w-2xl mx-auto pt-4 print:max-w-none print:space-y-4 print:pt-0">
+                <div className="text-sm font-sans font-medium text-neutral-900 mb-8 border-l-2 border-neutral-100 pl-4 py-1 print:mb-4">
                     {date}
                 </div>
 
-                <div className="text-sm font-sans space-y-1 mb-8">
+                <div className="text-sm font-sans space-y-1 mb-8 print:mb-4">
                     {recipientName && <p className="font-bold text-neutral-900">{recipientName}</p>}
                     {recipientTitle && <p className="text-neutral-600">{recipientTitle}</p>}
                     {companyName && <p className="text-neutral-700">{companyName}</p>}
                 </div>
 
-                <div className="text-base text-neutral-800 leading-[1.65] space-y-5 whitespace-pre-wrap">
+                <div className="text-base text-neutral-800 leading-[1.65] space-y-5 whitespace-pre-wrap print:text-sm print:leading-[1.6]">
                     {finalizedContent}
                 </div>
             </div>

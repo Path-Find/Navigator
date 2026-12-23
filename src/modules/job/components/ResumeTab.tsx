@@ -1,11 +1,14 @@
 import React from 'react';
-import { Loader2, Sparkles, Wand2, Copy } from 'lucide-react';
+import { Loader2, Sparkles, Wand2, Copy, Download } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { RESUME_TAILORING } from '../../../constants';
 import { useResumeTailoring } from '../hooks/useResumeTailoring';
 import { useSummaryGeneration } from '../hooks/useSummaryGeneration';
 import { useResumeContext } from '../../resume/context/ResumeContext';
-import { getBestResume } from '../utils/jobUtils';
+import { getBestResume, getTailoredBlocks } from '../utils/jobUtils';
+import { ResumePreview } from '../../resume/components/ResumePreview';
+import { useUser } from '../../../contexts/UserContext';
+import { printElement } from '../../../utils/printService';
 import type { SavedJob } from '../types';
 import type { ExperienceBlock } from '../../resume/types';
 import { SECTIONS } from '../../resume/constants';
@@ -33,6 +36,7 @@ export const ResumeTab: React.FC<ResumeTabProps> = ({
     handleCopyResume
 }) => {
     const { resumes } = useResumeContext();
+    const { user, fullName } = useUser();
     const analysis = job.analysis;
     const bestResume = getBestResume(resumes, analysis);
 
@@ -51,6 +55,19 @@ export const ResumeTab: React.FC<ResumeTabProps> = ({
 
     return (
         <div className="pb-8">
+            {bestResume && (
+                <div id="tailored-resume-print-target" className="hidden">
+                    <ResumePreview
+                        blocks={getTailoredBlocks(job, bestResume)}
+                        currentBlockIds={bestResume.candidateProfile?.currentBlockIds}
+                        header={{
+                            ...bestResume.contact,
+                            name: fullName || user?.user_metadata?.full_name || '',
+                            email: bestResume.contact?.email || user?.email,
+                        }}
+                    />
+                </div>
+            )}
             <div className="space-y-8 p-6 bg-white dark:bg-neutral-900 rounded-3xl border border-neutral-100 dark:border-neutral-800 shadow-sm">
                 {userTier === 'free' && (
                     <div className="flex items-start justify-between gap-4 px-6 py-4 rounded-2xl border border-neutral-200 dark:border-neutral-500/20 bg-neutral-50/70 dark:bg-neutral-950/20">
@@ -200,6 +217,15 @@ export const ResumeTab: React.FC<ResumeTabProps> = ({
                                                         icon={generating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Copy className="w-3 h-3" />}
                                                     >
                                                         Copy Full
+                                                    </Button>
+                                                    <Button
+                                                        onClick={() => printElement('tailored-resume-print-target', `Resume - ${job.company} - ${job.position}`)}
+                                                        variant="subtle"
+                                                        size="xs"
+                                                        className="text-[9px]"
+                                                        icon={<Download className="w-3 h-3" />}
+                                                    >
+                                                        Download
                                                     </Button>
                                                 </div>
                                             )}

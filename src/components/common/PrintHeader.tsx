@@ -14,8 +14,8 @@ export const PrintHeader: React.FC<PrintHeaderProps> = ({
     name, email, phone, website, location, highlight 
 }) => {
     return (
-        <div className="flex flex-col mb-8 border-b-2 border-neutral-100 pb-6 print:m-0">
-            <div className="flex justify-between items-start mb-4">
+        <div className="flex flex-col mb-8 border-b-2 border-neutral-100 pb-6 print:mb-4 print:pb-3">
+            <div className="flex justify-between items-start mb-4 print:mb-2">
                 <div className="space-y-1">
                     <h1 className="text-3xl font-extrabold tracking-tight text-neutral-900 leading-tight">
                         {name}

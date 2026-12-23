@@ -112,6 +112,16 @@ export const getJobRelevantResume = (
     };
 };
 
+/** The resume entries chosen for a job, with its tailored summary and bullets in place of the originals. */
+export const getTailoredBlocks = (job: SavedJob, resume: ResumeProfile): ExperienceBlock[] => {
+    const blocks = (getJobRelevantResume([resume], job.analysis)?.blocks ?? []).map(block => {
+        if (block.type === 'summary') return job.tailoredSummary ? { ...block, bullets: [job.tailoredSummary] } : block;
+        return { ...block, bullets: job.tailoredResumes?.[block.id] ?? block.bullets };
+    });
+    if (!job.tailoredSummary || blocks.some(block => block.type === 'summary')) return blocks;
+    return [{ id: 'tailored-summary', type: 'summary', title: '', organization: '', dateRange: '', bullets: [job.tailoredSummary], isVisible: true }, ...blocks];
+};
+
 export const buildResumeClipboardText = (job: SavedJob, bestResume: ResumeProfile): string => {
     const analysis = job.analysis;
     const lines: string[] = [];
