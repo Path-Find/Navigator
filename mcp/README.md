@@ -18,11 +18,12 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 
 | Tool | What it does |
 |---|---|
-| `get_profile` | Reads the career profile: resume, skills, what you want, and jobs you liked or passed on |
+| `get_profile` | Reads the career profile: resume, skills, university courses, what you want, and jobs you liked or passed on |
 | `remember`, `forget` | Adds a fact about what you want, or removes a fact, story or form answer. Facts and stories also show in Settings, under Application preferences |
 | `start_interview` | Gives Claude the questions to ask and what it already knows, so you can just talk. Also a command: `/mcp__navigator__interview` |
 | `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews |
 | `save_resume_entries` | Adds resume entries or changes existing ones, including exact start and end dates for forms, which are never printed |
+| `save_courses` | Saves your university courses by term, or updates them when sent again. Courses still in progress and withdrawn ones are kept apart from completed ones, and a GPA is only stored if your school's document shows it |
 | `get_form_answers`, `save_form_answers` | Reads or saves your answers to standard application-form questions. They stay out of `get_profile`; Claude sees one in a job's resume or letter instructions only when it answers that job's question |
 | `save_writing_preferences` | Sets how you want your cover letters written, the same box as in Settings |
 | `save_contact_details` | Sets the phone, email or website at the top of the resume |
@@ -35,7 +36,7 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 | `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, then stores the letter |
 | `save_application_pdfs` | Saves a job's tailored resume and cover letter as PDF files in a folder you choose, the same as the app's Download button. Needs Google Chrome |
 
-There is no tool to delete a job or a resume entry. An entry can be hidden instead.
+There is no tool to delete a job, a course or a resume entry. An entry can be hidden instead, and a course can be deleted on the app's Transcript page.
 
 If Navigator is open in a tab, refresh it to see changes made here.
 

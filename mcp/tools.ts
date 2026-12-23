@@ -33,6 +33,8 @@ import {
 } from '../src/services/candidateProfileContext';
 import { fromCloudAnalysis } from '../src/services/storage/tailoredText';
 import { getBestResume, getTailoredBlocks } from '../src/modules/job/utils/jobUtils';
+import { getCourseCompletionStatus, type Course, type Semester } from '../src/modules/grad/types';
+import { newestFirst } from '../src/modules/grad/utils/gpaUtils';
 import { isCurrentEntry } from '../src/modules/resume/utils/currentEntry';
 import type { CustomSkill, DistilledJob, ExperienceBlock, FormAnswer, JobAnalysis, JobQuestion, ResumeProfile, SavedJob, Transcript } from '../src/types';
 import { pdfFileName, refuseExisting, resolveOutputFolder, writePdf } from './pdfFiles';
@@ -99,6 +101,101 @@ const resumeEntry = z.object({
     isVisible: z.boolean().optional().describe('false keeps the entry but leaves it out of the resume, scores and letters'),
 });
 type ResumeEntry = z.infer<typeof resumeEntry>;
+
+/** The app reads a course's state from its grade alone: blank is not finished, W is withdrawn, anything else is completed. */
+const courseGrade = z.string().trim().max(20)
+    .transform(grade => {
+        if (/^(w\/?d|wdn|wdr|withdrawn|withdrew|w)$/i.test(grade)) return 'W';
+        return /^(ip|inp|in[ -]?progress|planned|upcoming|enrolled|registered|tba|n\/a|[-–—]+)$/i.test(grade) ? '' : grade;
+    })
+    .refine(grade => grade === 'W' || !/^w/i.test(grade), 'Use W for a withdrawn course, or ask the user what this grade means');
+const courseTerm = z.object({
+    term: text(60).refine(term => !/\d{4}/.test(term), 'Put the year in `year`, not in the term name').describe('Full name without the year: "Fall", "Winter", "Summer" or "Fall/Winter"'),
+    year: z.number().int().min(1950).max(2100).describe('Year of the term. For one that spans two years, the year it starts.'),
+    courses: z.array(z.object({
+        code: text(40).describe('For example "PLAN 101". Write it the way it is already saved.'),
+        title: text(300).optional().describe('Needed for a new course'),
+        credits: z.number().min(0).max(100).optional().describe('As the school counts them, for example 0.5 or 3. Needed for a new course; ask if it is not shown.'),
+        grade: courseGrade.optional().describe('Exactly as shown, for example "A-", "85" or "Pass"; if there is a letter and grade points, the letter. "W" for withdrawn. Leave out while there is no final grade. Left out, a saved grade stays; an empty string clears it.'),
+    })).min(1).max(40),
+});
+type CourseTerm = z.infer<typeof courseTerm>;
+interface TranscriptDetails { university?: string; program?: string; credentialType?: string; cgpa?: number }
+
+const comparable = (value: unknown): string => String(value ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** Matches "Fall", "fall term" and "Fall 2024" for the same year. */
+const termKey = (term: unknown, year: unknown): string => {
+    const name = comparable(String(term ?? '').replace(/\d{4}|\b(term|semester|session)\b/gi, '')).replace('autumn', 'fall');
+    return `${name === 'fw' ? 'fallwinter' : name} ${Number(year)}`;
+};
+
+/** Adds or updates courses by term and code. Everything not mentioned is kept as it was. */
+const mergeCourses = (saved: Semester[], incoming: CourseTerm[]): { semesters: Semester[]; added: number; updated: number } => {
+    const semesters = saved.map(semester => ({ ...semester, courses: [...(semester.courses ?? [])] }));
+    const mentioned = new Set<string>();
+    for (const { term, year, courses } of incoming) {
+        for (const { code } of courses) {
+            const key = `${termKey(term, year)} ${comparable(code)}`;
+            if (!comparable(code)) throw new Error(`Not a course code: ${code}. Nothing was saved.`);
+            if (mentioned.has(key)) throw new Error(`${code} is listed twice in ${term} ${year}. Nothing was saved.`);
+            mentioned.add(key);
+        }
+    }
+    const before = semesters.flatMap(semester => semester.courses.map(course => ({
+        course, term: termKey(semester.term, semester.year), label: `${semester.term} ${semester.year}`,
+    })));
+    let added = 0;
+    let updated = 0;
+    let newTerm = false;
+    for (const { term, year, courses } of incoming) {
+        const key = termKey(term, year);
+        for (const { code, title, credits, grade } of courses) {
+            const inTerm = semesters.filter(semester => termKey(semester.term, semester.year) === key);
+            const matches = inTerm.flatMap(semester => semester.courses.flatMap((course, index) =>
+                comparable(course.code) === comparable(code) ? [{ semester, course, index }] : []));
+            if (matches.length > 1) throw new Error(`${code} is saved more than once in ${term} ${year}, so it isn't clear which to change. The user can fix that on the Transcript page. Nothing was saved.`);
+            const [match] = matches;
+            if (match) {
+                const course: Course = {
+                    ...match.course,
+                    ...(title === undefined ? {} : { title }),
+                    ...(credits === undefined ? {} : { credits }),
+                    ...(grade === undefined ? {} : { grade }),
+                };
+                // The grade decides the status; an old label would contradict a new grade.
+                if (grade !== undefined) delete course.status;
+                match.semester.courses[match.index] = course;
+                updated += 1;
+                continue;
+            }
+            // Probably the same course under a wrong term or a differently written code, unless both are listed.
+            const twin = before.find(item => !mentioned.has(`${item.term} ${comparable(item.course.code)}`)
+                && (item.term === key ? title !== undefined && comparable(item.course.title) === comparable(title) : comparable(item.course.code) === comparable(code)));
+            if (twin) throw new Error(`${code} in ${term} ${year} looks like ${twin.course.code} (${twin.course.title}), already saved in ${twin.label}. If it is the same course, use the saved code and term. If they are two courses, such as a retake, list both in one call. A wrong saved code or term can be fixed on the Transcript page. Nothing was saved.`);
+            if (title === undefined || credits === undefined) throw new Error(`${code} is new in ${term} ${year}, so it needs a title and credits. Nothing was saved.`);
+            let [semester] = inTerm;
+            if (!semester) {
+                semester = { term, year, courses: [] };
+                semesters.push(semester);
+                newTerm = true;
+            }
+            semester.courses.push({ code, title, grade: grade ?? '', credits });
+            added += 1;
+        }
+    }
+    // The app expects the newest term first.
+    return { semesters: newTerm ? newestFirst(semesters) : semesters, added, updated };
+};
+
+const describeTranscript = ({ university, program, credentialType, cgpa, semesters }: Transcript) => ({
+    university, program, credentialType, cgpa,
+    terms: (semesters ?? []).map(({ term, year, courses }) => ({
+        term, year,
+        courses: (courses ?? []).map(({ code, title, credits, grade }) => ({
+            code, title, credits, grade, status: getCourseCompletionStatus({ grade: String(grade ?? '') }),
+        })),
+    })),
+});
 
 const requirement = z.object({
     text: text(1000),
@@ -264,7 +361,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
     const getTranscript = async (userId: string): Promise<Transcript | null> => {
         const rows = await query('SELECT content FROM transcripts WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1', [userId])
             .catch((error: { code?: string }) => {
-                // The live database does not have this table yet; a transcript is optional evidence.
+                // A database without this table still works: a transcript is optional evidence.
                 if (error.code === '42P01') return [];
                 throw error;
             });
@@ -326,18 +423,21 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
 
     return {
         get_profile: {
-            description: "Read the user's career profile from Navigator: resume, skills, what they have said they want (candidateProfile.facts), the jobs they liked or passed on and why, and cover-letter preferences. An entry's start and end are its exact dates, for forms; dateRange is what the resume prints. If they disagree, ask. Read this before giving any job advice.",
+            description: "Read the user's career profile from Navigator: resume, skills, what they have said they want (candidateProfile.facts), the jobs they liked or passed on and why, university courses (transcript), and cover-letter preferences. An upcoming course has no final grade yet, and a withdrawn one was not completed. An entry's start and end are its exact dates, for forms; dateRange is what the resume prints. If they disagree, ask. Read this before giving any job advice.",
             annotations: readOnly,
             input: z.object({}),
             run: async () => {
                 const me = await owner();
-                const [resumes, skills, reactions] = await Promise.all([getResumes(me.id), getSkills(me.id), getReactions(me.id)]);
+                const [resumes, skills, reactions, transcript] = await Promise.all([
+                    getResumes(me.id), getSkills(me.id), getReactions(me.id), getTranscript(me.id),
+                ]);
                 return {
                     name: me.full_name,
                     coverLetterPreferences: me.cover_letter_preferences,
                     resumes,
                     jobReactions: reactions,
                     skills: skills.map(({ name, proficiency, evidence }) => ({ name, proficiency, evidence })),
+                    transcript: transcript && describeTranscript(transcript),
                 };
             },
         },
@@ -532,6 +632,62 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                 if (!closing) return result;
                 const [job, saved] = await Promise.all([getJob(me.id, closing), getAnswersById(me.id)]);
                 return { ...result, openQuestions: openQuestions(job.analysis?.questions ?? [], saved) };
+            },
+        },
+
+        save_courses: {
+            description: "Save the user's university or college courses by term, or update saved ones, from a course list or transcript they show you. Read get_profile first (transcript). A course is matched by its code and term, so sending it again updates it, and courses you don't mention are kept. Save only what the list shows, and never work out a GPA or guess a grade. This can't remove a course; the user can do that on the Transcript page in the app.",
+            annotations: { ...writes, destructiveHint: true },
+            input: z.object({
+                terms: z.array(courseTerm).min(1).max(40),
+                university: text(200).optional(),
+                program: text(200).optional().describe('For example "Urban Planning"'),
+                credentialType: text(100).optional().describe('For example "Bachelor\'s Degree"'),
+                cgpa: z.number().min(0).max(100).optional().describe('Overall GPA, only if the school\'s own document prints it'),
+            }),
+            run: async ({ terms, university, program, credentialType, cgpa }: { terms: CourseTerm[] } & TranscriptDetails) => {
+                const me = await owner();
+                const details: TranscriptDetails = {
+                    ...(university === undefined ? {} : { university }),
+                    ...(program === undefined ? {} : { program }),
+                    ...(credentialType === undefined ? {} : { credentialType }),
+                    ...(cgpa === undefined ? {} : { cgpa }),
+                };
+                // Two saves at once must not lose either, so a save that finds newer data starts again from it.
+                for (let attempt = 0; attempt < 5; attempt += 1) {
+                    const [row] = await query(
+                        'SELECT id, content, md5(content::text) AS version FROM transcripts WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1', [me.id],
+                    );
+                    const saved = row?.content as Transcript | undefined;
+                    const { semesters, added, updated } = mergeCourses(saved?.semesters ?? [], terms);
+                    const content: Transcript = {
+                        ...(saved ?? { id: randomUUID() }),
+                        ...details,
+                        semesters,
+                        // The app keeps its browser copy unless this is more than a second newer.
+                        dateUploaded: Math.max(Date.now(), (saved?.dateUploaded ?? 0) + 2000),
+                    };
+                    const values = [content.university ?? null, content.program ?? null, JSON.stringify(content)];
+                    const written = row
+                        ? await query(
+                            `UPDATE transcripts SET university = $3, program = $4, content = $5::jsonb, updated_at = now()
+                             WHERE id = $1 AND user_id = $2 AND md5(content::text) = $6 RETURNING id`,
+                            [row.id, me.id, ...values, row.version],
+                        )
+                        // Nothing else stops a second row per user, so the first one takes the user's own ID as its key.
+                        : await query(
+                            `INSERT INTO transcripts (id, user_id, university, program, content, updated_at)
+                             SELECT $1::uuid, $1::uuid, $2, $3, $4::jsonb, now()
+                             WHERE NOT EXISTS (SELECT 1 FROM transcripts WHERE user_id = $1::uuid)
+                             ON CONFLICT (id) DO NOTHING RETURNING id`,
+                            [me.id, ...values],
+                        );
+                    if (!written[0]) continue;
+                    const touched = new Set(terms.map(item => termKey(item.term, item.year)));
+                    const { terms: all, ...about } = describeTranscript(content);
+                    return { added, updated, ...about, terms: all.filter(item => touched.has(termKey(item.term, item.year))) };
+                }
+                throw new Error('Nothing was saved: the transcript kept changing meanwhile. Try again.');
             },
         },
 

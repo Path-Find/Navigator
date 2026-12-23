@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pdfFileName, resolveOutputFolder } from './pdfFiles';
 import type { RenderPdfs } from './renderPdf';
+import { getGradePoint } from '../src/modules/grad/utils/gpaUtils';
 import { createTools, type Query } from './tools';
 
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -53,7 +54,9 @@ beforeAll(async () => {
         CREATE TABLE profiles (id uuid PRIMARY KEY, full_name text, cover_letter_preferences text, journey text, is_admin boolean DEFAULT false);
         CREATE TABLE resumes (user_id uuid, profile_id text, content jsonb, UNIQUE (user_id, profile_id));
         CREATE TABLE user_skills (user_id uuid, name text, proficiency text, evidence text);
-        CREATE TABLE transcripts (user_id uuid, content jsonb, updated_at timestamptz);
+        CREATE TABLE transcripts (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES profiles(id) DEFERRABLE INITIALLY DEFERRED,
+            university text, program text, content jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
         CREATE TABLE jobs (
             id uuid PRIMARY KEY, user_id uuid NOT NULL, job_title text, company text, location text, description text, url text,
             analysis jsonb, status text DEFAULT 'saved' CHECK (status IN ('new','saved','applied','interview','offer','rejected','ghosted','feed','error','analyzing')),
@@ -64,7 +67,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await db.close(); vi.unstubAllGlobals(); });
 beforeEach(async () => {
-    await db.exec('DELETE FROM jobs; DELETE FROM resumes; DELETE FROM user_skills; DELETE FROM profiles;');
+    await db.exec('DELETE FROM jobs; DELETE FROM resumes; DELETE FROM user_skills; DELETE FROM transcripts; DELETE FROM profiles;');
     await query('INSERT INTO profiles (id, full_name, is_admin) VALUES ($1, $2, true), ($3, $4, false)', [ME, 'Sam Lee', OTHER, 'Someone Else']);
     await query('INSERT INTO resumes VALUES ($1, $2, $3)', [ME, 'primary', JSON.stringify(resume)]);
     await query('INSERT INTO user_skills VALUES ($1, $2, $3, NULL)', [ME, 'GIS', 'expert']);
@@ -594,6 +597,129 @@ it('scores and drafts when the database has no transcripts table', async () => {
     } finally {
         await db.exec('ALTER TABLE transcripts_away RENAME TO transcripts');
     }
+});
+
+describe('courses', () => {
+    const fall = {
+        term: 'Fall', year: 2024, courses: [
+            { code: 'PLAN 101', title: 'Transit Planning', credits: 3, grade: 'A-' },
+            { code: 'PLAN 150', title: 'Transit Mapping', credits: 3 },
+            { code: 'PLAN 199', title: 'Transit History', credits: 3, grade: 'Withdrew' },
+        ],
+    };
+    const rows = async (user = ME) => await query('SELECT id, university, program, content FROM transcripts WHERE user_id = $1 ORDER BY updated_at DESC', [user]) as
+        { id: string; university: string | null; program: string | null; content: { semesters: { term: string; year: number; courses: { code: string; grade: string }[] }[]; dateUploaded: number } }[];
+    const grades = async () => Object.fromEntries((await rows())[0].content.semesters.flatMap(item => item.courses.map(course => [`${course.code} ${item.term} ${item.year}`, course.grade])));
+
+    it('saves a new list in the shape the app reads, without inventing a GPA', async () => {
+        expect((await call('get_profile')).transcript).toBeNull();
+        const saved = await call('save_courses', { terms: [fall], university: 'Example University', program: 'Planning' });
+        expect(saved).toMatchObject({ added: 3, updated: 0 });
+        const [row, ...others] = await rows();
+        expect(others).toEqual([]);
+        expect(row).toMatchObject({ university: 'Example University', program: 'Planning' });
+        expect(row.content).toEqual({
+            id: expect.any(String), university: 'Example University', program: 'Planning', dateUploaded: expect.any(Number),
+            semesters: [{ term: 'Fall', year: 2024, courses: [
+                { code: 'PLAN 101', title: 'Transit Planning', credits: 3, grade: 'A-' },
+                { code: 'PLAN 150', title: 'Transit Mapping', credits: 3, grade: '' },
+                { code: 'PLAN 199', title: 'Transit History', credits: 3, grade: 'W' },
+            ] }],
+        });
+        const { transcript } = await call('get_profile');
+        expect(transcript.cgpa).toBeUndefined();
+        expect(transcript.terms[0].courses.map((course: { status: string }) => course.status)).toEqual(['completed', 'upcoming', 'withdrawn']);
+        expect(['', 'W'].map(grade => getGradePoint(grade))).toEqual([null, null]);
+    });
+
+    it('updates a course sent again and keeps everything not mentioned', async () => {
+        await query('INSERT INTO transcripts (user_id, university, content) VALUES ($1, $2, $3)', [ME, 'Example University', JSON.stringify({
+            id: 't', university: 'Example University', studentName: 'Sam Lee', cgpa: 3.5, rawText: 'RAWMARKER', dateUploaded: 9_000_000_000_000,
+            semesters: [{ term: 'Fall 2024', year: 2024, semesterGpa: 3.7, courses: [
+                { code: 'plan101', title: 'Transit Planning', credits: 3, grade: '', term: 'Fall 2024', status: 'upcoming' },
+                { code: 'HIST 100', title: 'Old Towns', credits: 3, grade: '85' },
+            ] }],
+        })]);
+        const saved = await call('save_courses', { terms: [
+            { term: 'fall', year: 2024, courses: [{ code: 'PLAN 101', grade: 'A' }] },
+            { term: 'Winter', year: 2025, courses: [{ code: 'GEOG 200', title: 'Maps', credits: 3 }] },
+        ] });
+        expect(saved).toMatchObject({ added: 1, updated: 1 });
+        const all = await rows();
+        expect(all).toHaveLength(1);
+        expect(all[0].content).toEqual({
+            id: 't', university: 'Example University', studentName: 'Sam Lee', cgpa: 3.5, rawText: 'RAWMARKER', dateUploaded: 9_000_000_002_000,
+            semesters: [
+                { term: 'Winter', year: 2025, courses: [{ code: 'GEOG 200', title: 'Maps', credits: 3, grade: '' }] },
+                { term: 'Fall 2024', year: 2024, semesterGpa: 3.7, courses: [
+                    { code: 'plan101', title: 'Transit Planning', credits: 3, grade: 'A', term: 'Fall 2024' },
+                    { code: 'HIST 100', title: 'Old Towns', credits: 3, grade: '85' },
+                ] },
+            ],
+        });
+        expect(JSON.stringify(await call('get_profile'))).not.toContain('RAWMARKER');
+    });
+
+    it('never drops a grade that is left out, and clears one only when told to', async () => {
+        await call('save_courses', { terms: [fall] });
+        await call('save_courses', { terms: [{ ...fall, courses: [{ code: 'PLAN 101', title: 'Transit Planning I' }] }] });
+        expect(await grades()).toMatchObject({ 'PLAN 101 Fall 2024': 'A-' });
+        await call('save_courses', { terms: [{ ...fall, courses: [{ code: 'PLAN 101', grade: '' }, { code: 'PLAN 150', grade: 'In Progress' }] }] });
+        expect(await grades()).toEqual({ 'PLAN 101 Fall 2024': '', 'PLAN 150 Fall 2024': '', 'PLAN 199 Fall 2024': 'W' });
+    });
+
+    it('asks before saving what may be the same course twice, and accepts a retake', async () => {
+        await call('save_courses', { terms: [fall] });
+        const retake = { term: 'Winter', year: 2025, courses: [{ code: 'PLAN 199', title: 'Transit History', credits: 3, grade: 'B' }] };
+        await expect(call('save_courses', { terms: [retake] })).rejects.toThrow('already saved in Fall 2024');
+        await expect(call('save_courses', { terms: [{ ...fall, courses: [{ code: 'AP/PLAN 101', title: 'Transit planning', credits: 3 }] }] })).rejects.toThrow('looks like PLAN 101');
+        expect(Object.keys(await grades())).toHaveLength(3);
+        await call('save_courses', { terms: [{ ...fall, courses: [{ code: 'PLAN 199' }] }, retake] });
+        expect(await grades()).toMatchObject({ 'PLAN 199 Fall 2024': 'W', 'PLAN 199 Winter 2025': 'B' });
+        expect(Object.keys(await grades())).toHaveLength(4);
+    });
+
+    it('saves nothing when part of the list is wrong', async () => {
+        const course = fall.courses[0];
+        const send = (courses: object[], extra = {}) => call('save_courses', { terms: [{ ...fall, ...extra, courses }] });
+        await expect(send([course, { code: 'NEW 1', credits: 3 }])).rejects.toThrow('needs a title and credits');
+        await expect(send([course, { ...course, code: 'plan-101' }])).rejects.toThrow('listed twice');
+        await expect(send([{ ...course, grade: 'WF' }])).rejects.toThrow('Use W');
+        await expect(send([course], { term: 'Fall 2024' })).rejects.toThrow('Put the year');
+        expect(await rows()).toEqual([]);
+    });
+
+    it('keeps both of two saves made at once', async () => {
+        const winter = { term: 'Winter', year: 2025, courses: [{ code: 'GEOG 200', title: 'Maps', credits: 3 }] };
+        const summer = { term: 'Summer', year: 2025, courses: [{ code: 'GEOG 300', title: 'More Maps', credits: 3 }] };
+        await Promise.all([fall, winter, summer].map(term => call('save_courses', { terms: [term] })));
+        expect(await rows()).toHaveLength(1);
+        expect((await rows())[0].content.semesters.map(item => item.term)).toEqual(['Summer', 'Winter', 'Fall']);
+    });
+
+    it("updates the row the readers use, and leaves other people's alone", async () => {
+        const content = (code: string) => JSON.stringify({ id: code, dateUploaded: 1, semesters: [{ term: 'Fall', year: 2024, courses: [{ code, title: code, credits: 3, grade: 'B' }] }] });
+        await query("INSERT INTO transcripts (user_id, content, updated_at) VALUES ($1, $2, '2024-01-01'), ($1, $3, '2025-01-01'), ($4, $5, now())", [ME, content('OLD 1'), content('LAST 1'), OTHER, content('THEIRS 1')]);
+        const theirs = await rows(OTHER);
+        await call('save_courses', { terms: [fall] });
+        const [newest, older] = await rows();
+        expect(newest.content.semesters[0].courses.map(course => course.code)).toEqual(['LAST 1', 'PLAN 101', 'PLAN 150', 'PLAN 199']);
+        expect(older.content).toEqual(JSON.parse(content('OLD 1')));
+        expect(await rows(OTHER)).toEqual(theirs);
+    });
+
+    it('reaches scoring and letters: completed, not finished yet, and never a withdrawn one', async () => {
+        await call('save_courses', { terms: [fall], university: 'Example University', program: 'Planning' });
+        // Scoring looks at courses only for student and early-career postings.
+        const { job: { id } } = await save({ position: 'Transit Planning Intern' });
+        const job = { ...parsed, roleTitle: 'Transit Planning Intern', requirements: [{ text: 'Coursework in transit planning', category: 'coursework', priority: 'required' }] };
+        await call('save_score', { id, job, result, questions: [] });
+        for (const brief of [await call('prepare_scoring', { id }), await call('prepare_cover_letter', { id })]) {
+            expect(brief).toMatch(/Transit Planning \(PLAN 101\)/);
+            expect(brief).toContain('Upcoming coursework (not yet completed): Transit Mapping (PLAN 150)');
+            expect(brief).not.toContain('Transit History');
+        }
+    });
 });
 
 describe('cover letters', () => {

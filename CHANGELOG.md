@@ -20,6 +20,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Put your name and contact details on the resume PDF**: it started at the summary, so it couldn't be sent as is. Claude can set the phone, email and website.
 - **Download a tailored resume**: a job's Resume tab can now save its tailored version as a PDF. Before, the only download was your full main resume.
 - **Let Claude save your application PDFs**: it can put a job's tailored resume and cover letter in a folder you choose, ready to upload, and they match the app's own downloads.
+- **Let Claude save your university courses**: show it a course list and it adds or updates them, so scores and letters can use them without uploading a transcript.
 
 ### Fixed
 
