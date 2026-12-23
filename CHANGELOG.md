@@ -102,6 +102,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Kept the link to the original posting**: it disappeared from a job after it synced.
 - **Kept a job's gap questions when it's scored again in the app**: they disappeared, along with the answers you had already linked to them.
 - **Counted your courses for any job that asks for the education they show**: only student and junior postings used them, and "internal" in a senior one was mistaken for an internship.
+- **Stopped cover letters from treating "Internal" in a job title as an internship**: they were written as if for a junior role.
 
 ### Changed
 

@@ -17,6 +17,9 @@ import { formatResumeBlocks } from './resumeContext';
 export const stringifyProfile = (profile: ResumeProfile, reference = '', maxBlocks: number = AI_CONTEXT_BUDGETS.resumeBlocks): string =>
     formatResumeBlocks(profile, reference, maxBlocks, true);
 
+/** Student and early-career roles. Whole words, or "Internal" and "cooperation" would count; an "undergraduate degree" doesn't. */
+const EARLY_CAREER = /student|\bintern(?:s|ships?)?\b|\bco-?ops?\b|new grad|\b(?:under)?graduates?\b(?! (?:degree|diploma|program|studies))|entry[- ]level|junior/;
+
 export const deriveCoverLetterSignals = (profile: ResumeProfile, job?: DistilledJob): string[] => {
     const visibleBlocks = profile.blocks.filter(block => block.isVisible !== false);
     const hasWorkExperience = visibleBlocks.some(block => block.type === 'work');
@@ -29,7 +32,7 @@ export const deriveCoverLetterSignals = (profile: ResumeProfile, job?: Distilled
         return /present|current|ongoing|in progress|expected/i.test(educationText);
     });
     const roleTitle = job?.roleTitle?.toLowerCase() || '';
-    const isStudentOrEarlyCareerRole = /student|intern|co-?op|new grad|graduate|entry[- ]level|junior/.test(roleTitle);
+    const isStudentOrEarlyCareerRole = EARLY_CAREER.test(roleTitle);
     const signals: string[] = [];
 
     if (!hasWorkExperience && (hasEducationEvidence || isStudentOrEarlyCareerRole)) {
@@ -279,8 +282,7 @@ export const buildJobCandidateContext = (
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
-    // Whole words, or "internal teams" and "cooperation" would read as student jobs.
-    const isAcademicOrEarlyCareerRole = /student|\bintern(?:s|ships?)?\b|\bco-?ops?\b|new grad|\bgraduates?\b(?! (?:degree|diploma|program|studies))|entry[- ]level|junior/.test(roleText);
+    const isAcademicOrEarlyCareerRole = EARLY_CAREER.test(roleText);
 
     // Courses can also show education the resume doesn't, but only in the subject the posting names.
     const educationForCourses = educationRequirements.filter(requirement => ASKS_FOR_COURSES.test(requirement.text)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DistilledJob, ResumeProfile, Transcript } from '../../types';
-import { buildJobCandidateContext, detectAiBan, findEducationRequirements, normalizeJobRequirements, preCleanJobText } from './jobContext';
+import { buildJobCandidateContext, deriveCoverLetterSignals, detectAiBan, findEducationRequirements, normalizeJobRequirements, preCleanJobText } from './jobContext';
 
 describe('preCleanJobText', () => {
     it('keeps duties and long paragraphs that mention email, logos or a link', () => {
@@ -84,4 +84,12 @@ describe('courses for a posting that asks for education', () => {
             'Completed courses in GIS are an asset. You will lead reviews.', '• Post-secondary education in planning and 5 years of transit experience',
         ].join('\n')).map(item => item.text)).toEqual(['Completed courses in GIS are an asset', 'Post-secondary education in planning and 5 years of transit experience']);
     });
+});
+
+it.each([
+    ['Internal Auditor', false], ['International Programs Lead', false], ['Cooperative Housing Manager', false],
+    ['Planning Intern', true], ['Internship, Planning', true], ['Co-op Planner', true], ['Undergraduate Research Assistant', true], ['Graduate Planner', true],
+])('reads %s as an early-career role: %s', (roleTitle, early) => {
+    const signals = deriveCoverLetterSignals({ id: 'r', name: 'Resume', blocks: [] }, { roleTitle } as DistilledJob);
+    expect(signals.some(signal => signal.startsWith('EARLY-CAREER'))).toBe(early);
 });
