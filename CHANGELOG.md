@@ -100,6 +100,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Stopped paid AI calls nobody asked for**: opening the Cover Letter tab no longer writes a letter by itself, and jobs that scored 0 are no longer scored again every time they are opened.
 - **Counted short skill names**: skills such as GIS and SQL were left out of match scores and cover letters.
 - **Kept the link to the original posting**: it disappeared from a job after it synced.
+- **Kept a job's gap questions when it's scored again in the app**: they disappeared, along with the answers you had already linked to them.
 
 ### Changed
 

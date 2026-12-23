@@ -15,6 +15,7 @@ import { RdFeedbackService } from '../../../services/ai/rd/feedbackService';
 import { useApplicationNudge } from './useApplicationNudge';
 import { useUsageLimits } from './useUsageLimits';
 import { loadInitialJobsAndUsage } from './useJobManagerHelpers';
+import { carryOverUserInput } from '../utils/carryOver';
 
 export interface UseJobManagerReturn {
     jobs: SavedJob[];
@@ -155,7 +156,7 @@ export const useJobManager = (): UseJobManagerReturn => {
                 ...current,
                 description: textToAnalyze,
                 status: inProgress ? 'saved' : current.status,
-                analysis: { ...analysis, reaction: current.analysis?.reaction },
+                analysis: carryOverUserInput(analysis, current.analysis),
                 position: roleTitle,
                 company: analysis.distilledJob?.companyName || current.company,
                 roleId: analysis.distilledJob?.canonicalTitle || current.roleId,

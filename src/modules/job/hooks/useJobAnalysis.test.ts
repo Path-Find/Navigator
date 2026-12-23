@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useJobAnalysis } from './useJobAnalysis';
-import type { SavedJob } from '../types';
+import type { JobAnalysis, SavedJob } from '../types';
 
 // --- Mocks ---
 
@@ -174,6 +174,18 @@ describe('useJobAnalysis', () => {
         const updatedJob: SavedJob = onUpdate.mock.calls[0][0];
         expect(updatedJob.analysis).toEqual(mockAnalysis);
         expect(updatedJob.status).toBe('saved');
+    });
+
+    it("keeps the job's questions when it is scored again", async () => {
+        vi.mocked(analyzeJobFit).mockResolvedValue(mockAnalysis as unknown as JobAnalysis);
+        const questions = [{ requirement: 'G licence', question: 'Do you hold one?', answerId: 'a1' }];
+        const job = { ...makeJob('analyzing'), analysis: { ...mockAnalysis, questions } } as unknown as SavedJob;
+        const onUpdate = vi.fn();
+
+        renderHook(() => useJobAnalysis(job, [], [], onUpdate, noopError, undefined));
+
+        await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+        expect(onUpdate.mock.calls[0][0].analysis.questions).toEqual(questions);
     });
 
     it('calls showError when analysis fails with a non-abort error', async () => {

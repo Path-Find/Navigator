@@ -4,6 +4,7 @@ import { analyzeJobFit } from '../../../services/geminiService';
 import { Storage } from '../../../services/storageService';
 
 import type { SavedJob } from '../types';
+import { carryOverUserInput } from '../utils/carryOver';
 import type { ResumeProfile } from '../../resume/types';
 import type { CustomSkill } from '../../skills/types';
 
@@ -88,7 +89,7 @@ export const useJobAnalysis = (
                     signal
                 );
 
-                const finalJob: SavedJob = { ...job, analysis: { ...result, reaction: job.analysis?.reaction }, status: 'saved' as const };
+                const finalJob: SavedJob = { ...job, analysis: carryOverUserInput(result, job.analysis), status: 'saved' as const };
                 await Storage.updateJob(finalJob);
                 onUpdateJob(finalJob);
             }

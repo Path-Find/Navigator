@@ -61,3 +61,12 @@ it('keeps a status changed while the job was being scored again', async () => {
     await act(async () => { finish({ compatibilityScore: 90 }); await run; });
     expect(result.current.jobs[0]).toMatchObject({ status: 'applied', analysis: { compatibilityScore: 90 } });
 });
+
+it("keeps a job's questions and their answers when it is scored again", async () => {
+    const questions = [{ requirement: 'G licence', question: 'Do you hold one?', answerId: 'a1' }, { requirement: 'Excel', question: 'Used Excel?' }];
+    const asked = { ...scored, analysis: { ...scored.analysis, questions, cleanedDescription: 'Plan' } } as SavedJob;
+    s.analyze.mockResolvedValue({ compatibilityScore: 90, cleanedDescription: 'Plan', distilledJob: {} });
+    const result = await open(asked);
+    await act(async () => { await result.current.handleAnalyzeJob(asked, { resumes: [], skills: [] }); });
+    expect(s.update).toHaveBeenCalledWith(expect.objectContaining({ analysis: expect.objectContaining({ compatibilityScore: 90, questions }) }));
+});
