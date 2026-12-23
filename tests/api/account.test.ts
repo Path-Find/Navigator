@@ -51,6 +51,7 @@ beforeAll(async () => {
         CREATE TABLE neon_auth."user" (id uuid PRIMARY KEY, email text, "emailVerified" boolean);
         CREATE TABLE neon_auth.session (id serial PRIMARY KEY, "userId" uuid REFERENCES neon_auth."user"(id) ON DELETE CASCADE, token text);
         CREATE TABLE neon_auth.account (id serial PRIMARY KEY, "userId" uuid REFERENCES neon_auth."user"(id) ON DELETE CASCADE, password text);
+        CREATE TABLE neon_auth.verification (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), identifier text, value text);
         CREATE TABLE profiles (id uuid PRIMARY KEY REFERENCES neon_auth."user"(id), full_name text, inbound_email_token text);
         CREATE TABLE resumes (user_id uuid REFERENCES profiles(id) DEFERRABLE INITIALLY DEFERRED, profile_id text, note text, UNIQUE (user_id, profile_id));
         CREATE TABLE role_models (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid REFERENCES profiles(id) DEFERRABLE INITIALLY DEFERRED, note text);
@@ -72,7 +73,7 @@ beforeEach(async () => {
     vi.clearAllMocks();
     await db.exec(`
         DROP TRIGGER IF EXISTS refuse_delete ON profiles;
-        TRUNCATE neon_auth."user", contact_messages, waitlist CASCADE;
+        TRUNCATE neon_auth."user", neon_auth.verification, contact_messages, waitlist CASCADE;
     `);
     for (const [id, email] of [[ME, 'Me@Example.com'], [OTHER, 'other@example.com']]) {
         await query('INSERT INTO neon_auth."user" VALUES ($1, $2, true)', [id, email]);
@@ -103,6 +104,23 @@ describe('deleting an account', () => {
             expect(theirs.length, table).toBe(1);
             expect(after[table], table).toEqual(theirs);
         }
+    });
+
+    it('removes their sign-in codes and reset tokens, and no one else\'s', async () => {
+        const add = (identifier: string, value: string) =>
+            query('INSERT INTO neon_auth.verification (identifier, value) VALUES ($1, $2)', [identifier, value]);
+        await add('reset-password:abc', ME);
+        await add('me@example.COM', '123456');
+        await add('email-verification-otp-ME@example.com', '234567');
+        await add('reset-password:def', OTHER);
+        await add('other@example.com', '345678');
+        await add('notme@example.com', '456789');
+        await add('email-verification-otp-notme@example.com', '567890');
+        await deleteAccount(transaction, ME);
+        const left = await query('SELECT identifier FROM neon_auth.verification ORDER BY value', []);
+        expect(left.map(r => r.identifier).sort()).toEqual([
+            'email-verification-otp-notme@example.com', 'notme@example.com', 'other@example.com', 'reset-password:def',
+        ]);
     });
 
     it('leaves everything when one step fails', async () => {

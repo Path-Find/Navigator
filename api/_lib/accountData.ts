@@ -120,6 +120,10 @@ export async function deleteAccount(transaction: Transaction, userId: string): P
         // These read the auth user's email, so they run before it is gone.
         remove('contact_messages', BY_EMAIL),
         remove('waitlist', BY_EMAIL),
+        // Sign-in codes and reset tokens have no foreign key to the user.
+        remove('neon_auth.verification', `t.value = $1::text OR EXISTS (
+            SELECT 1 FROM neon_auth."user" u WHERE u.id = $1::uuid
+            AND (lower(t.identifier) = lower(u.email) OR right(lower(t.identifier), length(u.email) + 1) = '-' || lower(u.email)))`),
         remove('profiles', 't.id = $1::uuid'),
         remove('neon_auth."user"', 't.id = $1::uuid'),
     ]);
