@@ -17,7 +17,7 @@ import { RdStyleService } from '../../../services/ai/rd/styleService';
 import { createCandidateEducationContext, formatCandidateProfileContext, formatJourneyContext, formatVerifiedSkills } from '../../../services/candidateProfileContext';
 import { useUser } from '../../../contexts/UserContext';
 import { useSkillContext } from '../../skills/context/SkillContext';
-import { focusResume, getFitNote } from '../../../services/ai/coverLetterContext';
+import { focusResume, getFitNote, stringifyFocusedResume } from '../../../services/ai/coverLetterContext';
 import { finalizeCoverLetterOutput, getHardEligibilityRequirements } from '../../../services/ai/jobAiService';
 
 interface UseCoverLetterEditorProps {
@@ -166,8 +166,8 @@ export const useCoverLetterEditor = ({
             }
 
             // Filter resume to only blocks the analysis flagged as relevant.
-            // Always keep the summary block. Falls back to full resume if no recommendations.
-            const focusedResume = focusResume(bestResume, analysis.recommendedBlockIds);
+            // Always keep the summary block. Falls back to the closest matches if no recommendations.
+            const focusedResume = focusResume(bestResume, analysis.recommendedBlockIds, textToUse);
             const candidateSignals = deriveCoverLetterSignals(bestResume, analysis.distilledJob);
             const profileForPrompt = transcript
                 ? {
@@ -180,7 +180,7 @@ export const useCoverLetterEditor = ({
                 : bestResume;
             const candidateProfileContext = [
                 formatCandidateProfileContext(profileForPrompt, textToUse),
-                formatVerifiedSkills(skills, textToUse),
+                formatVerifiedSkills(skills, textToUse, stringifyFocusedResume(focusedResume)),
                 formatJourneyContext(journey),
             ].filter(Boolean).join('\n\n');
 

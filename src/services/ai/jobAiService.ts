@@ -12,6 +12,7 @@ import { AI_MODELS, AI_TEMPERATURE, AGENT_LOOP, CURRENT_JOB_ANALYSIS_VERSION, US
 import { JOB_ANALYSIS_PROMPTS, COVER_LETTER_PROMPTS, COVER_LETTER_STYLE_METADATA } from "../../prompts/index";
 import { BucketStorage } from "../storage/bucketStorage";
 import { formatCandidateProfileContext } from '../candidateProfileContext';
+import { stringifyFocusedResume } from './coverLetterContext';
 import {
     buildJobCandidateContext,
     checkKnownEmployerBan,
@@ -194,7 +195,7 @@ export const generateCoverLetter = async (
     styleLabel: string;
     styleDescription: string;
 }> => {
-    const resumeText = stringifyProfile(selectedResume, jobDescription);
+    const resumeText = stringifyFocusedResume(selectedResume);
     const styles = COVER_LETTER_PROMPTS.COVER_LETTER.STYLE_MODULES;
     const selectedPromptVersion = forceVariant && forceVariant in styles
         ? forceVariant as keyof typeof styles
@@ -294,7 +295,7 @@ export const generateCoverLetterWithQuality = async (
     let result = await generateCoverLetter(jobDescription, selectedResume, tailoringInstructions, initialContext, undefined, trajectoryContext, jobId, canonicalTitle, personalizedStyle, candidateName, coverLetterPreferences, candidateSignals, candidateProfileContext, recipient);
     let attempts = 1;
 
-    const resumeContext = stringifyProfile(selectedResume, jobDescription);
+    const resumeContext = stringifyFocusedResume(selectedResume);
 
     const buildHonestyContext = (critique: { feedback: string[] }, attempts: number) => {
         const honestyInstruction = `
@@ -341,7 +342,7 @@ export const generateCoverLetterWithQuality = async (
     // decision label, then stop.
     if (isExtremeMismatch) {
         if (onProgress) onProgress('Critiquing');
-        const critique = await critiqueCoverLetter(jobDescription, result.text, stringifyProfile(selectedResume, jobDescription), jobId);
+        const critique = await critiqueCoverLetter(jobDescription, result.text, stringifyFocusedResume(selectedResume), jobId);
         return { ...result, decision: critique.decision, attempts, critique };
     }
 

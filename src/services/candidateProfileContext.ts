@@ -285,15 +285,19 @@ export const createCandidateProfileFact = (
     updatedAt: Date.now(),
 });
 
-export const formatVerifiedSkills = (skills: CustomSkill[], jobContext = ''): string => {
+/** `pickedExperience` is the resume text chosen for the job: a skill named there counts, even if the posting never says it. */
+export const formatVerifiedSkills = (skills: CustomSkill[], jobContext = '', pickedExperience = ''): string => {
     const jobTerms = new Set(normalize(jobContext));
     // normalize() drops short words, so match names like GIS or SQL as whole phrases.
     const toPhrase = (value: string) => ` ${value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
     const jobPhrases = toPhrase(jobContext);
+    const pickedPhrases = toPhrase(pickedExperience);
     // Rank before cutting to the limit, or an alphabetical list crowds out what the job asks for.
     const relevance = (skill: CustomSkill): number => {
-        const name = toPhrase(skill.name);
-        if (name.trim().length >= 2 && jobPhrases.includes(name)) return 3;
+        // "SQL (Structured Query Language)" is usually written as just "SQL".
+        const names = [skill.name, skill.name.replace(/\(.*?\)/g, '')].map(toPhrase).filter(name => name.trim().length >= 2);
+        if (names.some(name => jobPhrases.includes(name))) return 4;
+        if (names.some(name => pickedPhrases.includes(name))) return 3;
         if (normalize(skill.name).some(term => jobTerms.has(term) && !GENERIC_SKILL_WORDS.has(term))) return 2;
         // One shared word in the evidence ("staff") is a coincidence; two is a link.
         const shared = new Set(normalize(skill.evidence || '').filter(term => jobTerms.has(term) && !GENERIC_SKILL_WORDS.has(term)));

@@ -70,6 +70,14 @@ describe('candidate profile prompt context', () => {
         expect(formatVerifiedSkills([skill('Cash Handling', 'I trained staff to prevent theft')], 'Supervise staff and plan timetables')).toBe('');
     });
 
+    it('keeps a skill used in the experience picked for the job, even if the posting never names it', () => {
+        const skill = (name: string) => ({ id: name, user_id: 'user-1', name, proficiency: 'comfortable' as const, evidence: '', created_at: '', updated_at: '' });
+        const loose = [...'ABCDEFGHI'].map(letter => skill(`${letter} Bookkeeping`));
+        const context = formatVerifiedSkills([...loose, skill('SQL (Structured Query Language)'), skill('Baking')], 'bookkeeping role', 'Kept the club ledger in SQL');
+        expect(context.split('\n')[1]).toContain('SQL');
+        expect(context).not.toContain('Baking');
+    });
+
     it('derives cautious observations without treating them as confirmed facts', () => {
         const insights = deriveCandidateProfileInsights({
             id: 'resume-1',

@@ -192,6 +192,34 @@ it('tailors a resume to one job, and leaves the main resume alone', async () => 
     for (const id of ['sum', 'made-up']) await expect(call('save_tailored_resume', { id: job.id, entries: [{ id, bullets: ['x'] }] })).rejects.toThrow('Not an entry');
 });
 
+it('gives a letter every entry picked for the job, and never offers the summary as one', async () => {
+    const extras = Array.from({ length: 9 }, (_, i) => ({ id: `extra-${i}`, type: 'work', title: `Bus route planner ${i}`, organization: 'City', dateRange: '2024', bullets: ['Plan bus routes with GIS'], isVisible: true }));
+    const garden = { id: 'garden', type: 'project', title: 'Garden Ledger', organization: '', dateRange: '2023', bullets: ['Kept accounts in QuickBooks'], isVisible: true };
+    await query('UPDATE resumes SET content = $1', [JSON.stringify({ ...resume, blocks: [...resume.blocks, ...extras, garden] })]);
+    await query("INSERT INTO user_skills VALUES ($1, 'QuickBooks', 'comfortable', '')", [ME]);
+    const { job } = await save();
+    await call('save_score', { id: job.id, job: parsed, result: { ...result, recommendedBlockIds: ['sum', ...extras.map(extra => extra.id), 'garden'] } });
+
+    const letter = await call('prepare_cover_letter', { id: job.id });
+    for (const id of [...extras.map(extra => extra.id), 'garden']) expect(letter).toContain(`BLOCK_ID: ${id}\n`);
+    expect(letter).toContain('- QuickBooks (comfortable)');
+
+    const picked = (await call('prepare_resume', { id: job.id })).match(/ENTRIES IT PICKED: (.*)/)[1].split(', ');
+    expect(picked).not.toContain('sum');
+    await call('save_tailored_resume', { id: job.id, include: picked });
+});
+
+it('dates a job by the local day it was saved', async () => {
+    vi.stubEnv('TZ', 'America/Toronto');
+    try {
+        const { job } = await save();
+        await query("UPDATE jobs SET date_added = '2026-03-04T01:00:00Z'");
+        expect((await call('get_job', { id: job.id })).dateAdded).toBe('2026-03-03');
+    } finally {
+        vi.unstubAllEnvs();
+    }
+});
+
 describe('scoring', () => {
     it('hands over the posting and resume evidence', async () => {
         const { job } = await save();

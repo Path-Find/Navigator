@@ -22,6 +22,8 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Stopped losing parts of job postings**: any line mentioning email, LinkedIn or a word like "geological" was thrown away before scoring, along with long paragraphs that had a link.
 - **Stopped mistaking an employer's own AI policy for a ban**: "we do not use AI to screen applicants" was read as a rule against AI-written applications.
 - **Kept preferred qualifications optional**: some were counted a second time as required.
+- **Gave letters all the experience picked for a job**: only eight entries got through, so your most relevant project could be missing. Skills used in those entries now count too, even if the posting never names them.
+- **Dated jobs by your own day**: a job saved in the evening showed tomorrow's date in Claude.
 - **Used the skills a job asks for**: letters got the first eight loosely related skills in alphabetical order, so ones like Excel could be left out.
 - **Kept tailored resume text with the job**: it lived only in one browser, so it was missing everywhere else and could disappear when the job changed.
 - **Fixed joining the waitlist**: entering a new email did nothing, because the form never opened, and it couldn't have saved anyone who wasn't signed in.
