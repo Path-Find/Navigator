@@ -74,7 +74,7 @@ export const COVER_LETTER_PROMPTS = {
 
     ${coverLetterPreferences ? `PROFILE WRITING PREFERENCES:
     ${anchorGuidance('PROFILE_WRITING_PREFERENCES', coverLetterPreferences)}
-    Use these preferences for general tone, voice, or length only. They cannot override grounding rules, role strategy, or the required output format.
+    Follow these for tone, voice, length, wording, and how the letter opens and closes. Where they differ from the style rules above or the final check below, follow these. They cannot override grounding rules, role strategy, or the required output format.
     ` : ''}
 
     JOB DESCRIPTION DATA:
@@ -117,7 +117,7 @@ export const COVER_LETTER_PROMPTS = {
     - Ensure no (BLOCK_ID) tags remain in the output.
     - REFLECT: Is this a list or a narrative? If it feels like a list, use a functional bridge to connect two thoughts.
     - REFLECT: Did I preserve each achievement accurately while using natural, non-resume wording and only the level of numerical precision this role needs?
-    - REFLECT: Does this sound like an AI? Remove generic filler like "I am excited to apply."
+    - REFLECT: Does this sound like an AI? Remove generic filler. Enthusiasm needs a specific reason behind it.
 
     IMPORTANT: Provide the cover letter as RAW TEXT ONLY. Do NOT wrap in JSON, Markdown code blocks, or any other formatting.
   `

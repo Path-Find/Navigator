@@ -70,6 +70,33 @@ it('saves contact details without touching the rest of the resume', async () => 
     await expect(call('save_contact_details', { email: 'nope' })).rejects.toThrow();
 });
 
+it('shows earlier applications to the same employer', async () => {
+    const { job } = await save();
+    await call('save_score', { id: job.id, job: parsed, result });
+    expect((await call('get_job', { id: job.id })).earlierApplications).toEqual([]);
+    expect(await call('prepare_cover_letter', { id: job.id })).not.toContain('APPLIED HERE BEFORE');
+
+    await save({ position: 'Bus Scheduler', company: ' METRO ', status: 'rejected' });
+    await save({ position: 'Fare Analyst', status: 'saved' });
+    await save({ position: 'Map Editor', company: 'Metro Foods', status: 'applied' });
+    await query("INSERT INTO jobs (id, user_id, job_title, company, status) VALUES (gen_random_uuid(), $1, 'Not mine', 'Metro', 'applied')", [OTHER]);
+
+    const { earlierApplications } = await call('get_job', { id: job.id });
+    expect(earlierApplications).toMatchObject([{ position: 'Bus Scheduler', status: 'rejected' }]);
+    expect(await call('prepare_cover_letter', { id: job.id })).toContain('- Bus Scheduler (rejected, ');
+});
+
+it('saves writing preferences and gives them to the next letter', async () => {
+    const { job } = await save();
+    await call('save_score', { id: job.id, job: parsed, result });
+    await call('save_writing_preferences', { preferences: 'No contractions.' });
+    expect((await call('get_profile')).coverLetterPreferences).toBe('No contractions.');
+    expect(await call('prepare_cover_letter', { id: job.id })).toContain('No contractions.');
+    await call('save_writing_preferences', { preferences: '' });
+    expect((await call('get_profile')).coverLetterPreferences).toBeNull();
+    await expect(call('save_writing_preferences', { preferences: 'x'.repeat(1001) })).rejects.toThrow();
+});
+
 it('saves, corrects and forgets stories, and gives a letter the ones that fit', async () => {
     const { saved } = await call('save_stories', { stories: [
         { text: 'Rebuilt the cafe roster after two people quit', tags: ['scheduling'] },
