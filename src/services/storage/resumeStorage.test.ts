@@ -102,6 +102,32 @@ describe('changes made outside the open tab', () => {
         expect(written()[0]).toMatchObject({ contact: { phone: '555-0100' }, blocks: [{ title: 'Lead' }] });
     });
 
+    it('follows the form answers and exact dates Claude set or removed, even on an entry edited here', async () => {
+        const answer = { id: 'a1', question: 'Notice period?', answer: 'Two weeks', note: 'Example Town only' };
+        const dates = { start: '2020-01', startApproximate: true, end: '2020-06-30' };
+        const without = profile('p1');
+        const withBoth = profile('p1', { formAnswers: [answer], blocks: [{ ...block, ...dates }] });
+        const edited = (loaded: ResumeProfile) => ({ ...loaded, blocks: loaded.blocks.map(b => ({ ...b, title: 'Lead' })) });
+        const saveOver = async (loaded: ResumeProfile, current: ResumeProfile) => {
+            db.upsert.mockClear();
+            stored(current);
+            await ResumeStorage.saveResumes([edited(loaded)], [loaded]);
+            // The database stores JSON, which drops undefined values.
+            return JSON.parse(JSON.stringify(written()[0])) as ResumeProfile;
+        };
+        for (const loaded of [without, withBoth]) {
+            expect(await saveOver(loaded, withBoth)).toStrictEqual({ ...edited(withBoth), updatedAt: expect.any(Number) });
+            expect(await saveOver(loaded, without)).toStrictEqual({ ...edited(without), updatedAt: expect.any(Number) });
+        }
+    });
+
+    it('keeps form answers and exact dates through a resume import', async () => {
+        const answer = { id: 'a1', question: 'Notice period?', answer: 'Two weeks' };
+        stored(profile('primary', { formAnswers: [answer], blocks: [{ ...block, start: '2020-01' }] }));
+        await ResumeStorage.addResume(profile('new', { blocks: [{ ...block, id: 'b9', bullets: ['New bullet'] }] }));
+        expect(written()[0]).toMatchObject({ formAnswers: [answer], blocks: [{ id: 'b1', start: '2020-01' }] });
+    });
+
     it('keeps facts Claude added or removed when only the resume was edited', async () => {
         stored(withFacts('kept', 'added'));
         await ResumeStorage.saveResumes([{ ...withFacts('kept', 'forgotten'), blocks: [] }], [withFacts('kept', 'forgotten')]);

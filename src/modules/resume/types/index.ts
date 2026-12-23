@@ -19,6 +19,11 @@ export interface ExperienceBlock {
     bullets: string[];   // The specific points
     isVisible: boolean;  // toggle to include/exclude in analysis
     narrativeContext?: string; // Story behind the bullets, captured via resume interview
+    // Exact dates for application forms (YYYY-MM or YYYY-MM-DD). Set through the MCP; the app never shows or edits them.
+    start?: string;
+    end?: string;
+    startApproximate?: boolean;
+    endApproximate?: boolean;
 }
 
 export interface ResumeSuggestion {
@@ -140,10 +145,19 @@ export interface ResumeContact {
     website?: string;
 }
 
+/** A standard answer for application forms. Sensitive: never put one in an AI prompt. */
+export interface FormAnswer {
+    id: string;
+    question: string;
+    answer: string;
+    note?: string; // When it applies, for example one employer only
+}
+
 export interface ResumeProfile {
     id: string;
     name: string;
     contact?: ResumeContact; // Set through the MCP; the app only reads it
+    formAnswers?: FormAnswer[]; // Set through the MCP; the app only keeps them
     blocks: ExperienceBlock[];
     suggestedUpdates?: ResumeSuggestion[]; // New: Persistent bank of AI suggestions
     candidateProfile?: CandidateProfileContext; // Approved reusable context from profile/general interviews

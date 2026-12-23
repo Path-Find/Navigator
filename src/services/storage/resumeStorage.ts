@@ -1,9 +1,18 @@
 import { dataClient } from '../../lib/data-client';
 import { getUserId, areBlocksEqual } from './storageCore';
 import { withTimeout } from '../../utils/promiseUtils';
-import type { ResumeProfile } from '../../types';
+import type { ExperienceBlock, ResumeProfile } from '../../types';
 
 const DEFAULT_PROFILE: ResumeProfile = { id: 'primary', name: 'Primary Experience', blocks: [] };
+
+/** Nothing in the app edits exact dates, so the stored ones are always right. */
+const withStoredDates = (block: ExperienceBlock, stored?: ExperienceBlock): ExperienceBlock => stored ? {
+    ...block,
+    start: stored.start,
+    end: stored.end,
+    startApproximate: stored.startApproximate,
+    endApproximate: stored.endApproximate,
+} : block;
 
 /** Entries this tab did not touch follow the stored copy; entries it changed win. */
 const mergeBlocks = (next: ResumeProfile, loaded: ResumeProfile, stored: ResumeProfile): ResumeProfile['blocks'] => {
@@ -12,8 +21,8 @@ const mergeBlocks = (next: ResumeProfile, loaded: ResumeProfile, stored: ResumeP
     const nextIds = new Set((next.blocks ?? []).map(block => block.id));
     const kept = (next.blocks ?? []).flatMap(block => {
         const before = loadedById.get(block.id);
-        if (!before || JSON.stringify(before) !== JSON.stringify(block)) return [block];
         const current = storedById.get(block.id);
+        if (!before || JSON.stringify(before) !== JSON.stringify(block)) return [withStoredDates(block, current)];
         return current ? [current] : [];
     });
     const addedOutside = (stored.blocks ?? []).filter(block => !loadedById.has(block.id) && !nextIds.has(block.id));
@@ -42,8 +51,8 @@ const mergeList = <T extends { id: string }>(tab: T[] = [], loaded: T[] = [], st
  */
 const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?: ResumeProfile): ResumeProfile => {
     if (!loaded || !stored) return tab;
-    // Nothing in the app edits contact details, so the stored copy is always right.
-    const next = { ...tab, contact: stored.contact, blocks: mergeBlocks(tab, loaded, stored) };
+    // Nothing in the app edits contact details or form answers, so the stored copy is always right.
+    const next = { ...tab, contact: stored.contact, formAnswers: stored.formAnswers, blocks: mergeBlocks(tab, loaded, stored) };
     if (JSON.stringify(next.candidateProfile) === JSON.stringify(loaded.candidateProfile)) {
         return { ...next, candidateProfile: stored.candidateProfile };
     }

@@ -19,10 +19,11 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 | Tool | What it does |
 |---|---|
 | `get_profile` | Reads the career profile: resume, skills, what you want, and jobs you liked or passed on |
-| `remember`, `forget` | Adds a fact about what you want, or removes a fact or story. These also show in Settings, under Application preferences |
+| `remember`, `forget` | Adds a fact about what you want, or removes a fact, story or form answer. Facts and stories also show in Settings, under Application preferences |
 | `start_interview` | Gives Claude the questions to ask and what it already knows, so you can just talk. Also a command: `/mcp__navigator__interview` |
 | `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews |
-| `save_resume_entries` | Adds resume entries or changes existing ones |
+| `save_resume_entries` | Adds resume entries or changes existing ones, including exact start and end dates for forms, which are never printed |
+| `get_form_answers`, `save_form_answers` | Reads or saves your answers to standard application-form questions. They stay out of `get_profile` and every AI prompt |
 | `save_writing_preferences` | Sets how you want your cover letters written, the same box as in Settings |
 | `save_contact_details` | Sets the phone, email or website at the top of the resume |
 | `list_contact_messages` | Reads messages sent through the contact form |

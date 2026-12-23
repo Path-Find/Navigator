@@ -70,6 +70,110 @@ it('saves contact details without touching the rest of the resume', async () => 
     await expect(call('save_contact_details', { email: 'nope' })).rejects.toThrow();
 });
 
+describe('form answers', () => {
+    const licence = { question: 'Do you hold a QUESTIONMARKER licence?', answer: 'ANSWERMARKER', note: 'NOTEMARKER only; ask for other employers' };
+    const answers = async () => (await call('get_form_answers')).answers;
+
+    it('saves, corrects and forgets them without touching the rest of the resume', async () => {
+        expect(await answers()).toEqual([]);
+        const { saved: [first, second] } = await call('save_form_answers', { answers: [licence, { question: 'Notice period?', answer: 'Two weeks' }] });
+        expect(await answers()).toEqual([{ id: first.id, ...licence }, { id: second.id, question: 'Notice period?', answer: 'Two weeks' }]);
+
+        // Leaving the note out keeps it, so an answer never quietly loses its limits.
+        await call('save_form_answers', { answers: [{ id: first.id, question: 'Licence?', answer: 'Class G' }] });
+        expect((await answers())[0]).toEqual({ id: first.id, question: 'Licence?', answer: 'Class G', note: licence.note });
+        await call('save_form_answers', { answers: [{ id: first.id, question: 'Licence?', answer: 'Class G', note: '' }] });
+        expect((await answers())[0]).toEqual({ id: first.id, question: 'Licence?', answer: 'Class G' });
+
+        await call('forget', { id: first.id });
+        expect(await answers()).toMatchObject([{ id: second.id }]);
+        expect((await call('get_profile')).resumes[0]).toEqual(resume);
+    });
+
+    it('refuses unknown and repeated IDs without saving the rest', async () => {
+        const { saved: [{ id }] } = await call('save_form_answers', { answers: [licence] });
+        const other = { question: 'New?', answer: 'Yes' };
+        await expect(call('save_form_answers', { answers: [other, { ...other, id: 'made-up' }] })).rejects.toThrow('No form answer');
+        await expect(call('save_form_answers', { answers: [{ ...other, id }, { ...other, id }] })).rejects.toThrow('listed twice');
+        expect(await answers()).toEqual([{ id, ...licence }]);
+    });
+
+    it('never puts one in the profile or a prompt', async () => {
+        await call('save_form_answers', { answers: [licence] });
+        const { job } = await save();
+        const outputs = [await call('prepare_scoring', { id: job.id })];
+        await call('save_score', { id: job.id, job: parsed, result });
+        for (const name of ['get_job', 'prepare_resume', 'prepare_cover_letter'] as const) outputs.push(await call(name, { id: job.id }));
+        outputs.push(await call('get_profile'), await call('start_interview'), await call('start_interview', { jobId: job.id }));
+        for (const output of outputs) expect(JSON.stringify(output)).not.toMatch(/MARKER|formAnswers/);
+        expect(JSON.stringify(await answers())).toContain('ANSWERMARKER');
+    });
+
+    it("needs a resume, and leaves other people's alone", async () => {
+        const theirs = { ...resume, formAnswers: [{ id: 'theirs', question: 'Q', answer: 'A' }] };
+        await query('INSERT INTO resumes VALUES ($1, $2, $3)', [OTHER, 'primary', JSON.stringify(theirs)]);
+        await call('save_form_answers', { answers: [licence] });
+        expect(await answers()).toHaveLength(1);
+        await expect(call('forget', { id: 'theirs' })).rejects.toThrow('No remembered');
+        await expect(call('save_form_answers', { answers: [{ ...licence, id: 'theirs' }] })).rejects.toThrow('No form answer');
+        expect((await query('SELECT content FROM resumes WHERE user_id = $1', [OTHER]))[0].content).toEqual(theirs);
+        await query('DELETE FROM resumes WHERE user_id = $1', [ME]);
+        expect(await answers()).toEqual([]);
+        await expect(call('save_form_answers', { answers: [licence] })).rejects.toThrow('no resume yet');
+    });
+});
+
+describe('exact dates', () => {
+    const change = (entry: object) => call('save_resume_entries', { entries: [entry] });
+    const block = async (id: string) => (await call('get_profile')).resumes[0].blocks.find((item: { id: string }) => item.id === id);
+
+    it('sets, replaces and clears them without changing the printed dates', async () => {
+        await change({ id: 'work-1', start: '2024-05-06', startApproximate: true, end: '2024-08' });
+        expect(await block('work-1')).toEqual({ ...resume.blocks[1], start: '2024-05-06', startApproximate: true, end: '2024-08' });
+        await change({ id: 'work-1', title: 'Planner' });
+        expect(await block('work-1')).toMatchObject({ start: '2024-05-06', startApproximate: true });
+        await change({ id: 'work-1', start: '2024-05-07', endApproximate: true });
+        expect(await block('work-1')).toEqual({ ...resume.blocks[1], title: 'Planner', start: '2024-05-07', end: '2024-08', endApproximate: true });
+        await change({ id: 'work-1', endApproximate: false });
+        expect(await block('work-1')).not.toHaveProperty('endApproximate');
+        await change({ id: 'work-1', start: '', end: '' });
+        expect(await block('work-1')).toEqual({ ...resume.blocks[1], title: 'Planner' });
+        expect(await block('work-2')).toEqual(resume.blocks[2]);
+
+        const { saved: [added] } = await change({ type: 'work', title: 'Tutor', start: '2023-01', end: '2023-02-28', endApproximate: true });
+        expect(await block(added.id)).toMatchObject({ dateRange: '', start: '2023-01', end: '2023-02-28', endApproximate: true });
+    });
+
+    it('checks the end against the start, including one already saved', async () => {
+        await change({ id: 'work-1', start: '2024-05-10' });
+        await expect(change({ id: 'work-1', end: '2024-04' })).rejects.toThrow('before it starts');
+        await expect(change({ id: 'work-1', end: '2024-05-09' })).rejects.toThrow('before it starts');
+        await expect(change({ type: 'work', title: 'New', start: '2024-02', end: '2024-01-31' })).rejects.toThrow('before it starts');
+        await change({ id: 'work-1', end: '2024-05' });
+        expect(await block('work-1')).toMatchObject({ start: '2024-05-10', end: '2024-05' });
+    });
+
+    it.each(['2024', '2024-13', '2024-02-31', 'May 2024'])('refuses %s', async start => {
+        await expect(change({ id: 'work-1', start })).rejects.toThrow();
+    });
+
+    it('needs a date to mark as approximate', async () => {
+        await expect(change({ id: 'work-1', startApproximate: true })).rejects.toThrow('no start date');
+        await expect(change({ id: 'work-1', end: '', endApproximate: true })).rejects.toThrow('no end date');
+    });
+
+    it('allows a past end only once the entry is no longer current', async () => {
+        await query(`UPDATE resumes SET content = content || '{"candidateProfile": {"signals": [], "stories": [], "currentBlockIds": ["work-1"]}}'`);
+        await change({ id: 'work-1', start: '2024-01' });
+        await expect(change({ id: 'work-1', end: '2024-08' })).rejects.toThrow('is current on the resume');
+        await change({ id: 'work-1', end: '2999-08' });
+        await change({ id: 'work-1', end: '2024-08', dateRange: '2024' });
+        await expect(change({ id: 'work-1', dateRange: '2024 – Present' })).rejects.toThrow('is current on the resume');
+        await change({ id: 'work-1', dateRange: '2024 – Present', end: '' });
+        expect(await block('work-1')).toEqual({ ...resume.blocks[1], dateRange: '2024 – Present', start: '2024-01' });
+    });
+});
+
 it('shows earlier applications to the same employer', async () => {
     const { job } = await save();
     await call('save_score', { id: job.id, job: parsed, result });

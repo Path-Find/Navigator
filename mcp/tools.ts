@@ -31,7 +31,7 @@ import {
     formatVerifiedSkills,
 } from '../src/services/candidateProfileContext';
 import { isCurrentEntry } from '../src/modules/resume/utils/currentEntry';
-import type { CustomSkill, DistilledJob, ExperienceBlock, JobAnalysis, ResumeProfile, Transcript } from '../src/types';
+import type { CustomSkill, DistilledJob, ExperienceBlock, FormAnswer, JobAnalysis, ResumeProfile, Transcript } from '../src/types';
 
 /** Runs one parameterised statement and returns its rows. */
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -67,12 +67,29 @@ interface Profile {
 const jobId = z.string().uuid().describe('Job ID from list_jobs or save_job');
 const text = (max: number) => z.string().trim().min(1).max(max);
 const lines = z.array(text(2000)).max(20);
+const exactDate = z.union([
+    z.literal(''),
+    z.string().regex(/^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$/, 'Use YYYY-MM or YYYY-MM-DD').refine(value => {
+        const day = value.length === 7 ? `${value}-01` : value;
+        const date = new Date(day);
+        return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+    }, 'Not a real date'),
+]);
+/** Whether one date is before the other, as far as the less precise one can tell. */
+const isBefore = (date: string, other: string): boolean => {
+    const shared = Math.min(date.length, other.length);
+    return date.slice(0, shared) < other.slice(0, shared);
+};
 const resumeEntry = z.object({
     id: text(100).optional().describe('ID of the entry to change, from get_profile. Leave out to add a new entry.'),
     type: z.enum(['summary', 'work', 'education', 'project', 'skill', 'volunteer', 'other']).optional(),
     title: text(300).optional().describe('Job title, degree or project name'),
     organization: z.string().trim().max(300).optional(),
     dateRange: z.string().trim().max(100).optional().describe('For example "Sep 2024 – Aug 2025", or "Sep 2024 – Present" for something current'),
+    start: exactDate.optional().describe('Exact start for application forms, YYYY-MM or YYYY-MM-DD. Never printed. An empty string clears it.'),
+    end: exactDate.optional().describe('Exact end, same format. Leave out for something current, unless it has a set end date in the future.'),
+    startApproximate: z.boolean().optional().describe('true when the user is not sure of the start. A new start is exact unless this is passed with it.'),
+    endApproximate: z.boolean().optional().describe('The same for the end'),
     bullets: lines.optional().describe('Replaces every bullet of the entry'),
     isVisible: z.boolean().optional().describe('false keeps the entry but leaves it out of the resume, scores and letters'),
 });
@@ -149,10 +166,20 @@ export function createTools(query: Query) {
 
     const getResumes = async (userId: string): Promise<ResumeProfile[]> => {
         const rows = await query('SELECT profile_id, content FROM resumes WHERE user_id = $1 ORDER BY profile_id', [userId]);
-        return rows.map(row => ({
-            ...(typeof row.content === 'string' ? JSON.parse(row.content) : row.content) as ResumeProfile,
-            id: row.profile_id as string,
-        }));
+        return rows.map(row => {
+            const profile = { ...(typeof row.content === 'string' ? JSON.parse(row.content) : row.content) as ResumeProfile, id: row.profile_id as string };
+            // Sensitive, and no prompt needs them: only the form answer tools read these.
+            delete profile.formAnswers;
+            return profile;
+        });
+    };
+
+    /** The first resume's form answers, or null when there is no resume to hold them. */
+    const getFormAnswers = async (userId: string): Promise<{ profileId: string; answers: FormAnswer[] } | null> => {
+        const [row] = await query(
+            "SELECT profile_id, content->'formAnswers' AS answers FROM resumes WHERE user_id = $1 ORDER BY profile_id LIMIT 1", [userId],
+        );
+        return row ? { profileId: row.profile_id as string, answers: (row.answers as FormAnswer[] | null) ?? [] } : null;
     };
 
     const getSkills = async (userId: string): Promise<CustomSkill[]> =>
@@ -223,7 +250,7 @@ export function createTools(query: Query) {
 
     return {
         get_profile: {
-            description: "Read the user's career profile from Navigator: resume, skills, what they have said they want (candidateProfile.facts), the jobs they liked or passed on and why, and cover-letter preferences. Read this before giving any job advice.",
+            description: "Read the user's career profile from Navigator: resume, skills, what they have said they want (candidateProfile.facts), the jobs they liked or passed on and why, and cover-letter preferences. An entry's start and end are its exact dates, for forms; dateRange is what the resume prints. If they disagree, ask. Read this before giving any job advice.",
             annotations: readOnly,
             input: z.object({}),
             run: async () => {
@@ -334,24 +361,72 @@ export function createTools(query: Query) {
         },
 
         forget: {
-            description: 'Remove one remembered fact or story from the career profile, when the user says it is wrong or has changed. IDs are in get_profile.',
+            description: 'Remove one remembered fact, story or form answer, when the user says it is wrong or has changed. IDs are in get_profile, or get_form_answers for form answers.',
             annotations: { ...writes, destructiveHint: true },
             input: z.object({ id: text(100) }),
             run: async ({ id }: { id: string }) => {
                 const me = await owner();
-                for (const list of ['facts', 'stories']) {
+                for (const list of [['candidateProfile', 'facts'], ['candidateProfile', 'stories'], ['formAnswers']]) {
                     const rows = await query(
-                        `UPDATE resumes SET content = jsonb_set(content, ARRAY['candidateProfile', $3::text],
+                        `UPDATE resumes SET content = jsonb_set(content, $3::text[],
                             (SELECT coalesce(jsonb_agg(entry ORDER BY position), '[]')
-                             FROM jsonb_array_elements(content->'candidateProfile'->$3::text) WITH ORDINALITY AS item(entry, position)
+                             FROM jsonb_array_elements(content #> $3::text[]) WITH ORDINALITY AS item(entry, position)
                              WHERE entry->>'id' <> $2))
-                         WHERE user_id = $1 AND content->'candidateProfile'->$3::text @> jsonb_build_array(jsonb_build_object('id', $2::text))
+                         WHERE user_id = $1 AND content #> $3::text[] @> jsonb_build_array(jsonb_build_object('id', $2::text))
                          RETURNING profile_id`,
                         [me.id, id, list],
                     );
                     if (rows[0]) return { forgotten: id };
                 }
-                throw new Error('No remembered fact or story with that ID. Use get_profile to find it.');
+                throw new Error('No remembered fact, story or form answer with that ID. Use get_profile or get_form_answers to find it.');
+            },
+        },
+
+        get_form_answers: {
+            description: "Read the user's saved answers to standard application-form questions, such as work status, availability or licence. Read these before filling in an application form. If an answer's note doesn't fit the employer, ask the user. Always ask about signed declarations, even when an answer is saved.",
+            annotations: readOnly,
+            input: z.object({}),
+            run: async () => {
+                const me = await owner();
+                return { answers: (await getFormAnswers(me.id))?.answers ?? [] };
+            },
+        },
+
+        save_form_answers: {
+            description: "Save the user's answers to standard application-form questions, or change saved ones. Save only what the user said. Never store passwords, SIN or other government ID numbers, or bank or card details. Read get_form_answers first, and pass an ID to change an answer instead of adding it twice. Use forget to remove one.",
+            annotations: { ...writes, destructiveHint: true },
+            input: z.object({
+                answers: z.array(z.object({
+                    id: text(100).optional().describe('ID of the answer to replace. Leave out to add a new one.'),
+                    question: text(500),
+                    answer: text(2000),
+                    note: z.string().trim().max(500).optional().describe('When it applies, for example "Example Town only; ask for other employers". Left out, a saved note stays; an empty string removes it.'),
+                })).min(1).max(50),
+            }),
+            run: async ({ answers }: { answers: { id?: string; question: string; answer: string; note?: string }[] }) => {
+                const me = await owner();
+                const stored = await getFormAnswers(me.id);
+                if (!stored) throw new Error('Navigator has no resume yet, so there is nowhere to save answers. Add one in the app first.');
+                const known = new Map(stored.answers.map(item => [item.id, item]));
+                const changes: Record<string, FormAnswer> = {};
+                const added: FormAnswer[] = [];
+                for (const { id, question, answer, note } of answers) {
+                    if (id && !known.has(id)) throw new Error(`No form answer with ID ${id}. Use get_form_answers to find it.`);
+                    if (id && changes[id]) throw new Error(`Form answer ${id} is listed twice.`);
+                    const scope = note ?? (id ? known.get(id)?.note : undefined);
+                    const saved: FormAnswer = { id: id ?? randomUUID(), question, answer, ...(scope ? { note: scope } : {}) };
+                    if (id) changes[id] = saved;
+                    else added.push(saved);
+                }
+                await query(
+                    `UPDATE resumes SET content = jsonb_set(content, '{formAnswers}',
+                        (SELECT coalesce(jsonb_agg(coalesce($3::jsonb->(item->>'id'), item) ORDER BY position), '[]')
+                         FROM jsonb_array_elements(coalesce(nullif(content->'formAnswers', 'null'), '[]')) WITH ORDINALITY AS list(item, position))
+                        || $4::jsonb)
+                     WHERE user_id = $1 AND profile_id = $2`,
+                    [me.id, stored.profileId, JSON.stringify(changes), JSON.stringify(added)],
+                );
+                return { saved: [...Object.values(changes), ...added] };
             },
         },
 
@@ -408,17 +483,34 @@ export function createTools(query: Query) {
                 const existing = new Map((resume.blocks ?? []).map(block => [block.id, block]));
                 const changes: Record<string, Partial<ExperienceBlock>> = {};
                 const added: ExperienceBlock[] = [];
-                for (const { id, ...fields } of entries) {
+                const cleared: Record<string, string[]> = {};
+                for (const { id, start, end, startApproximate, endApproximate, ...others } of entries) {
+                    const before = id ? existing.get(id) : undefined;
+                    // A new date replaces the old one and its approximate mark; an empty one removes both.
+                    const dates: Partial<ExperienceBlock> = {};
+                    const outdated: string[] = [];
+                    for (const [key, value, mark, approximate] of [
+                        ['start', start, 'startApproximate', startApproximate],
+                        ['end', end, 'endApproximate', endApproximate],
+                    ] as const) {
+                        if (approximate && !(value ?? before?.[key])) throw new Error(`There is no ${key} date to mark as approximate.`);
+                        if (value !== undefined) outdated.push(key);
+                        if (value !== undefined || approximate !== undefined) outdated.push(mark);
+                        if (value) dates[key] = value;
+                        if (approximate) dates[mark] = true;
+                    }
+                    const fields = { ...others, ...dates };
                     if (id) {
                         if (!existing.has(id)) throw new Error(`No resume entry with ID ${id}. Use get_profile to find it.`);
                         if (changes[id]) throw new Error(`Entry ${id} is listed twice.`);
-                        if (Object.values(fields).every(value => value === undefined)) throw new Error(`Nothing to change for entry ${id}.`);
+                        if (outdated.length === 0 && Object.values(fields).every(value => value === undefined)) throw new Error(`Nothing to change for entry ${id}.`);
                         changes[id] = fields;
+                        cleared[id] = outdated;
                     } else {
                         if (!fields.type || !fields.title) throw new Error('A new entry needs a type and a title.');
                         added.push({
                             id: randomUUID(), type: fields.type, title: fields.title, organization: fields.organization ?? '',
-                            dateRange: fields.dateRange ?? '', bullets: fields.bullets ?? [], isVisible: fields.isVisible ?? true,
+                            dateRange: fields.dateRange ?? '', bullets: fields.bullets ?? [], isVisible: fields.isVisible ?? true, ...dates,
                         });
                     }
                 }
@@ -430,17 +522,34 @@ export function createTools(query: Query) {
                 const ended = Object.entries(changes).flatMap(([id, { dateRange }]) =>
                     dateRange && !isCurrentEntry({ id, dateRange }) ? [id] : []);
 
+                // The printed dates and the "Current" mark decide what is current, so exact dates may not contradict them.
+                const marked = (resume.candidateProfile?.currentBlockIds ?? []).filter(id => !ended.includes(id));
+                const today = new Date().toLocaleDateString('en-CA');
+                const dated = Object.keys(changes).filter(id => cleared[id].length > 0 || changes[id].dateRange !== undefined).map(id => {
+                    const kept = Object.fromEntries(Object.entries(existing.get(id)!).filter(([key]) => !cleared[id].includes(key)));
+                    return { ...kept, ...changes[id] } as ExperienceBlock;
+                });
+                for (const { id, title, dateRange, start, end } of [...dated, ...added]) {
+                    if (!end) continue;
+                    if (start && isBefore(end, start)) throw new Error(`"${title}" ends (${end}) before it starts (${start}).`);
+                    if (isBefore(end, today) && isCurrentEntry({ id, dateRange }, marked)) {
+                        throw new Error(`"${title}" is current on the resume, but its end (${end}) has passed. Pass a dateRange with an end too, or an empty end.`);
+                    }
+                }
+
                 const rows = await query(
                     `UPDATE resumes SET content = jsonb_set(
                         CASE WHEN jsonb_typeof(content#>'{candidateProfile,currentBlockIds}') = 'array'
                             THEN jsonb_set(content, '{candidateProfile,currentBlockIds}', (content#>'{candidateProfile,currentBlockIds}') - $5::text[])
                             ELSE content END,
                         '{blocks}',
-                        (SELECT coalesce(jsonb_agg(block || coalesce($3::jsonb->(block->>'id'), '{}') ORDER BY position), '[]')
+                        (SELECT coalesce(jsonb_agg(
+                            (block - ARRAY(SELECT jsonb_array_elements_text($6::jsonb->(block->>'id')))) || coalesce($3::jsonb->(block->>'id'), '{}')
+                            ORDER BY position), '[]')
                          FROM jsonb_array_elements(coalesce(nullif(content->'blocks', 'null'), '[]')) WITH ORDINALITY AS item(block, position))
                         || $4::jsonb)
                      WHERE user_id = $1 AND profile_id = $2 RETURNING content->'blocks' AS blocks`,
-                    [me.id, resume.id, JSON.stringify(changes), JSON.stringify(added), ended],
+                    [me.id, resume.id, JSON.stringify(changes), JSON.stringify(added), ended, JSON.stringify(cleared)],
                 );
                 const saved = new Set([...Object.keys(changes), ...added.map(block => block.id)]);
                 return { saved: ((rows[0]?.blocks ?? []) as ExperienceBlock[]).filter(block => saved.has(block.id)) };
