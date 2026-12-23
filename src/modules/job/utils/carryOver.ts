@@ -1,6 +1,9 @@
 import type { JobAnalysis, JobQuestion } from '../types';
 import { getHardEligibilityRequirements } from '../../../services/ai/jobContext';
 
+const samePosting = (next: JobAnalysis, previous: JobAnalysis): boolean =>
+    !previous.cleanedDescription || previous.cleanedDescription === next.cleanedDescription;
+
 const keyOf = (value: string): string => value.trim().toLowerCase();
 
 /**
@@ -12,7 +15,7 @@ const keepQuestions = (next: JobAnalysis, previous?: JobAnalysis): JobQuestion[]
     const earlier = previous?.questions;
     // Stay undefined: an empty list would tell the MCP server this job has no gaps.
     if (!earlier) return undefined;
-    if (!previous.cleanedDescription || previous.cleanedDescription === next.cleanedDescription) return earlier;
+    if (samePosting(next, previous)) return earlier;
 
     const asked = new Set([
         ...(next.distilledJob.requirements ?? []).filter(item => item.priority !== 'preferred').map(item => item.text),
@@ -24,9 +27,14 @@ const keepQuestions = (next: JobAnalysis, previous?: JobAnalysis): JobQuestion[]
     return [...kept, ...newGates.map(gate => ({ requirement: gate, question: `Do you meet this requirement: ${gate}?` }))];
 };
 
-/** A new score replaces the analysis, except for what came from the user. */
+/**
+ * A new score replaces the analysis, except for what the app can't produce itself. Interest was
+ * judged from the posting, so a changed one drops it, as `save_score` does. Tailored text isn't
+ * here because the app keeps it on the job (see tailoredText.ts).
+ */
 export const carryOverUserInput = (next: JobAnalysis, previous?: JobAnalysis): JobAnalysis => ({
     ...next,
     reaction: previous?.reaction,
     questions: keepQuestions(next, previous),
+    interest: previous && samePosting(next, previous) ? previous.interest : undefined,
 });

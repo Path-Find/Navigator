@@ -29,3 +29,10 @@ it('follows a changed posting: keeps answers, drops what it no longer asks, adds
 it('leaves a job that never had a list without one', () => {
     expect(carryOverUserInput(analysis('Posting', []), analysis('Posting', [])).questions).toBeUndefined();
 });
+
+it('keeps the interest level for the same posting and drops it for a changed one', () => {
+    const interest = { level: 'high' as const, reason: 'You like planning.' };
+    const previous = { ...analysis('Posting', []), interest };
+    expect(carryOverUserInput(analysis('Posting', []), previous).interest).toEqual(interest);
+    expect(carryOverUserInput(analysis('New posting', []), previous).interest).toBeUndefined();
+});

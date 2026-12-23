@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { SavedJob } from '../types';
+import type { JobAnalysis, SavedJob } from '../types';
 
 const s = vi.hoisted(() => ({ user: { id: 'u' }, toast: { showError: vi.fn(), showInfo: vi.fn() }, load: vi.fn(), remove: vi.fn(), update: vi.fn(), navigate: vi.fn(), analyze: vi.fn(), transcript: vi.fn() }));
 vi.mock('react-router', () => ({ useNavigate: () => s.navigate }));
@@ -15,6 +15,7 @@ vi.mock('./useApplicationNudge', () => ({ useApplicationNudge: () => ({}) }));
 vi.mock('./useUsageLimits', () => ({ useUsageLimits: () => ({ setUsageStats: vi.fn() }) }));
 vi.mock('./useJobManagerHelpers', () => ({ loadInitialJobsAndUsage: s.load }));
 import { useJobManager } from './useJobManager';
+import { fromCloudAnalysis, toCloudAnalysis } from '../../../services/storage/tailoredText';
 
 const scored = { id: '1', position: 'Planner', company: 'City', description: 'Plan', dateAdded: 1, status: 'saved', analysis: { compatibilityScore: 80 } } as unknown as SavedJob;
 const open = async (job: SavedJob) => {
@@ -78,4 +79,14 @@ it('scores with the saved transcript', async () => {
     const result = await open(scored);
     await act(async () => { await result.current.handleAnalyzeJob(scored, { resumes: [], skills: [] }); });
     expect(s.analyze.mock.calls[0][5]).toBe(transcript);
+});
+
+it('keeps the interest level and tailored resume Claude saved when it is scored again', async () => {
+    const interest = { level: 'high', reason: 'You like planning.' };
+    const tailored = { summary: 'Planner', bullets: { a: ['Planned routes'] }, counts: { a: 1 } };
+    const job = { ...scored, ...fromCloudAnalysis({ compatibilityScore: 80, interest, tailored } as unknown as JobAnalysis) } as SavedJob;
+    s.analyze.mockResolvedValue({ compatibilityScore: 90, distilledJob: {} });
+    const result = await open(job);
+    await act(async () => { await result.current.handleAnalyzeJob(job, { resumes: [], skills: [] }); });
+    expect(toCloudAnalysis(s.update.mock.calls[0][0])).toMatchObject({ compatibilityScore: 90, interest, tailored });
 });
