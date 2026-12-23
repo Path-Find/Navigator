@@ -25,7 +25,9 @@ const saveDismissedId = (id: string): void => {
 
 export const useApplicationNudge = (
     jobs: SavedJob[],
-    isLoading: boolean
+    isLoading: boolean,
+    /** Jobs tracked in Notion, by job ID. */
+    notionApplications?: ReadonlyMap<string, unknown>
 ): { nudgeJob: SavedJob | null; dismissNudge: () => void } => {
     const [nudgeJob, setNudgeJob] = useState<SavedJob | null>(null);
 
@@ -36,6 +38,8 @@ export const useApplicationNudge = (
         const now = Date.now();
         const staleJob = jobs.find(j =>
             j.status === 'applied' &&
+            // The reminder's buttons set a status, and for these it is set in Notion.
+            !notionApplications?.has(j.id) &&
             (now - j.dateAdded) > TIME_PERIODS.APPLIED_NUDGE_THRESHOLD_MS &&
             !dismissedIds.has(j.id)
         );
@@ -44,7 +48,7 @@ export const useApplicationNudge = (
         queueMicrotask(() => {
             setNudgeJob(prev => prev?.id === currentNudge?.id ? prev : currentNudge);
         });
-    }, [jobs, isLoading]);
+    }, [jobs, isLoading, notionApplications]);
 
     const dismissNudge = useCallback(() => {
         if (nudgeJob) saveDismissedId(nudgeJob.id);

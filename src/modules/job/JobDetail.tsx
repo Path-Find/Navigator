@@ -18,6 +18,7 @@ import { SharedPageLayout } from '../../components/common/SharedPageLayout';
 import { toTitleCase } from '../../utils/stringUtils';
 
 import { useJobContext } from './context/JobContext';
+import { formatCalendarDate } from './utils/calendarDate';
 import { useUser } from '../../contexts/UserContext';
 import { useSkillContext } from '../skills/context/SkillContext';
 import { useResumeContext } from '../resume/context/ResumeContext';
@@ -46,7 +47,8 @@ export const JobDetail: React.FC = () => {
         handleUpdateJob: onUpdateJob, 
         handleAnalyzeJob, 
         checkAndConsumeAnalysis,
-        isLoading
+        isLoading,
+        notionApplications
     } = useJobContext();
     const { userTier } = useUser();
     const { skills: userSkills } = useSkillContext();
@@ -106,6 +108,7 @@ export const JobDetail: React.FC = () => {
     }
 
     const bestResume = getBestResume(resumes, job.analysis);
+    const application = notionApplications?.get(job.id);
 
     const handleCopyResumeAction = async () => {
         setGenerating(true);
@@ -183,29 +186,41 @@ export const JobDetail: React.FC = () => {
                     </div>
                 </div>
             )}
-            <div className="relative flex items-center">
-                <select aria-label="Application status"
-                    value={job.status}
-                    onChange={async (e) => {
-                        const updated = { ...job, status: e.target.value as SavedJob['status'] };
-                        onUpdateJob(updated);
-                        try {
-                            await Storage.updateJob(updated);
-                        } catch {
-                            showError('Failed to save status change');
-                        }
-                    }}
-                    className="text-xs bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-xl pl-3 pr-7 py-1.5 font-semibold text-neutral-600 dark:text-neutral-300 focus:outline-none cursor-pointer appearance-none transition-all hover:bg-neutral-200 dark:hover:bg-white/10"
+            {application ? (
+                // Changed in Notion only: an edit here would make the two disagree.
+                <a
+                    href={application.pageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-1.5 font-semibold text-neutral-600 dark:text-neutral-300 transition-all hover:bg-neutral-200 dark:hover:bg-white/10"
                 >
-                    <option value="saved">Saved</option>
-                    <option value="applied">Applied</option>
-                    <option value="interview">Interview</option>
-                    <option value="offer">Offer</option>
-                    <option value="rejected">Rejected</option>
-                    {job.status === 'ghosted' && <option value="ghosted">Ghosted</option>}
-                </select>
-                <ChevronDown className="absolute right-2 w-3 h-3 text-neutral-400 pointer-events-none" />
-            </div>
+                    {application.status}
+                </a>
+            ) : (
+                <div className="relative flex items-center">
+                    <select aria-label="Application status"
+                        value={job.status}
+                        onChange={async (e) => {
+                            const updated = { ...job, status: e.target.value as SavedJob['status'] };
+                            onUpdateJob(updated);
+                            try {
+                                await Storage.updateJob(updated);
+                            } catch {
+                                showError('Failed to save status change');
+                            }
+                        }}
+                        className="text-xs bg-neutral-100 dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-xl pl-3 pr-7 py-1.5 font-semibold text-neutral-600 dark:text-neutral-300 focus:outline-none cursor-pointer appearance-none transition-all hover:bg-neutral-200 dark:hover:bg-white/10"
+                    >
+                        <option value="saved">Saved</option>
+                        <option value="applied">Applied</option>
+                        <option value="interview">Interview</option>
+                        <option value="offer">Offer</option>
+                        <option value="rejected">Rejected</option>
+                        {job.status === 'ghosted' && <option value="ghosted">Ghosted</option>}
+                    </select>
+                    <ChevronDown className="absolute right-2 w-3 h-3 text-neutral-400 pointer-events-none" />
+                </div>
+            )}
             {job.url && (
                 <Button aria-label="Open original posting"
                     variant="secondary"
@@ -230,6 +245,12 @@ export const JobDetail: React.FC = () => {
                                 <>
                                     <span className="w-1 h-1 rounded-full bg-neutral-300 dark:bg-neutral-600" />
                                     <span>{job.analysis.distilledJob.location}</span>
+                                </>
+                            )}
+                            {application?.submitted && (
+                                <>
+                                    <span className="w-1 h-1 rounded-full bg-neutral-300 dark:bg-neutral-600" />
+                                    <span>Applied {formatCalendarDate(application.submitted)}</span>
                                 </>
                             )}
                             {job.analysis?.distilledJob?.referenceCode && (

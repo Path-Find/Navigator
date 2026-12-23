@@ -14,6 +14,20 @@ Needs `NEON_DATABASE_URL` in the repo's `.env`, then:
 claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/server.ts"
 ```
 
+## Application statuses from Notion (optional)
+
+One account can keep statuses and dates in a Notion database. Notion is then the source of truth for them, and they are never copied into Navigator's database. Set all three in the repo's `.env` for this server, and in the host's environment for the app:
+
+| Variable | Value |
+|---|---|
+| `NOTION_TOKEN` | Token of a Notion integration that can read the database |
+| `NOTION_APPLICATIONS_DATABASE_ID` | ID of that database |
+| `NOTION_OWNER_USER_ID` | Navigator user ID of the account it belongs to |
+
+The database needs these properties: `Name` (title), `Status` (status), `URL` (url), and the dates `Submitted`, `Interview` and `Decision`. A row is matched to a job by its posting link; if several rows have the same link, the last edited one counts.
+
+`list_jobs`, `get_job` and the check for earlier applications then use the Notion status and give the date applied, and `update_job` won't change the status of a job that has a row. If Notion can't be reached, Navigator's own statuses are used and the result says so. Jobs with no row, and other accounts, work as before.
+
 ## Tools
 
 | Tool | What it does |

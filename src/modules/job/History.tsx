@@ -12,6 +12,8 @@ import { useUser } from '../../contexts/UserContext';
 import { canSeeExactScore, getScoreLabel, getScoreColorClasses, getDeadlineInfo } from './utils/jobUtils';
 
 import { useJobContext } from './context/JobContext';
+import { effectiveStatus, usesNotionStatus } from '../../../api/_lib/notionApplications';
+import { formatCalendarDate } from './utils/calendarDate';
 
 const FILTER_OPTIONS = [
     { id: 'all', label: 'All' },
@@ -26,7 +28,7 @@ const FILTER_OPTIONS = [
 type StatusFilter = typeof FILTER_OPTIONS[number]['id'];
 
 export default function History() {
-    const { jobs, setActiveJobId: onSelectJob, handleDeleteJob: onDeleteJob } = useJobContext();
+    const { jobs, setActiveJobId: onSelectJob, handleDeleteJob: onDeleteJob, notionApplications } = useJobContext();
     const { userTier } = useUser();
     const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
@@ -43,12 +45,13 @@ export default function History() {
             if (!job || job.status === 'feed') return false;
 
             if (statusFilter !== 'all') {
-                if (statusFilter === 'offer' && job.status !== 'offer') return false;
-                if (statusFilter === 'interview' && job.status !== 'interview') return false;
-                if (statusFilter === 'rejected' && (job.status !== 'rejected' && job.status !== 'ghosted')) return false;
-                if (statusFilter === 'applied' && job.status !== 'applied') return false;
-                if (statusFilter === 'error' && job.status !== 'error') return false;
-                if (statusFilter === 'saved' && (job.status !== 'saved' && job.status !== 'analyzing' && !!job.status)) return false;
+                const status = effectiveStatus(job.status, notionApplications?.get(job.id));
+                if (statusFilter === 'offer' && status !== 'offer') return false;
+                if (statusFilter === 'interview' && status !== 'interview') return false;
+                if (statusFilter === 'rejected' && (status !== 'rejected' && status !== 'ghosted')) return false;
+                if (statusFilter === 'applied' && status !== 'applied') return false;
+                if (statusFilter === 'error' && status !== 'error') return false;
+                if (statusFilter === 'saved' && (status !== 'saved' && status !== 'analyzing' && !!status)) return false;
             }
 
             if (!searchQuery.trim()) return true;
@@ -57,7 +60,7 @@ export default function History() {
             const company = (job.analysis?.distilledJob.companyName || job.company || '').toLowerCase();
             return role.includes(query) || company.includes(query);
         }).sort((a, b) => new Date(b.dateAdded).getTime() - new Date(a.dateAdded).getTime());
-    }, [jobs, searchQuery, statusFilter]);
+    }, [jobs, searchQuery, statusFilter, notionApplications]);
 
     const getStatusParams = (status?: SavedJob['status']) => {
         switch (status) {
@@ -75,12 +78,13 @@ export default function History() {
     const getCount = (filter: StatusFilter) => {
         if (filter === 'all') return jobs.filter(j => j.status !== 'feed').length;
         return jobs.filter(job => {
-            if (filter === 'offer') return job.status === 'offer';
-            if (filter === 'interview') return job.status === 'interview';
-            if (filter === 'rejected') return job.status === 'rejected' || job.status === 'ghosted';
-            if (filter === 'applied') return job.status === 'applied';
-            if (filter === 'error') return job.status === 'error';
-            if (filter === 'saved') return job.status === 'saved' || job.status === 'analyzing' || !job.status;
+            const status = effectiveStatus(job.status, notionApplications?.get(job.id));
+            if (filter === 'offer') return status === 'offer';
+            if (filter === 'interview') return status === 'interview';
+            if (filter === 'rejected') return status === 'rejected' || status === 'ghosted';
+            if (filter === 'applied') return status === 'applied';
+            if (filter === 'error') return status === 'error';
+            if (filter === 'saved') return status === 'saved' || status === 'analyzing' || !status;
             return false;
         }).length;
     };
@@ -153,7 +157,9 @@ export default function History() {
                     filteredJobs.map((job) => {
                         const isAnalyzing = job.status === 'analyzing';
                         const isError = job.status === 'error';
-                        const params = getStatusParams(job.status);
+                        const application = notionApplications?.get(job.id);
+                        const params = getStatusParams(effectiveStatus(job.status, application));
+                        const statusLabel = usesNotionStatus(job.status, application) ? application.status : params.label;
                         const roleTitle = job.analysis?.distilledJob.roleTitle || (job.position === 'New Opportunity' ? 'Untitled Job' : job.position) || 'Untitled Job';
                         const rawCompany = job.analysis?.distilledJob.companyName || job.company || '';
                         const companyName = (rawCompany === 'Analyzing...' || rawCompany === 'Processing...') ? '' : rawCompany;
@@ -215,6 +221,11 @@ export default function History() {
                                                     <span>
                                                         {new Date(job.dateAdded).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                                                     </span>
+                                                    {application?.submitted && (
+                                                        <span>
+                                                            Applied {formatCalendarDate(application.submitted)}
+                                                        </span>
+                                                    )}
                                                     {referenceCode && (
                                                         <span>
                                                             #{referenceCode}
@@ -236,7 +247,7 @@ export default function History() {
                                             {!isError && !isAnalyzing && (
                                                 <div className={`shrink-0 self-start px-3 py-1 rounded-full text-[10px] font-black border flex items-center gap-2 transition-all ${params.color}`}>
                                                     <div className="w-1.5 h-1.5 rounded-full bg-current" />
-                                                    {params.label}
+                                                    {statusLabel}
                                                 </div>
                                             )}
                                         </div>

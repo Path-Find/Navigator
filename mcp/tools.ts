@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { z } from 'zod';
+import { applicationFinder, describeFailure, effectiveStatus, hasApplied, usesNotionStatus, type NotionApplication } from '../api/_lib/notionApplications';
 import { CURRENT_JOB_ANALYSIS_VERSION } from '../src/constants';
 import { PROFILE_QUESTIONS } from '../src/prompts/interview';
 import { COVER_LETTER_PROMPTS, COVER_LETTER_STYLE_METADATA, JOB_ANALYSIS_PROMPTS } from '../src/prompts/index';
@@ -47,6 +48,17 @@ export type Query = (text: string, params?: unknown[]) => Promise<Record<string,
 const STATUSES = ['saved', 'applied', 'interview', 'offer', 'rejected', 'ghosted'] as const;
 const APPLIED_STATUSES = STATUSES.filter(status => status !== 'saved');
 const MAX_DESCRIPTION = 25_000;
+const NOTION_UNREACHABLE = "Couldn't reach Notion, so statuses here are Navigator's own and may be out of date.";
+
+/** The statuses kept in Notion for this user, or null if they keep none there. Throws if unreachable. */
+export type LoadApplications = (userId: string) => Promise<NotionApplication[] | null>;
+
+interface Notion {
+    /** Undefined when Navigator's own statuses are all there is. */
+    find?: ReturnType<typeof applicationFinder>;
+    /** Added to a result when Notion should have been read and couldn't be. */
+    note: { notionNote?: string };
+}
 
 interface JobRow {
     id: string;
@@ -297,7 +309,7 @@ const review = z.object({
     hallucinationAlerts: lines.default([]),
 });
 
-export function createTools(query: Query, renderPdfs: RenderPdfs) {
+export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplications?: LoadApplications) {
     let profileRead: Promise<Profile> | null = null;
 
     /** The one person this server answers for: the single admin profile. */
@@ -315,6 +327,16 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
         const rows = await query('SELECT * FROM jobs WHERE id = $1 AND user_id = $2', [id, userId]);
         if (!rows[0]) throw new Error('No job with that ID. Use list_jobs to find it.');
         return rows[0] as unknown as JobRow;
+    };
+
+    const getNotion = async (userId: string): Promise<Notion> => {
+        try {
+            const applications = await loadApplications?.(userId);
+            return { find: applications ? applicationFinder(applications) : undefined, note: {} };
+        } catch (error) {
+            console.error('Notion:', describeFailure(error));
+            return { note: { notionNote: NOTION_UNREACHABLE } };
+        }
     };
 
     const getResumes = async (userId: string): Promise<ResumeProfile[]> => {
@@ -389,12 +411,20 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
         return value;
     };
 
-    const summary = (job: JobRow) => ({
+    /** A status kept in Notion, in the words list_jobs filters by and in Notion's own. */
+    const tracked = (job: JobRow, notion: Notion) => {
+        const application = notion.find?.(job.url);
+        return usesNotionStatus(job.status, application)
+            ? { status: effectiveStatus(job.status, application), notionStatus: application.status, ...(application.submitted ? { dateApplied: application.submitted } : {}) }
+            : { status: job.status };
+    };
+
+    const summary = (job: JobRow, notion: Notion) => ({
         id: job.id,
         position: job.job_title,
         company: job.company,
         location: job.location,
-        status: job.status,
+        ...tracked(job, notion),
         score: job.analysis?.compatibilityScore ?? job.fit_score,
         interest: job.analysis?.interest?.level ?? null,
         reaction: job.analysis?.reaction?.verdict ?? null,
@@ -406,16 +436,17 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
     });
 
     /** Other jobs at the same employer that the user has applied to, newest first. */
-    const getEarlierApplications = async (userId: string, job: JobRow) => {
+    const getEarlierApplications = async (userId: string, job: JobRow, notion: Notion) => {
         if (!job.company?.trim()) return [];
+        // Notion may say they applied to a job Navigator still has as saved, so then all are read.
         const rows = await query(
             `SELECT * FROM jobs WHERE user_id = $1 AND id <> $2 AND lower(trim(company)) = lower(trim($3))
-               AND status = ANY($4::text[]) ORDER BY date_added DESC`,
-            [userId, job.id, job.company, APPLIED_STATUSES],
-        );
-        return rows.map(row => {
-            const { id, position, status, dateAdded } = summary(row as unknown as JobRow);
-            return { id, position, status, dateAdded };
+               AND ($4::text[] IS NULL OR status = ANY($4::text[])) ORDER BY date_added DESC`,
+            [userId, job.id, job.company, notion.find ? null : APPLIED_STATUSES],
+        ) as unknown as JobRow[];
+        return rows.filter(row => hasApplied(row.status, notion.find?.(row.url))).map(row => {
+            const { id, position, status, notionStatus, dateApplied, dateAdded } = summary(row, notion) as ReturnType<typeof summary> & { notionStatus?: string; dateApplied?: string };
+            return { id, position, status, notionStatus, dateApplied, dateAdded };
         });
     };
 
@@ -828,28 +859,37 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
             }),
             run: async ({ status, search, limit }: { status?: string; search?: string; limit: number }) => {
                 const me = await owner();
+                const notion = await getNotion(me.id);
+                // A status kept in Notion isn't in the database, so then the filtering happens here.
+                const filterHere = Boolean(status && notion.find);
                 const rows = await query(
                     `SELECT *, COUNT(*) OVER()::int AS total FROM jobs
                      WHERE user_id = $1 AND status IS DISTINCT FROM 'feed'
                        AND ($2::text IS NULL OR status = $2)
                        AND ($3::text IS NULL OR strpos(lower(coalesce(job_title, '') || ' ' || coalesce(company, '')), lower($3)) > 0)
                      ORDER BY date_added DESC LIMIT $4`,
-                    [me.id, status ?? null, search || null, limit],
-                );
-                return { total: rows[0]?.total ?? 0, jobs: rows.map(row => summary(row as unknown as JobRow)) };
+                    [me.id, filterHere ? null : status ?? null, search || null, filterHere ? null : limit],
+                ) as unknown as (JobRow & { total: number })[];
+                const matching = filterHere ? rows.filter(row => effectiveStatus(row.status, notion.find?.(row.url)) === status) : rows;
+                return {
+                    total: filterHere ? matching.length : rows[0]?.total ?? 0,
+                    jobs: matching.slice(0, limit).map(row => summary(row, notion)),
+                    ...notion.note,
+                };
             },
         },
 
         get_job: {
-            description: "Read one saved job in full: the posting, match analysis, cover letter, and the user's other applications to the same employer. dateAdded is when a job was saved, not when they applied.",
+            description: "Read one saved job in full: the posting, match analysis, cover letter, and the user's other applications to the same employer. dateAdded is when a job was saved, not when they applied; dateApplied, where given, is.",
             annotations: readOnly,
             input: z.object({ id: jobId }),
             run: async ({ id }: { id: string }) => {
                 const me = await owner();
-                const job = await getJob(me.id, id);
+                const [job, notion] = await Promise.all([getJob(me.id, id), getNotion(me.id)]);
                 return {
-                    ...summary(job),
-                    earlierApplications: await getEarlierApplications(me.id, job),
+                    ...summary(job, notion),
+                    ...notion.note,
+                    earlierApplications: await getEarlierApplications(me.id, job, notion),
                     posting: job.original_text || job.description,
                     analysis: job.analysis,
                     coverLetter: job.cover_letter,
@@ -878,7 +918,8 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                      ORDER BY date_added DESC LIMIT 1`,
                     [me.id, input.url ?? null, input.position, input.company],
                 );
-                if (existing[0]) return { alreadySaved: true, job: summary(existing[0] as unknown as JobRow) };
+                const notion = await getNotion(me.id);
+                if (existing[0]) return { alreadySaved: true, job: summary(existing[0] as unknown as JobRow, notion), ...notion.note };
 
                 // Without this marker the app would score the job itself, through the paid API, the first time it is opened.
                 const placeholder: JobAnalysis = {
@@ -902,12 +943,12 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                     [randomUUID(), me.id, input.position, input.company, input.posting, input.url ?? null,
                         input.location ?? null, input.status, JSON.stringify(placeholder)],
                 );
-                return { alreadySaved: false, job: summary(rows[0] as unknown as JobRow) };
+                return { alreadySaved: false, job: summary(rows[0] as unknown as JobRow, notion), ...notion.note };
             },
         },
 
         update_job: {
-            description: "Change a saved job's status or details. Only the fields you pass change.",
+            description: "Change a saved job's status or details. Only the fields you pass change. A status kept in Notion (notionStatus) can't be changed here.",
             annotations: writes,
             input: z.object({
                 id: jobId,
@@ -921,6 +962,13 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
             run: async ({ id, ...changes }: { id: string; status?: string; position?: string; company?: string; location?: string; url?: string; posting?: string }) => {
                 if (Object.values(changes).every(value => value === undefined)) throw new Error('Nothing to change.');
                 const me = await owner();
+                const notion = await getNotion(me.id);
+                if (changes.status !== undefined && notion.find) {
+                    const { url } = await getJob(me.id, id);
+                    if (notion.find(url) || notion.find(changes.url)) {
+                        throw new Error("This job's status is kept in Notion. Change it there. Nothing was saved.");
+                    }
+                }
                 // The app shows the copies inside `analysis` first, so both have to move together.
                 const details = Object.fromEntries(Object.entries({
                     roleTitle: changes.position,
@@ -939,7 +987,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                         changes.location ?? null, changes.url ?? null, changes.posting ?? null, JSON.stringify(details)],
                 );
                 if (!rows[0]) throw new Error('No job with that ID. Use list_jobs to find it.');
-                return { job: summary(rows[0] as unknown as JobRow) };
+                return { job: summary(rows[0] as unknown as JobRow, notion), ...notion.note };
             },
         },
 
@@ -960,7 +1008,8 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                      WHERE id = $1 AND user_id = $2 RETURNING *`,
                     [id, me.id, JSON.stringify({ verdict, reason, at: Date.now() })],
                 );
-                return { job: summary(rows[0] as unknown as JobRow) };
+                const notion = await getNotion(me.id);
+                return { job: summary(rows[0] as unknown as JobRow, notion), ...notion.note };
             },
         },
 
@@ -1051,8 +1100,10 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                         parsed.location ?? null, parsed.canonicalTitle, resumeId],
                 );
                 const open = openQuestions(questions, answers);
+                const notion = await getNotion(me.id);
                 return {
-                    job: summary(rows[0] as unknown as JobRow),
+                    job: summary(rows[0] as unknown as JobRow, notion),
+                    ...notion.note,
                     openQuestions: open,
                     ...(open.length ? { next: `Ask the user these now, one at a time, before prepare_resume or prepare_cover_letter. ${howToAnswer(id)}` } : {}),
                     ...(ban.isBanned ? { warning: `This employer may not allow AI-written applications: ${ban.reason}` } : {}),
@@ -1158,7 +1209,8 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                 const focused = focusResume(resume, analysis.recommendedBlockIds, jobContext);
                 const gaps = await getGaps(me.id, job);
                 const gates = gaps ? [] : getHardEligibilityRequirements(analysis.distilledJob);
-                const earlier = await getEarlierApplications(me.id, job);
+                const notion = await getNotion(me.id);
+                const earlier = await getEarlierApplications(me.id, job, notion);
 
                 return [
                     analysis.distilledJob.isAiBanned
@@ -1167,7 +1219,8 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                     gates.length
                         ? `ASK FIRST: the posting has must-have conditions. Ask the user whether they meet them before writing:\n${gates.map(gate => `- ${gate}`).join('\n')}` : '',
                     earlier.length
-                        ? `APPLIED HERE BEFORE: tell the user about their other applications to this employer. Leave them out of the letter unless the user asks. Dates are when each job was saved.\n${earlier.map(item => `- ${item.position} (${item.status}, ${item.dateAdded})`).join('\n')}` : '',
+                        ? `APPLIED HERE BEFORE: tell the user about their other applications to this employer. Leave them out of the letter unless the user asks. Dates are when each job was saved${earlier.some(item => item.dateApplied) ? ', unless marked applied' : ''}.\n${earlier.map(item => `- ${item.position} (${item.notionStatus ?? item.status}, ${item.dateApplied ? `applied ${item.dateApplied}` : item.dateAdded})`).join('\n')}` : '',
+                    notion.note.notionNote ? `TELL THE USER: ${notion.note.notionNote} The check for earlier applications to this employer may be incomplete.` : '',
                     gaps?.answered,
                     COVER_LETTER_PROMPTS.COVER_LETTER.GENERATE(
                         COVER_LETTER_PROMPTS.COVER_LETTER.STYLE_MODULES[version],

@@ -11,6 +11,7 @@ vi.mock('../../../services/ai/rd/feedbackService', () => ({ RdFeedbackService: {
 vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => s.toast }));
 vi.mock('../../../contexts/UserContext', () => ({ useUser: () => ({ user: s.user, isAdmin: true }) }));
 vi.mock('../../../hooks/useNextGen', () => ({ useNextGen: () => false }));
+vi.mock('../../../services/notionApplicationsService', () => ({ loadNotionApplications: async () => null }));
 vi.mock('./useApplicationNudge', () => ({ useApplicationNudge: () => ({}) }));
 vi.mock('./useUsageLimits', () => ({ useUsageLimits: () => ({ setUsageStats: vi.fn() }) }));
 vi.mock('./useJobManagerHelpers', () => ({ loadInitialJobsAndUsage: s.load }));

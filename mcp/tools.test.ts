@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { pdfFileName, resolveOutputFolder } from './pdfFiles';
 import type { RenderPdfs } from './renderPdf';
 import { getGradePoint } from '../src/modules/grad/utils/gpaUtils';
-import { createTools, type Query } from './tools';
+import { createTools, type LoadApplications, type Query } from './tools';
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -870,5 +870,88 @@ describe('application PDFs', () => {
         expect(pdfFileName('李雷', 'Resume', '..', '\0/')).toBe('李雷-Resume.pdf');
         expect(pdfFileName('', null, '...')).toBe('Document.pdf');
         expect(Buffer.byteLength(pdfFileName('長'.repeat(300), 'Resume', 'x'.repeat(300), '😀 '.repeat(90) + 'é'.repeat(300)))).toBeLessThan(255);
+    });
+});
+
+describe('statuses kept in Notion', () => {
+    const link = (id: number) => `https://jobs.example/view?jobId=${id}`;
+    const row = (id: number, status: string, submitted: string | null = null) =>
+        ({ url: link(id), pageUrl: 'https://notion.example/page', status, submitted, interview: null, decision: null });
+    const load = vi.fn<LoadApplications>();
+    const notion = createTools(query, renderPdfs, load);
+    const ask = async (name: keyof typeof notion, input: unknown = {}) => {
+        const tool = notion[name];
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return await (tool.run as (value: unknown) => Promise<any>)(tool.input.parse(input));
+    };
+    const add = async (id: number, position: string, status = 'saved') =>
+        (await call('save_job', { position, company: 'Metro', posting: POSTING, url: link(id), status })).job.id as string;
+    const stored = async (id: string) => (await query('SELECT status, location FROM jobs WHERE id = $1', [id]))[0];
+
+    beforeEach(() => { load.mockReset(); vi.spyOn(console, 'error').mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('lists, filters and counts by them, only for the account that keeps them', async () => {
+        const planner = await add(1, 'Planner');
+        await add(2, 'Scheduler', 'applied');
+        await add(3, 'Analyst', 'applied');
+        load.mockResolvedValue([row(1, 'Submitted', '2026-01-05'), row(2, 'Screening', '2026-01-02'), row(9, 'Interview')]);
+
+        const applied = await ask('list_jobs', { status: 'applied', limit: 1 });
+        expect(load).toHaveBeenCalledWith(ME);
+        expect(applied.total).toBe(2);
+        expect(applied.jobs).toHaveLength(1);
+        expect((await ask('list_jobs', { status: 'saved' })).total).toBe(0);
+        const { jobs } = await ask('list_jobs', { status: 'interview' });
+        expect(jobs).toMatchObject([{ position: 'Scheduler', status: 'interview', notionStatus: 'Screening', dateApplied: '2026-01-02' }]);
+        expect(await ask('get_job', { id: planner })).toMatchObject({ status: 'applied', notionStatus: 'Submitted', dateApplied: '2026-01-05' });
+        expect(await stored(planner)).toMatchObject({ status: 'saved' });
+    });
+
+    it('counts earlier applications by them', async () => {
+        const id = await add(1, 'Planner');
+        await add(2, 'Submitted one');
+        await add(3, 'Expired unsent', 'applied');
+        await add(4, 'Still to do', 'applied');
+        load.mockResolvedValue([row(2, 'Submitted', '2026-01-05'), row(3, 'Expired'), row(4, 'Next')]);
+        const { earlierApplications } = await ask('get_job', { id });
+        expect(earlierApplications).toMatchObject([{ position: 'Submitted one', status: 'applied', notionStatus: 'Submitted', dateApplied: '2026-01-05' }]);
+        expect(earlierApplications).toHaveLength(1);
+
+        await ask('save_score', { id, job: parsed, result, questions: [] });
+        const instructions = await ask('prepare_cover_letter', { id });
+        expect(instructions).toContain('- Submitted one (Submitted, applied 2026-01-05)');
+        expect(instructions).not.toContain('Expired unsent');
+    });
+
+    it('refuses to change a status kept there, whatever else was passed', async () => {
+        const tracked = await add(1, 'Planner');
+        const other = await add(2, 'Scheduler');
+        load.mockResolvedValue([row(1, 'Submitted')]);
+        await expect(ask('update_job', { id: tracked, status: 'interview', location: 'Elsewhere' })).rejects.toThrow('kept in Notion');
+        await expect(ask('update_job', { id: other, status: 'interview', url: link(1) })).rejects.toThrow('kept in Notion');
+        expect(await stored(tracked)).toEqual({ status: 'saved', location: null });
+        await ask('update_job', { id: tracked, location: 'Elsewhere' });
+        await ask('update_job', { id: other, status: 'interview' });
+        expect(await stored(tracked)).toEqual({ status: 'saved', location: 'Elsewhere' });
+        expect(await stored(other)).toMatchObject({ status: 'interview' });
+    });
+
+    it("says so and uses Navigator's own when Notion can't be reached", async () => {
+        const id = await add(1, 'Planner', 'applied');
+        load.mockRejectedValue(new Error('Notion answered 503'));
+        const listed = await ask('list_jobs', { status: 'applied' });
+        expect(listed).toMatchObject({ total: 1, jobs: [{ status: 'applied' }], notionNote: expect.stringContaining("Couldn't reach Notion") });
+        expect(await ask('get_job', { id })).toMatchObject({ status: 'applied', notionNote: expect.any(String) });
+        expect(await ask('update_job', { id, status: 'offer' })).toMatchObject({ job: { status: 'offer' }, notionNote: expect.any(String) });
+        await ask('save_score', { id, job: parsed, result, questions: [] });
+        expect(await ask('prepare_cover_letter', { id })).toContain("TELL THE USER: Couldn't reach Notion");
+    });
+
+    it('changes nothing for an account that keeps none', async () => {
+        const id = await add(1, 'Planner', 'applied');
+        load.mockResolvedValue(null);
+        expect(await ask('list_jobs')).toEqual(await call('list_jobs'));
+        expect(await ask('get_job', { id })).toEqual(await call('get_job', { id }));
     });
 });

@@ -3,6 +3,7 @@ import type { SavedJob, AppState } from '../../../types';
 import { type UsageStats, type UsageLimitResult } from '../../../services/usageLimits';
 
 import { useJobManager } from '../hooks/useJobManager';
+import type { NotionApplication } from '../../../../api/_lib/notionApplications';
 
 // Define the shape of the context
 interface JobContextType {
@@ -15,6 +16,8 @@ interface JobContextType {
     upgradeModalData: UsageLimitResult | null;
     nudgeJob: SavedJob | null;
     dismissNudge: () => void;
+    /** Notion rows by job ID, for statuses kept there. */
+    notionApplications?: ReadonlyMap<string, NotionApplication>;
 
     // Actions
     setActiveJobId: (id: string | null) => void;
@@ -45,7 +48,7 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         upgradeModalData, nudgeJob, setActiveJobId, handleUpdateJob,
         handleJobCreated, handleDraftApplication, handleDeleteJob,
         handleAnalyzeJob, handlePromoteFromFeed, handleSaveFromFeed,
-        closeUpgradeModal, dismissNudge, checkAndConsumeAnalysis
+        closeUpgradeModal, dismissNudge, checkAndConsumeAnalysis, notionApplications
     } = useJobManager();
 
     const value = React.useMemo(() => ({
@@ -53,14 +56,14 @@ export const JobProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         upgradeModalData, nudgeJob, setActiveJobId, handleUpdateJob,
         handleJobCreated, handleDraftApplication, handleDeleteJob,
         handleAnalyzeJob, handlePromoteFromFeed, handleSaveFromFeed,
-        closeUpgradeModal, dismissNudge, checkAndConsumeAnalysis,
+        closeUpgradeModal, dismissNudge, checkAndConsumeAnalysis, notionApplications,
         showUpgradeModal: !!upgradeModalData,
     }), [
         jobs, activeJobId, activeJob, isLoading, usageStats,
         upgradeModalData, nudgeJob, setActiveJobId, handleUpdateJob,
         handleJobCreated, handleDraftApplication, handleDeleteJob,
         handleAnalyzeJob, handlePromoteFromFeed, handleSaveFromFeed,
-        closeUpgradeModal, dismissNudge, checkAndConsumeAnalysis
+        closeUpgradeModal, dismissNudge, checkAndConsumeAnalysis, notionApplications
     ]);
 
     return (

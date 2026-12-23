@@ -13,6 +13,8 @@ import { useNextGen } from '../../../hooks/useNextGen';
 import { RdFeedbackService } from '../../../services/ai/rd/feedbackService';
 
 import { useApplicationNudge } from './useApplicationNudge';
+import { useNotionApplications } from './useNotionApplications';
+import type { NotionApplication } from '../../../../api/_lib/notionApplications';
 import { useUsageLimits } from './useUsageLimits';
 import { loadInitialJobsAndUsage } from './useJobManagerHelpers';
 import { carryOverUserInput } from '../utils/carryOver';
@@ -26,6 +28,7 @@ export interface UseJobManagerReturn {
     usageStats: UsageStats;
     upgradeModalData: UsageLimitResult | null;
     nudgeJob: SavedJob | null;
+    notionApplications: ReadonlyMap<string, NotionApplication>;
     setActiveJobId: Dispatch<SetStateAction<string | null>>;
     handleUpdateJob: (updatedJob: SavedJob) => Promise<void>;
     handleJobCreated: (newJob: SavedJob) => Promise<boolean>;
@@ -65,8 +68,10 @@ export const useJobManager = (): UseJobManagerReturn => {
         closeUpgradeModal
     } = useUsageLimits(user?.id ?? null, isAdmin);
 
-    // Nudge Logic
-    const { nudgeJob, dismissNudge } = useApplicationNudge(jobs, isLoading);
+    const { notionApplications, notionSettled } = useNotionApplications(user?.id ?? null, jobs);
+
+    // Nudge Logic. It waits for Notion, so a job tracked there doesn't flash a reminder.
+    const { nudgeJob, dismissNudge } = useApplicationNudge(jobs, isLoading || !notionSettled, notionApplications);
 
     // Initial Load Path
     useEffect(() => {
@@ -274,6 +279,7 @@ export const useJobManager = (): UseJobManagerReturn => {
         usageStats,
         upgradeModalData,
         nudgeJob,
+        notionApplications,
         setActiveJobId,
         handleUpdateJob,
         handleJobCreated,

@@ -1,4 +1,6 @@
+import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { useNotionApplications } from '../../modules/job/hooks/useNotionApplications';
 import type { JobAnalysis, SavedJob } from '../../types';
 
 type Row = Record<string, unknown>;
@@ -8,6 +10,8 @@ const db = vi.hoisted(() => ({
     vault: null as unknown, user: 'me' as string | undefined, rows: [] as Row[], offline: false, writes: [] as Row[],
     beforeUpdate: undefined as undefined | (() => void), beforeRead: undefined as undefined | (() => void | Promise<void>),
 }));
+const notionRows = vi.hoisted(() => vi.fn());
+vi.mock('../notionApplicationsService', () => ({ loadNotionApplications: notionRows }));
 vi.mock('./storageCore', () => ({
     getUserId: async () => db.user,
     Vault: {
@@ -236,4 +240,21 @@ it.each([false, true])('keeps a context note, which only this browser has, after
     await settle();
     if (claudeSaved) claude(claudeSaves);
     expect(await reload()).toMatchObject({ contextNotes: 'Mention the move', coverLetter: claudeSaved ? "Claude's letter" : 'Old letter' });
+});
+
+it('never writes a status from Notion to the database', async () => {
+    const url = 'https://jobs.example/?jobId=1';
+    db.rows[0].url = url;
+    notionRows.mockResolvedValue([{ url, pageUrl: 'https://notion.example/page', status: 'Submitted', submitted: '2026-01-05', interview: null, decision: null }]);
+    const job = await load();
+    const jobs = [job];
+    const { result } = renderHook(() => useNotionApplications('me', jobs));
+    await waitFor(() => expect(result.current.notionApplications.get('1')?.status).toBe('Submitted'));
+    expect(job.status).toBe('saved');
+
+    await JobStorage.updateJob({ ...job, coverLetter: 'Edited here' });
+    await settle();
+    expect(db.writes).toHaveLength(1);
+    expect(db.writes[0]).not.toHaveProperty('status');
+    expect(row().status).toBe('saved');
 });
