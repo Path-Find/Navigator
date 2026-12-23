@@ -27,6 +27,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Dated jobs by your own day**: a job saved in the evening showed tomorrow's date in Claude.
 - **Used the skills a job asks for**: letters got the first eight loosely related skills in alphabetical order, so ones like Excel could be left out.
 - **Kept tailored resume text with the job**: it lived only in one browser, so it was missing everywhere else and could disappear when the job changed.
+- **Saved transcripts to your account**: an uploaded transcript stayed in the one browser you used, so it was missing everywhere else. It is now part of your data export and account deletion too.
 - **Fixed joining the waitlist**: entering a new email did nothing, because the form never opened, and it couldn't have saved anyone who wasn't signed in.
 - **Showed sign-in errors on the email step**: a dropped connection looked like nothing had happened.
 - **Made the contact form work**: it said "Message Received" but never sent anything. Messages are now saved, and Claude can read them through the MCP.

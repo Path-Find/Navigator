@@ -11,7 +11,7 @@ import account from '../../api/account';
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
-const USER_TABLES = ['jobs', 'resumes', 'role_models', 'target_jobs', 'user_skills', 'daily_usage', 'feedback', 'rd_modeling_feedback', 'logs'];
+const USER_TABLES = ['jobs', 'resumes', 'transcripts', 'role_models', 'target_jobs', 'user_skills', 'daily_usage', 'feedback', 'rd_modeling_feedback', 'logs'];
 const EMAIL_TABLES = ['contact_messages', 'waitlist'];
 
 let db: PGlite;
@@ -54,6 +54,7 @@ beforeAll(async () => {
         CREATE TABLE neon_auth.verification (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), identifier text, value text);
         CREATE TABLE profiles (id uuid PRIMARY KEY REFERENCES neon_auth."user"(id), full_name text, inbound_email_token text);
         CREATE TABLE resumes (user_id uuid REFERENCES profiles(id) DEFERRABLE INITIALLY DEFERRED, profile_id text, note text, UNIQUE (user_id, profile_id));
+        CREATE TABLE transcripts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES profiles(id) DEFERRABLE INITIALLY DEFERRED, university text, program text, content jsonb NOT NULL);
         CREATE TABLE role_models (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid REFERENCES profiles(id) DEFERRABLE INITIALLY DEFERRED, note text);
         ${owned('jobs', "id uuid PRIMARY KEY DEFAULT gen_random_uuid(), resume_id text, FOREIGN KEY (user_id, resume_id) REFERENCES resumes (user_id, profile_id),")}
         ${owned('target_jobs', 'id uuid PRIMARY KEY DEFAULT gen_random_uuid(), role_model_id uuid REFERENCES role_models(id),')}
@@ -81,6 +82,7 @@ beforeEach(async () => {
         await query('INSERT INTO neon_auth.account ("userId", password) VALUES ($1, $2)', [id, `password-hash-${id}`]);
         await query('INSERT INTO profiles VALUES ($1, $2, $3)', [id, `name of ${id}`, `inbound-secret-${id}`]);
         await query('INSERT INTO resumes VALUES ($1, $2, $3)', [id, 'primary', `resume of ${id}`]);
+        await query('INSERT INTO transcripts (user_id, program, content) VALUES ($1, $2, $3)', [id, 'Planning', JSON.stringify({ note: `transcript of ${id}` })]);
         const [model] = await query('INSERT INTO role_models (user_id, note) VALUES ($1, $2) RETURNING id', [id, `model of ${id}`]);
         const [job] = await query('INSERT INTO jobs (user_id, resume_id, note) VALUES ($1, $2, $3) RETURNING id', [id, 'primary', `job of ${id}`]);
         await query('INSERT INTO target_jobs (user_id, role_model_id) VALUES ($1, $2)', [id, model.id]);
@@ -148,6 +150,7 @@ describe('exporting data', () => {
         const text = JSON.stringify(tables);
         expect(text).toContain(`prompt of ${ME}`);
         expect(text).toContain(`response of ${ME}`);
+        expect(text).toContain(`transcript of ${ME}`);
         expect(text).not.toContain(OTHER);
         expect(text).not.toMatch(/inbound-secret|inbound_email_token|session-token|password/);
     });

@@ -18,6 +18,7 @@ const EXPORT_TABLES = [
     { name: 'profile', from: 'profiles', where: 't.id = $1::uuid' },
     { name: 'jobs', from: 'jobs', where: BY_USER },
     { name: 'resumes', from: 'resumes', where: BY_USER },
+    { name: 'transcripts', from: 'transcripts', where: BY_USER },
     { name: 'role_models', from: 'role_models', where: BY_USER },
     { name: 'target_jobs', from: 'target_jobs', where: BY_USER },
     { name: 'user_skills', from: 'user_skills', where: BY_USER },
@@ -117,6 +118,7 @@ export async function deleteAccount(transaction: Transaction, userId: string): P
         remove('role_models', BY_USER),
         remove('jobs', BY_USER),
         remove('resumes', BY_USER),
+        remove('transcripts', BY_USER),
         // These read the auth user's email, so they run before it is gone.
         remove('contact_messages', BY_EMAIL),
         remove('waitlist', BY_EMAIL),

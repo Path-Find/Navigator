@@ -31,7 +31,7 @@ async function readValue(key: string, raw: string): Promise<unknown> {
     }
 }
 
-/** What only this browser holds, such as transcripts and settings. */
+/** What this browser holds, such as settings and anything not yet synced. */
 async function readBrowserData(): Promise<Record<string, unknown>> {
     const data: Record<string, unknown> = {};
     for (const key of Object.keys(localStorage).filter(k => APP_KEY.test(k))) {
