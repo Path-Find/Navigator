@@ -87,6 +87,7 @@
     },
     "@babel/core": ">=7.29.6",
     "picomatch": ">=4.0.4",
+    "domutils": "^4.1.0",
     "zod": "$zod"
   }
 }
