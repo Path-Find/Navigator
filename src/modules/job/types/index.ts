@@ -52,6 +52,13 @@ export interface CoverLetterVariant {
     styleDescription: string;
 }
 
+/** A requirement the user's evidence doesn't show, and the form answer that settled it, if one has. */
+export interface JobQuestion {
+    requirement: string;
+    question: string;
+    answerId?: string;
+}
+
 export interface JobAnalysis {
     analysisVersion?: number;
     reaction?: { verdict: 'like' | 'pass'; reason?: string; at: number }; // What the user thought of the job, and why
@@ -73,6 +80,7 @@ export interface JobAnalysis {
     tailored?: { summary?: string; bullets?: Record<string, string[]>; counts?: Record<string, number> }; // Only in the database copy; see tailoredText.ts
     internalAnalysis?: string; // New: Private scratchpad for AI "thinking" & logic checks
     selectedAcademicEvidence?: string[]; // Relevant transcript facts selected for downstream writing
+    questions?: JobQuestion[]; // Set through the MCP. Missing on jobs scored without it; answers stay in formAnswers
 }
 
 export interface SavedJob {

@@ -111,7 +111,7 @@ describe('form answers', () => {
         await call('save_form_answers', { answers: [licence] });
         const { job } = await save();
         const outputs = [await call('prepare_scoring', { id: job.id })];
-        await call('save_score', { id: job.id, job: parsed, result });
+        await call('save_score', { id: job.id, job: parsed, result, questions: [] });
         for (const name of ['get_job', 'prepare_resume', 'prepare_cover_letter'] as const) outputs.push(await call(name, { id: job.id }));
         outputs.push(await call('get_profile'), await call('start_interview'), await call('start_interview', { jobId: job.id }));
         for (const output of outputs) expect(JSON.stringify(output)).not.toMatch(/MARKER|formAnswers/);
@@ -129,6 +129,155 @@ describe('form answers', () => {
         await query('DELETE FROM resumes WHERE user_id = $1', [ME]);
         expect(await answers()).toEqual([]);
         await expect(call('save_form_answers', { answers: [licence] })).rejects.toThrow('no resume yet');
+    });
+});
+
+describe('asking about gaps', () => {
+    const gate = 'Valid G licence';
+    const skill = 'Microsoft Access';
+    const asking = {
+        ...parsed,
+        requirements: [
+            ...parsed.requirements,
+            { text: skill, category: 'skill', priority: 'required' },
+            { text: 'French', category: 'skill', priority: 'preferred' },
+        ],
+    };
+    const gateQuestion = { requirement: gate, question: 'Do you hold a G licence?' };
+    const skillQuestion = { requirement: skill, question: 'Have you used Microsoft Access?' };
+    const score = (id: string, questions: object[], job: object = asking) => call('save_score', { id, job, result, questions });
+    const scored = async (questions: object[] = [gateQuestion, skillQuestion]) => {
+        const { job } = await save();
+        return { id: job.id as string, saved: await score(job.id, questions) };
+    };
+    const answer = async (id: string, requirement: string, words = 'Yes') =>
+        (await call('save_form_answers', { jobId: id, answers: [{ question: `About ${requirement}?`, answer: words, settles: [requirement] }] }));
+    const briefs = async (id: string): Promise<string[]> => [await call('prepare_resume', { id }), await call('prepare_cover_letter', { id })];
+    const stored = async () => (await query('SELECT analysis, content FROM jobs, resumes ORDER BY jobs.id, resumes.user_id'));
+
+    it('returns the open ones after scoring, and puts them first before writing', async () => {
+        const { job } = await save();
+        expect(await call('prepare_scoring', { id: job.id })).toContain('get_form_answers');
+        const saved = await score(job.id, [gateQuestion, skillQuestion]);
+        expect(saved.openQuestions).toEqual([gateQuestion, skillQuestion]);
+        expect(saved.next).toContain('before prepare_resume or prepare_cover_letter');
+        for (const brief of await briefs(job.id)) {
+            expect(brief).toMatch(/^ASK FIRST/);
+            expect(brief).toContain(skillQuestion.question);
+            expect(brief).not.toContain('save what they confirm with save_stories');
+        }
+    });
+
+    it('never drops a hard gate that was left out', async () => {
+        const { saved } = await scored([skillQuestion]);
+        expect(saved.openQuestions).toEqual([skillQuestion, { requirement: gate, question: `Do you meet this requirement: ${gate}?` }]);
+    });
+
+    it('refuses preferred, unknown and repeated requirements, and unknown answers', async () => {
+        const { job } = await save();
+        await expect(score(job.id, [{ requirement: 'French', question: 'French?' }])).rejects.toThrow('Not a required');
+        await expect(score(job.id, [{ requirement: 'Forklift', question: 'Forklift?' }])).rejects.toThrow('Not a required');
+        await expect(score(job.id, [skillQuestion, skillQuestion])).rejects.toThrow('listed twice');
+        await expect(score(job.id, [{ ...skillQuestion, answerId: 'made-up' }])).rejects.toThrow('No form answer');
+        expect((await call('get_job', { id: job.id })).score).toBeNull();
+    });
+
+    it('accepts a required skill that is only in requiredSkills', async () => {
+        const { job } = await save();
+        const saved = await score(job.id, [{ requirement: 'Excel', question: 'Excel?' }], { ...parsed, requirements: [], requiredSkills: [{ name: 'Excel', level: 'comfortable' }] });
+        expect(saved.openQuestions).toHaveLength(1);
+    });
+
+    it('does not ask what a saved answer already settles, and shows only that answer', async () => {
+        const { saved: [licence] } = await call('save_form_answers', { answers: [
+            { question: 'Licence?', answer: 'SETTLEDMARKER', note: 'Any employer' },
+            { question: 'Unrelated?', answer: 'UNLINKEDMARKER' },
+        ] });
+        const { id, saved } = await scored([{ ...gateQuestion, answerId: licence.id }, skillQuestion]);
+        expect(saved.openQuestions).toEqual([skillQuestion]);
+        for (const brief of await briefs(id)) {
+            expect(brief).not.toContain(gateQuestion.question);
+            expect(brief).toContain('Answer: SETTLEDMARKER');
+            expect(brief).toContain('Applies: Any employer');
+            expect(brief).not.toContain('UNLINKEDMARKER');
+        }
+        expect(JSON.stringify(await call('get_job', { id }))).not.toContain('SETTLEDMARKER');
+    });
+
+    it('closes a question when it is answered, including with no', async () => {
+        const { id } = await scored();
+        expect((await answer(id, gate)).openQuestions).toEqual([skillQuestion]);
+        expect((await answer(id, ' microsoft access ', 'No')).openQuestions).toEqual([]);
+        for (const brief of await briefs(id)) {
+            expect(brief).not.toContain('ASK FIRST:');
+            expect(brief).toContain(`Requirement: ${skill}\n`);
+            expect(brief).toContain('Answer: No');
+            expect(brief).toContain('never claim what they answered "no" to');
+        }
+    });
+
+    it('reopens a question when its answer is forgotten', async () => {
+        const { id } = await scored([gateQuestion]);
+        const { saved: [{ id: answerId }] } = await answer(id, gate, 'FORGOTMARKER');
+        await call('forget', { id: answerId });
+        for (const brief of await briefs(id)) {
+            expect(brief).toMatch(/^ASK FIRST/);
+            expect(brief).not.toContain('FORGOTMARKER');
+        }
+    });
+
+    it('keeps answers through a rescore, even when the requirement is left out or reworded', async () => {
+        const { id } = await scored();
+        const { saved: [licence] } = await answer(id, gate);
+        await answer(id, skill, 'No');
+        expect(await call('prepare_scoring', { id })).toContain(`- ${gate} [answerId ${licence.id}]`);
+        expect((await score(id, [gateQuestion, skillQuestion])).openQuestions).toEqual([]);
+        expect((await score(id, [])).openQuestions).toEqual([]);
+
+        const reworded = { ...asking, requirements: [{ text: 'G class licence', category: 'hard_gate', priority: 'hard_gate' }] };
+        const again = await score(id, [{ requirement: 'G class licence', question: 'G class?', answerId: licence.id }], reworded);
+        expect(again.openQuestions).toEqual([]);
+        const { questions } = (await call('get_job', { id })).analysis;
+        expect(questions.map((item: { requirement: string }) => item.requirement)).toEqual(['G class licence', skill]);
+    });
+
+    it('keeps both requirements that one answer settled', async () => {
+        const { id } = await scored();
+        const { saved: [{ id: answerId }] } = await call('save_form_answers', { jobId: id, answers: [{ question: 'Both?', answer: 'Yes', settles: [gate, skill] }] });
+        expect((await score(id, [{ ...gateQuestion, answerId }])).openQuestions).toEqual([]);
+        expect((await call('get_job', { id })).analysis.questions).toMatchObject([{ requirement: gate, answerId }, { requirement: skill, answerId }]);
+    });
+
+    it('saves nothing when the job or question is wrong, or the job is not theirs', async () => {
+        const { id } = await scored();
+        await query('INSERT INTO resumes VALUES ($1, $2, $3)', [OTHER, 'primary', JSON.stringify(resume)]);
+        const theirs = '33333333-3333-4333-8333-333333333333';
+        await query("INSERT INTO jobs (id, user_id, analysis) VALUES ($1, $2, $3)", [theirs, OTHER, JSON.stringify({ questions: [gateQuestion] })]);
+        const before = await stored();
+        const licence = { question: 'Licence?', answer: 'Yes', settles: [gate] };
+        await expect(call('save_form_answers', { jobId: theirs, answers: [licence] })).rejects.toThrow('No job with that ID');
+        await expect(call('save_form_answers', { jobId: '44444444-4444-4444-8444-444444444444', answers: [licence] })).rejects.toThrow('No job with that ID');
+        await expect(call('save_form_answers', { jobId: id, answers: [licence, { ...licence, settles: ['Forklift'] }] })).rejects.toThrow('no question for');
+        await expect(call('save_form_answers', { jobId: id, answers: [licence, licence] })).rejects.toThrow('same requirement');
+        await expect(call('save_form_answers', { jobId: id, answers: [{ question: 'Q', answer: 'A' }] })).rejects.toThrow('Pass `settles`');
+        await expect(call('save_form_answers', { answers: [licence] })).rejects.toThrow('Pass jobId');
+        expect(await stored()).toEqual(before);
+    });
+
+    it('asks nothing when there are no gaps', async () => {
+        const { job } = await save();
+        await score(job.id, [], { ...parsed, requirements: [] });
+        for (const brief of await briefs(job.id)) expect(brief).not.toContain('ASK FIRST:');
+    });
+
+    it('treats a job scored without a list as before', async () => {
+        const { id } = await scored();
+        await query("UPDATE jobs SET analysis = analysis - 'questions'");
+        const [tailoring, letter] = await briefs(id);
+        expect(tailoring).not.toContain('ASK FIRST');
+        expect(tailoring).toContain('save what they confirm with save_stories');
+        expect(letter).toMatch(/^ASK FIRST: the posting has must-have conditions/);
+        await expect(answer(id, gate)).rejects.toThrow('no question for');
     });
 });
 
@@ -185,7 +334,7 @@ describe('exact dates', () => {
 
 it('shows earlier applications to the same employer', async () => {
     const { job } = await save();
-    await call('save_score', { id: job.id, job: parsed, result });
+    await call('save_score', { id: job.id, job: parsed, result, questions: [] });
     expect((await call('get_job', { id: job.id })).earlierApplications).toEqual([]);
     expect(await call('prepare_cover_letter', { id: job.id })).not.toContain('APPLIED HERE BEFORE');
 
@@ -201,7 +350,7 @@ it('shows earlier applications to the same employer', async () => {
 
 it('saves writing preferences and gives them to the next letter', async () => {
     const { job } = await save();
-    await call('save_score', { id: job.id, job: parsed, result });
+    await call('save_score', { id: job.id, job: parsed, result, questions: [] });
     await call('save_writing_preferences', { preferences: 'No contractions.' });
     expect((await call('get_profile')).coverLetterPreferences).toBe('No contractions.');
     expect(await call('prepare_cover_letter', { id: job.id })).toContain('No contractions.');
@@ -224,7 +373,7 @@ it('saves, corrects and forgets stories, and gives a letter the ones that fit', 
     await expect(call('save_stories', { stories: [{ id: 'made-up', text: 'x' }] })).rejects.toThrow('No story');
 
     const { job } = await save();
-    await call('save_score', { id: job.id, job: parsed, result });
+    await call('save_score', { id: job.id, job: parsed, result, questions: [] });
     const letter = await call('prepare_cover_letter', { id: job.id });
     expect(letter).toContain('Mapped 40 missing bus stops');
     expect(letter).not.toContain('cafe roster');
@@ -289,7 +438,7 @@ describe('listing and updating', () => {
 it('tailors a resume to one job, and leaves the main resume alone', async () => {
     const { job } = await save();
     await expect(call('prepare_resume', { id: job.id })).rejects.toThrow('Score this job first');
-    await call('save_score', { id: job.id, job: parsed, result });
+    await call('save_score', { id: job.id, job: parsed, result, questions: [] });
     const brief = await call('prepare_resume', { id: job.id });
     for (const part of ['Lead with GIS', 'BLOCK_ID: work-1', 'Valid G licence']) expect(brief).toContain(part);
 
@@ -298,7 +447,7 @@ it('tailors a resume to one job, and leaves the main resume alone', async () => 
     const kept = { summary: 'Planner who maps.', bullets: { 'work-1': ['Mapped routes'], 'work-2': ['Served riders'] } };
     const analysis = async () => (await call('get_job', { id: job.id })).analysis;
     expect(await analysis()).toMatchObject({ compatibilityScore: 72, recommendedBlockIds: ['work-1', 'work-2'], tailored: kept });
-    await call('save_score', { id: job.id, job: parsed, result });
+    await call('save_score', { id: job.id, job: parsed, result, questions: [] });
     expect((await analysis()).tailored).toEqual(kept);
 
     expect((await call('get_profile')).resumes[0].blocks).toEqual(resume.blocks);
@@ -311,7 +460,7 @@ it('gives a letter every entry picked for the job, and never offers the summary 
     await query('UPDATE resumes SET content = $1', [JSON.stringify({ ...resume, blocks: [...resume.blocks, ...extras, garden] })]);
     await query("INSERT INTO user_skills VALUES ($1, 'QuickBooks', 'comfortable', '')", [ME]);
     const { job } = await save();
-    await call('save_score', { id: job.id, job: parsed, result: { ...result, recommendedBlockIds: ['sum', ...extras.map(extra => extra.id), 'garden'] } });
+    await call('save_score', { id: job.id, job: parsed, questions: [], result: { ...result, recommendedBlockIds: ['sum', ...extras.map(extra => extra.id), 'garden'] } });
 
     const letter = await call('prepare_cover_letter', { id: job.id });
     for (const id of [...extras.map(extra => extra.id), 'garden']) expect(letter).toContain(`BLOCK_ID: ${id}\n`);
@@ -344,7 +493,7 @@ describe('scoring', () => {
 
     it('stores a score in the shape the app reads and clears the unscored marker', async () => {
         const { job } = await save();
-        await call('save_score', { id: job.id, job: parsed, result });
+        await call('save_score', { id: job.id, job: parsed, result, questions: [] });
         const full = await call('get_job', { id: job.id });
         expect(full.score).toBe(72);
         expect(full.analysis.awaitingClaude).toBeUndefined();
@@ -354,13 +503,13 @@ describe('scoring', () => {
 
     it('keeps an applied job applied, and accepts a score of 0', async () => {
         const { job } = await save({ status: 'applied' });
-        await call('save_score', { id: job.id, job: parsed, result: { ...result, compatibilityScore: 0 } });
+        await call('save_score', { id: job.id, job: parsed, questions: [], result: { ...result, compatibilityScore: 0 } });
         expect(await call('get_job', { id: job.id })).toMatchObject({ status: 'applied', score: 0 });
     });
 
     it('warns when the posting bans AI-written applications', async () => {
         const { job } = await save({ posting: `${POSTING}\nDo not use AI to write your application.` });
-        expect((await call('save_score', { id: job.id, job: parsed, result })).warning).toContain('may not allow AI');
+        expect((await call('save_score', { id: job.id, job: parsed, result, questions: [] })).warning).toContain('may not allow AI');
         expect(await call('prepare_cover_letter', { id: job.id })).toMatch(/^STOP/);
     });
 });
@@ -418,7 +567,7 @@ describe('learning what the user wants', () => {
     it('keeps reactions through a rescore and uses them, with the facts, for the next job', async () => {
         const { job } = await save();
         await call('react_to_job', { id: job.id, verdict: 'pass', reason: 'Too much driving' });
-        await call('save_score', { id: job.id, job: parsed, result, interest: { level: 'low', reason: 'Lots of driving' } });
+        await call('save_score', { id: job.id, job: parsed, result, questions: [], interest: { level: 'low', reason: 'Lots of driving' } });
         expect((await call('list_jobs')).jobs).toMatchObject([{ reaction: 'pass', interest: 'low', score: 72 }]);
         expect((await call('get_profile')).jobReactions).toMatchObject([{ verdict: 'pass', company: 'Metro', reason: 'Too much driving' }]);
 
@@ -440,7 +589,7 @@ it('scores and drafts when the database has no transcripts table', async () => {
     try {
         const { job } = await save();
         await call('prepare_scoring', { id: job.id });
-        await call('save_score', { id: job.id, job: parsed, result });
+        await call('save_score', { id: job.id, job: parsed, result, questions: [] });
         expect(await call('prepare_cover_letter', { id: job.id })).toContain('Mapped bus routes');
     } finally {
         await db.exec('ALTER TABLE transcripts_away RENAME TO transcripts');
@@ -455,7 +604,7 @@ describe('cover letters', () => {
 
     it('asks about must-have conditions and uses only the recommended experience', async () => {
         const { job } = await save();
-        await call('save_score', { id: job.id, job: parsed, result });
+        await call('save_score', { id: job.id, job: parsed, result, questions: [] });
         const brief = await call('prepare_cover_letter', { id: job.id, notes: 'Mention my move to Toronto' });
         expect(brief).toMatch(/^ASK FIRST/);
         expect(brief).toContain('Mapped bus routes with GIS');
@@ -466,7 +615,7 @@ describe('cover letters', () => {
 
     it('adds the greeting and sign-off, and will not overwrite a letter unless told to', async () => {
         const { job } = await save();
-        await call('save_score', { id: job.id, job: parsed, result });
+        await call('save_score', { id: job.id, job: parsed, result, questions: [] });
         const review = { decision: 'Strong', feedback: ['Clear'] };
         const { coverLetter } = await call('save_cover_letter', { id: job.id, text: 'I plan routes.', review });
         expect(coverLetter).toBe('Dear Dana Smith,\n\nI plan routes.\n\nSincerely,\nSam Lee');
@@ -495,7 +644,7 @@ describe('application PDFs', () => {
     const ready = async (): Promise<string> => {
         await call('save_contact_details', { email: 'sam@example.com', phone: '555-0100' });
         const { job: { id } } = await save();
-        await call('save_score', { id, job: parsed, result });
+        await call('save_score', { id, job: parsed, result, questions: [] });
         await call('save_tailored_resume', { id, summary: 'Route planner.', entries: [{ id: 'work-1', bullets: ['Mapped 40 routes'] }] });
         await call('save_cover_letter', { id, text: 'I plan routes.' });
         return id;
@@ -533,7 +682,7 @@ describe('application PDFs', () => {
 
     it('says what is missing before starting Chrome', async () => {
         const { job: { id } } = await save();
-        await call('save_score', { id, job: parsed, result });
+        await call('save_score', { id, job: parsed, result, questions: [] });
         await expect(call('save_application_pdfs', { id, folder, files: 'resume' })).rejects.toThrow('no tailored resume');
         await expect(call('save_application_pdfs', { id, folder, files: 'letter' })).rejects.toThrow('no cover letter');
         await call('save_cover_letter', { id, text: 'I plan routes.' });

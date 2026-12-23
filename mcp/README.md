@@ -23,14 +23,14 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 | `start_interview` | Gives Claude the questions to ask and what it already knows, so you can just talk. Also a command: `/mcp__navigator__interview` |
 | `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews |
 | `save_resume_entries` | Adds resume entries or changes existing ones, including exact start and end dates for forms, which are never printed |
-| `get_form_answers`, `save_form_answers` | Reads or saves your answers to standard application-form questions. They stay out of `get_profile` and every AI prompt |
+| `get_form_answers`, `save_form_answers` | Reads or saves your answers to standard application-form questions. They stay out of `get_profile`; Claude sees one in a job's resume or letter instructions only when it answers that job's question |
 | `save_writing_preferences` | Sets how you want your cover letters written, the same box as in Settings |
 | `save_contact_details` | Sets the phone, email or website at the top of the resume |
 | `list_contact_messages` | Reads messages sent through the contact form |
 | `react_to_job` | Records that you like or are passing on a job, and why |
 | `list_jobs`, `get_job` | Finds and reads saved jobs, with your earlier applications to the same employer |
 | `save_job`, `update_job` | Saves a posting (no duplicates) or changes its status and details |
-| `prepare_scoring`, `save_score` | Gives Claude the scoring rules and evidence, then stores the score |
+| `prepare_scoring`, `save_score` | Gives Claude the scoring rules and evidence, then stores the score and the job's gaps: must-haves and required things your evidence doesn't show. Claude asks about them right away, and saved form answers settle the ones they cover |
 | `prepare_resume`, `save_tailored_resume` | Gives Claude the job and your evidence, then stores a version of your resume for that job. Your main resume stays as it is |
 | `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, then stores the letter |
 | `save_application_pdfs` | Saves a job's tailored resume and cover letter as PDF files in a folder you choose, the same as the app's Download button. Needs Google Chrome |
