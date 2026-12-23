@@ -15,6 +15,7 @@ import {
     deriveCoverLetterSignals,
     detectAiBan,
     finalizeCoverLetterOutput,
+    findEducationRequirements,
     formatParsedJobContext,
     getHardEligibilityRequirements,
     normalizeJobRequirements,
@@ -983,6 +984,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                     applicationDeadline: null,
                     keySkills: [],
                     coreResponsibilities: [cleaned],
+                    requirements: findEducationRequirements(cleaned),
                 });
                 if (!evidence.hasGrounding) throw new Error('Navigator has no resume to score against. Add one in the app first.');
                 const asked = job.analysis?.questions ?? [];

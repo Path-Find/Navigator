@@ -95,6 +95,35 @@ const matchesCourseRequirement = (courseText: string, requirements: RequirementI
     });
 };
 
+// Words in an education requirement that don't name a subject: "related field" must not match "Field Methods".
+const GENERIC_EDUCATION_WORDS = new Set(`academic accredited advanced and any are area asset bachelor bachelors candidate candidates certificate college combination
+    complete completed completing completion course courses coursework current currently degree degrees diploma diplomas discipline education enrolled enrollment
+    enrolment equivalent field fields for four graduate from has have high higher include includes including institution knowledge least level major master masters minimum must
+    one other post postgraduate preferably program programme programs progress pursuing recognized related relevant required requirement requires school secondary
+    similar some strong studies study subject such successful the their this three toward towards two undergraduate university will with working year years`.split(/\s+/));
+
+const EDUCATION_ASK = /\bcoursework\b|\b(?:completed|relevant|related|university|college) courses?\b|(?:^|[^g] )courses in\b|\bdegrees?\b(?! of\b)|\bdiplomas?\b|\bbachelor|\bmaster['\u2019]?s\b|\bpost-?secondary\b|\bfield of study\b|\bcurrently enrol/i;
+
+/** The subject an education requirement names, or an empty string for one like "Bachelor's degree or equivalent". */
+const educationSubject = (requirement: RequirementInput): string => normalizeForContextMatch(requirementText(requirement)
+    .split(/,|\b(?:and|with|plus)\b/i)
+    // "and 5 years of project management experience" says nothing about what to have studied.
+    .filter(part => EDUCATION_ASK.test(part) || !/\b(?:experience|years?|skills?|ability|knowledge)\b/i.test(part))
+    .join(' '))
+    .split(' ')
+    .filter(word => word.length > 2 && !GENERIC_EDUCATION_WORDS.has(word))
+    .join(' ');
+
+/** Asks for courses themselves, or for studies still under way, so a degree on the resume doesn't answer it. */
+const ASKS_FOR_COURSES = /\bcourse(?:s|work)?\b|\bcurrently enrol|\bpursuing\b|\bin progress\b|\bworking towards?\b/i;
+
+/** The sentences of a posting that ask for education, for use before the posting has been parsed. */
+export const findEducationRequirements = (posting: string): JobRequirement[] => posting
+    .replace(/([a-z]{3}|\))\.\s+/g, '$1\n')
+    .split(/\n|;|\u2022/)
+    .filter(sentence => EDUCATION_ASK.test(sentence))
+    .map(text => ({ text: text.trim(), category: 'education', priority: 'required' }));
+
 const REQUIREMENT_CATEGORIES = new Set<JobRequirement['category']>([
     'skill', 'education', 'coursework', 'experience', 'hard_gate', 'other'
 ]);
@@ -250,10 +279,20 @@ export const buildJobCandidateContext = (
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
-    const isAcademicOrEarlyCareerRole = /student|intern|co-?op|new grad|graduate|entry[- ]level|junior/.test(roleText);
+    // Whole words, or "internal teams" and "cooperation" would read as student jobs.
+    const isAcademicOrEarlyCareerRole = /student|\bintern(?:s|ships?)?\b|\bco-?ops?\b|new grad|\bgraduates?\b(?! (?:degree|diploma|program|studies))|entry[- ]level|junior/.test(roleText);
 
-    if (transcript && (courseworkRequirements.length || isAcademicOrEarlyCareerRole)) {
-        const courseMatchRequirements = courseworkRequirements.length ? courseworkRequirements : [jobSkillText];
+    // Courses can also show education the resume doesn't, but only in the subject the posting names.
+    const educationForCourses = educationRequirements.filter(requirement => ASKS_FOR_COURSES.test(requirement.text)
+        || !educationBlocks.some(block => matchesContextRequirement(block, [educationSubject(requirement)])));
+    const educationSubjects = educationForCourses.map(educationSubject).filter(Boolean);
+    const courseMatchRequirements: RequirementInput[] = courseworkRequirements.length ? courseworkRequirements
+        : isAcademicOrEarlyCareerRole ? [jobSkillText]
+            : educationSubjects.length ? educationSubjects
+                // "Relevant coursework" or "currently pursuing a degree": relevant means relevant to the job.
+                : educationRequirements.some(requirement => ASKS_FOR_COURSES.test(requirement.text)) ? [jobSkillText] : [];
+
+    if (transcript && courseMatchRequirements.length) {
         const matchingCourses = transcript.semesters
             .flatMap(semester => semester.courses)
             .filter(course => matchesCourseRequirement(`${course.code} ${course.title}`, courseMatchRequirements))
@@ -277,10 +316,10 @@ export const buildJobCandidateContext = (
         const programText = [transcript.credentialType, transcript.program, transcript.university]
             .filter(Boolean)
             .join(' at ');
-        if (programText && (educationRequirements.length
-            ? matchesContextRequirement(programText, educationRequirements)
-            : Boolean(transcript.program))) {
-            academicEvidence.push(programText);
+        if (programText && ((isAcademicOrEarlyCareerRole && transcript.program)
+            || matchesContextRequirement(programText, educationRequirements))) {
+            const unfinished = transcript.semesters.some(semester => semester.courses.some(course => getCourseCompletionStatus(course) === 'upcoming'));
+            academicEvidence.push(unfinished ? `${programText} (some courses not yet completed)` : programText);
         }
     }
 

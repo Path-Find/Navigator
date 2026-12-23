@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DistilledJob } from '../../types';
-import { buildJobCandidateContext, detectAiBan, normalizeJobRequirements, preCleanJobText } from './jobContext';
+import type { DistilledJob, ResumeProfile, Transcript } from '../../types';
+import { buildJobCandidateContext, detectAiBan, findEducationRequirements, normalizeJobRequirements, preCleanJobText } from './jobContext';
 
 describe('preCleanJobText', () => {
     it('keeps duties and long paragraphs that mention email, logos or a link', () => {
@@ -48,4 +48,40 @@ it('does not match a skill on a generic word', () => {
     const { prompt } = buildJobCandidateContext([], ['Inventory Management', 'Retail Operations', 'Microsoft Excel'].map(skill), null, job);
     expect(prompt).toContain('Microsoft Excel');
     expect(prompt).not.toMatch(/Inventory|Retail/);
+});
+
+describe('courses for a posting that asks for education', () => {
+    const transcript: Transcript = {
+        id: 't', university: 'Example University', program: 'Geography', dateUploaded: 1,
+        semesters: [{ term: 'Fall', year: 2024, courses: [
+            { code: 'STAT 200', title: 'Applied Statistics', credits: 3, grade: 'A' },
+            { code: 'STAT 300', title: 'Spatial Statistics', credits: 3, grade: '' },
+            { code: 'STAT 100', title: 'Intro Statistics', credits: 3, grade: 'W' },
+            { code: 'GEOG 210', title: 'Field Methods', credits: 3, grade: 'B' },
+        ] }],
+    };
+    const resume: ResumeProfile = { id: 'r', name: 'Resume', blocks: [
+        { id: 'e', type: 'education', title: 'Bachelor of Geography', organization: 'Example University', dateRange: '2025', bullets: [], isVisible: true },
+    ] };
+    const evidence = (text: string) => buildJobCandidateContext([resume], [], transcript, {
+        roleTitle: 'Senior Analyst', companyName: 'City', applicationDeadline: null, keySkills: ['Statistics'], coreResponsibilities: ['Work with internal teams'],
+        requirements: [{ text, category: 'education', priority: 'required' }],
+    }).academicEvidence;
+
+    it('shows the ones in the subject it names, and labels unfinished ones', () => {
+        expect(evidence("Bachelor's degree in statistics or a related field")).toEqual([
+            'Applied Statistics (STAT 200) — A', 'Upcoming coursework (not yet completed): Spatial Statistics (STAT 300)',
+        ]);
+    });
+
+    it.each(["Bachelor's degree or equivalent", 'Degree in geography or a related field', 'High school diploma'])('adds none for: %s', text => {
+        expect(evidence(text).filter(item => /\d{3}/.test(item))).toEqual([]);
+    });
+
+    it('finds the education a posting asks for and nothing else', () => {
+        expect(findEducationRequirements([
+            'We offer training courses in safety.', 'Of course, a high degree of accuracy matters.', '5 years of planning experience.',
+            'Completed courses in GIS are an asset. You will lead reviews.', '• Post-secondary education in planning and 5 years of transit experience',
+        ].join('\n')).map(item => item.text)).toEqual(['Completed courses in GIS are an asset', 'Post-secondary education in planning and 5 years of transit experience']);
+    });
 });

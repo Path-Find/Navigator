@@ -710,7 +710,6 @@ describe('courses', () => {
 
     it('reaches scoring and letters: completed, not finished yet, and never a withdrawn one', async () => {
         await call('save_courses', { terms: [fall], university: 'Example University', program: 'Planning' });
-        // Scoring looks at courses only for student and early-career postings.
         const { job: { id } } = await save({ position: 'Transit Planning Intern' });
         const job = { ...parsed, roleTitle: 'Transit Planning Intern', requirements: [{ text: 'Coursework in transit planning', category: 'coursework', priority: 'required' }] };
         await call('save_score', { id, job, result, questions: [] });
@@ -719,6 +718,26 @@ describe('courses', () => {
             expect(brief).toContain('Upcoming coursework (not yet completed): Transit Mapping (PLAN 150)');
             expect(brief).not.toContain('Transit History');
         }
+    });
+
+    it('reach scoring for any posting that asks for education they show, and no other', async () => {
+        await call('save_courses', { terms: [fall], university: 'Example University', program: 'Planning' });
+        const brief = async (posting: string) => {
+            const { job: { id } } = await save({ position: 'Senior Transit Planner', company: posting.slice(-40), posting });
+            return await call('prepare_scoring', { id }) as string;
+        };
+        const duties = 'Senior Transit Planner\nLead transit planning with internal teams, in cooperation with the region, to a high degree of accuracy.';
+        for (const ask of ['Degree in transit planning or a related field.', 'Four-year degree in transit planning and related experience.', 'Relevant coursework is an asset.', 'Currently pursuing a degree in transit planning.']) {
+            const text = await brief(`${duties}\n${ask}`);
+            expect(text).toMatch(/Transit Planning \(PLAN 101\)/);
+            expect(text).toContain('Upcoming coursework (not yet completed): Transit Mapping (PLAN 150)');
+            expect(text).not.toContain('Transit History');
+        }
+        for (const none of ['Ten years of experience.', "Bachelor's degree or equivalent.", 'Degree in accounting and 5 years of transit planning experience.',
+            'Degree in accounting and strong business development skills.', 'Undergraduate degree in accounting.']) {
+            expect(await brief(`${duties}\n${none}`)).not.toContain('PLAN 1');
+        }
+        expect(await brief('Transit Planning Intern\nMust be currently enrolled in a post-secondary program.')).toContain('- Planning at Example University (some courses not yet completed)');
     });
 });
 
