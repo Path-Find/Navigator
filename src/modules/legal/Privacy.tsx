@@ -195,7 +195,7 @@ export const Privacy: React.FC = () => {
                                             <strong>Manual Deletion:</strong> You can delete specific resumes or data points at any time through the application interface.
                                         </p>
                                         <p>
-                                            <strong>Account Deletion:</strong> If you choose to delete your account, all your personal data, resumes, and history will be cryptographically erased from our active databases. Some non-identifiable aggregate data may be retained for analytical purposes.
+                                            <strong>Account Deletion:</strong> If you choose to delete your account, all your personal data, resumes, and history will be permanently deleted from our active databases. Some non-identifiable aggregate data may be retained for analytical purposes.
                                         </p>
                                     </div>
                                 </section>

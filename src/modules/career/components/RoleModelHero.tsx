@@ -127,7 +127,7 @@ export const RoleModelHero: React.FC<RoleModelHeroProps> = ({
 
                             <div className="mt-8 pt-8 border-t border-neutral-100 dark:border-neutral-800/50">
                                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-neutral-400 text-center">
-                                    Private & Secure: Personal data is never stored
+                                    Private & Secure: Your data is never sold
                                 </p>
                             </div>
                         </div>
