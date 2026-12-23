@@ -1,6 +1,6 @@
 import { getUserFriendlyError } from '../../utils/errorMessages';
 import React from 'react';
-import { Lock, Star, Puzzle, Mail, Activity, ArrowRight, User as UserIcon } from 'lucide-react';
+import { Lock, Star, Puzzle, Mail, Activity, ArrowRight, Download, Trash2, User as UserIcon } from 'lucide-react';
 import { ROUTES } from '../../constants';
 import { useToast } from '../../contexts/ToastContext';
 import { useUser } from '../../contexts/UserContext';
@@ -10,6 +10,8 @@ import { Button } from '../../components/ui/Button';
 import { SharedPageLayout } from '../../components/common/SharedPageLayout';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useNavigate } from 'react-router';
+import { exportMyData } from '../../services/accountService';
+import { DeleteAccountDialog } from './components/DeleteAccountDialog';
 
 export const SettingsPage: React.FC = () => {
     const { user, userTier, isTester, isAdmin, simulatedTier, fullName, updateProfile } = useUser();
@@ -25,6 +27,19 @@ export const SettingsPage: React.FC = () => {
         const trimmed = nameInput.trim();
         if (trimmed !== (fullName || '')) {
             updateProfile({ full_name: trimmed }).catch(() => showError('Failed to save name.'));
+        }
+    };
+
+    const [isExporting, setIsExporting] = React.useState(false);
+
+    const handleExport = async () => {
+        setIsExporting(true);
+        try {
+            await exportMyData();
+        } catch (error) {
+            showError(getUserFriendlyError(error));
+        } finally {
+            setIsExporting(false);
         }
     };
 
@@ -102,6 +117,32 @@ export const SettingsPage: React.FC = () => {
                             >
                                 Change Password
                             </Button>
+                            {user && (
+                                <>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={handleExport}
+                                        loading={isExporting}
+                                        icon={<Download className="w-3.5 h-3.5" />}
+                                        className="!px-0 !justify-start !text-neutral-500 hover:!text-neutral-600 dark:hover:!text-neutral-400 transition-colors"
+                                    >
+                                        Export my data
+                                    </Button>
+                                    <DeleteAccountDialog
+                                        trigger={
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                icon={<Trash2 className="w-3.5 h-3.5" />}
+                                                className="!px-0 !justify-start !text-red-600 hover:!text-red-700 dark:hover:!text-red-400 transition-colors"
+                                            >
+                                                Delete my account
+                                            </Button>
+                                        }
+                                    />
+                                </>
+                            )}
                         </div>
 
                     </div>
