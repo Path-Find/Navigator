@@ -70,6 +70,17 @@ it('saves contact details without touching the rest of the resume', async () => 
     await expect(call('save_contact_details', { email: 'nope' })).rejects.toThrow();
 });
 
+it('saves writing preferences and gives them to the next letter', async () => {
+    const { job } = await save();
+    await call('save_score', { id: job.id, job: parsed, result });
+    await call('save_writing_preferences', { preferences: 'No contractions.' });
+    expect((await call('get_profile')).coverLetterPreferences).toBe('No contractions.');
+    expect(await call('prepare_cover_letter', { id: job.id })).toContain('No contractions.');
+    await call('save_writing_preferences', { preferences: '' });
+    expect((await call('get_profile')).coverLetterPreferences).toBeNull();
+    await expect(call('save_writing_preferences', { preferences: 'x'.repeat(1001) })).rejects.toThrow();
+});
+
 it('saves, corrects and forgets stories, and gives a letter the ones that fit', async () => {
     const { saved } = await call('save_stories', { stories: [
         { text: 'Rebuilt the cafe roster after two people quit', tags: ['scheduling'] },

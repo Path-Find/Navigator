@@ -23,6 +23,7 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 | `start_interview` | Gives Claude the questions to ask and what it already knows, so you can just talk. Also a command: `/mcp__navigator__interview` |
 | `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews |
 | `save_resume_entries` | Adds resume entries or changes existing ones |
+| `save_writing_preferences` | Sets how you want your cover letters written, the same box as in Settings |
 | `save_contact_details` | Sets the phone, email or website at the top of the resume |
 | `list_contact_messages` | Reads messages sent through the contact form |
 | `react_to_job` | Records that you like or are passing on a job, and why |
