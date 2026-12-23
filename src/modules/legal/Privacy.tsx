@@ -126,7 +126,7 @@ export const Privacy: React.FC = () => {
                 <div className="relative max-w-3xl mx-auto">
                     <div className="relative z-10">
                         <p className="text-sm font-medium text-neutral-400 dark:text-neutral-500 mb-4 uppercase tracking-widest">
-                            Effective Date: August 24, 2026
+                            Effective Date: December 22, 2026
                         </p>
 
                         <div className="prose prose-neutral dark:prose-invert prose-lg md:prose-xl prose-headings:font-black prose-headings:tracking-tight prose-a:text-emerald-600 dark:prose-a:text-emerald-400 prose-a:no-underline hover:prose-a:underline">
@@ -141,7 +141,7 @@ export const Privacy: React.FC = () => {
                                     </h3>
                                     <div className="space-y-6">
                                         <p>
-                                            <strong>Account Information:</strong> When you create an account, we collect your name, email address, and authentication credentials. We use Supabase for secure authentication and data management.
+                                            <strong>Account Information:</strong> When you create an account, we collect your name, email address, and authentication credentials. We use Neon for secure authentication and data management.
                                         </p>
                                         <p>
                                             <strong>User Content:</strong> We store the resumes, job descriptions, transcripts, and career goals you upload or generate. This data is associated with your account and is protected by Row Level Security (RLS) and encryption at rest.
@@ -150,7 +150,7 @@ export const Privacy: React.FC = () => {
                                             <strong>Usage Data:</strong> We collect non-identifiable usage patterns, such as features used, time spent, and engagement with new designs. This data helps us prioritize improvements and ensure the tool remains intuitive.
                                         </p>
                                         <p>
-                                            <strong>AI Quality and Safety Logs:</strong> Navigator and Google may process AI prompts and responses. Google AI Studio logging is currently enabled during active product testing and may retain these interactions for up to 55 days. Navigator does not routinely review these logs; we access them case-by-case when needed for a support request, complaint, refund, quality investigation, or abuse report. Do not submit information you are not comfortable sending to Google Gemini.
+                                            <strong>AI Quality and Safety Logs:</strong> Navigator keeps a record of AI prompts and responses in its own database. Google processes them to provide the Gemini API and may keep them for a limited time to detect abuse. Optional request logging in Google AI Studio is turned off. Navigator does not routinely review these records; we access them case-by-case when needed for a support request, complaint, refund, quality investigation, or abuse report. Do not submit information you are not comfortable sending to Google Gemini.
                                         </p>
                                     </div>
                                 </section>
@@ -178,7 +178,7 @@ export const Privacy: React.FC = () => {
                                             </li>
                                         </ul>
                                         <p>
-                                            <strong>AI Processing:</strong> Navigator uses Google&apos;s Gemini API. The content you submit may include resumes, job descriptions, and other career information. It is <strong>not used to train Google&apos;s global models</strong> under the API terms we use, but current Google AI Studio logging may retain prompts and responses for up to 55 days. We review Navigator logs only when needed for support, complaints, refunds, quality investigations, or abuse reports.
+                                            <strong>AI Processing:</strong> Navigator uses Google&apos;s Gemini API. The content you submit may include resumes, job descriptions, and other career information. It is <strong>not used to train Google&apos;s global models</strong> under the API terms we use, but Google may keep prompts and responses for a limited time to detect abuse. We review Navigator logs only when needed for support, complaints, refunds, quality investigations, or abuse reports.
                                         </p>
                                     </div>
                                 </section>
@@ -211,7 +211,7 @@ export const Privacy: React.FC = () => {
                                         <ul className="list-none space-y-4 pl-0">
                                             <li className="flex gap-4">
                                                 <div className="mt-2.5 w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                                                <span><strong>Sub-processors:</strong> Essential service providers like Supabase (Database/Auth) and Google Cloud (AI Analysis).</span>
+                                                <span><strong>Sub-processors:</strong> Essential service providers like Neon (Database/Auth) and Google Cloud (AI Analysis).</span>
                                             </li>
                                             <li className="flex gap-4">
                                                 <div className="mt-2.5 w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
@@ -279,7 +279,7 @@ export const Privacy: React.FC = () => {
 
                 <div className="mt-20 pt-12 border-t border-neutral-100 dark:border-neutral-800 text-center">
                     <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                        Last Updated: February 2026
+                        Last Updated: December 2026
                     </p>
                 </div>
             </div>

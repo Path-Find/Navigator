@@ -97,6 +97,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Changed
 
+- **Updated the privacy page**: it now names Neon as the database provider and says Google AI Studio logging is off.
 - **Exact match scores are now a Pro feature**: Free and Plus see the label, such as Strong or Fair.
 - **Improved adaptive Skills scenarios**: follow-up questions now target earlier weaknesses without repeating the same setting or crisis.
 - **Reduced Skills interview page height**: removed the duplicate viewport reservation so the conversation and answer box fit more naturally on screen.
