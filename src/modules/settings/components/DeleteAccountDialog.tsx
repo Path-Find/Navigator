@@ -29,8 +29,11 @@ export const DeleteAccountDialog: React.FC<DeleteAccountDialogProps> = ({ trigge
             await deleteMyAccount();
             window.location.href = '/';
         } catch (error) {
-            showError(getUserFriendlyError(error));
+            // Closed first: the overlay would otherwise cover the error message.
+            setIsOpen(false);
+            setTyped('');
             setIsDeleting(false);
+            showError(getUserFriendlyError(error));
         }
     };
 

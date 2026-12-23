@@ -3,7 +3,7 @@ import { Vault } from './storage/storageCore';
 import { withTimeout } from '../utils/promiseUtils';
 
 // The app's own browser keys. `jobfit_*` is left out: it holds encryption seeds and API keys.
-const APP_KEY = /^(navigator[_:]|NAVIGATOR_|onboarding_state$|nav_device_id$)/;
+const APP_KEY = /^(navigator[_:]|NAVIGATOR_|onboarding_state$|nav_device_id$|skillQuestions_cache)/;
 const VAULT_VALUE = /^[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/;
 const SECURE_DB = 'JobFitSecureStorage';
 
@@ -63,7 +63,8 @@ export async function exportMyData(): Promise<void> {
     link.href = url;
     link.download = `navigator-data-${exportedAt.slice(0, 10)}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    // Revoking straight away can cancel the download in some browsers.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export async function deleteMyAccount(): Promise<void> {

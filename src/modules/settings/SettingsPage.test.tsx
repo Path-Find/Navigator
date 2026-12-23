@@ -87,6 +87,7 @@ describe('account settings', () => {
         fireEvent.click(confirm());
 
         await waitFor(() => expect(mocks.showError).toHaveBeenCalledWith('Unable to delete your account. Please try again.'));
+        expect(screen.queryByRole('dialog')).toBeNull();
         expect(store.size).toBe(3);
         expect(mocks.signOut).not.toHaveBeenCalled();
         expect(window.location.href).toBe('/settings');

@@ -67,12 +67,16 @@ export async function exportPage(
     while (table < EXPORT_TABLES.length) {
         const { name, from, where, key = ANY_KEY } = EXPORT_TABLES[table];
         // The first row always comes back, however large, so paging can't stall.
+        // Keys are picked before rows are built, so Postgres only reads this page's rows in full.
         const rows = await query(
-            `WITH batch AS (
-                SELECT to_jsonb(t) - 'inbound_email_token' - 'password' AS item, (${key}) COLLATE "C" AS sort_key
+            `WITH picked AS (
+                SELECT t.ctid AS row_id, (${key}) COLLATE "C" AS sort_key
                 FROM ${from} t
                 WHERE ${where} AND (${key}) COLLATE "C" > $2::text
                 ORDER BY sort_key LIMIT ${PAGE_ROWS}
+            ), batch AS (
+                SELECT to_jsonb(t) - 'inbound_email_token' - 'password' AS item, picked.sort_key
+                FROM picked JOIN ${from} t ON t.ctid = picked.row_id
             ), sized AS (
                 SELECT item, sort_key, octet_length(item::text) AS size,
                        sum(octet_length(item::text)) OVER (ORDER BY sort_key) AS total
