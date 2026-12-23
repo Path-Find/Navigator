@@ -92,8 +92,10 @@ it('saves writing preferences and gives them to the next letter', async () => {
     await call('save_writing_preferences', { preferences: 'No contractions.' });
     expect((await call('get_profile')).coverLetterPreferences).toBe('No contractions.');
     expect(await call('prepare_cover_letter', { id: job.id })).toContain('No contractions.');
+    expect(await call('prepare_cover_letter', { id: job.id })).toContain('counts here are defaults');
     await call('save_writing_preferences', { preferences: '' });
     expect((await call('get_profile')).coverLetterPreferences).toBeNull();
+    expect(await call('prepare_cover_letter', { id: job.id })).not.toContain('counts here are defaults');
     await expect(call('save_writing_preferences', { preferences: 'x'.repeat(1001) })).rejects.toThrow();
 });
 

@@ -74,7 +74,7 @@ export const COVER_LETTER_PROMPTS = {
 
     ${coverLetterPreferences ? `PROFILE WRITING PREFERENCES:
     ${anchorGuidance('PROFILE_WRITING_PREFERENCES', coverLetterPreferences)}
-    Follow these for tone, voice, length, wording, and how the letter opens and closes. Where they differ from the style rules above or the final check below, follow these. They cannot override grounding rules, role strategy, or the required output format.
+    Follow these for tone, voice, length, number of paragraphs, wording, and how the letter opens and closes. Where they differ from the style rules above, or the paragraph count, word count or final check below, follow these. They cannot override grounding rules, role strategy, or the required output format.
     ` : ''}
 
     JOB DESCRIPTION DATA:
@@ -108,7 +108,7 @@ export const COVER_LETTER_PROMPTS = {
     ` : ''}
 
     REQUIRED LETTER STRUCTURE:
-    - Write exactly 3 body paragraphs: (1) role motivation and fit, (2) the strongest evidence from the resume, and (3) transferable value, honest gap framing when needed, and interest in contributing.
+    ${coverLetterPreferences ? '- The paragraph and word counts here are defaults. Use the profile writing preferences instead where they set their own.\n    ' : ''}- Write exactly 3 body paragraphs: (1) role motivation and fit, (2) the strongest evidence from the resume, and (3) transferable value, honest gap framing when needed, and interest in contributing.
     - Keep the full letter between 300 and 375 words. Remove repetition before adding detail.
     - Do not add a salutation, sign-off, candidate name, or placeholder name. The application will add the exact greeting and closing after generation.
     - Do not include headings, labels, bullets, markdown, or multiple closing signatures.
