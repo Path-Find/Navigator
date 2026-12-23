@@ -14,6 +14,14 @@ Needs `NEON_DATABASE_URL` in the repo's `.env`, then:
 claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/server.ts"
 ```
 
+## Changes while a chat is open
+
+An open chat picks up changes by itself, usually within a few seconds: to anything in `mcp/`, `src/` or `api/_lib/`, to `.env`, and after an install. The registered `server.ts` only passes messages to the real server (`app.ts`) and starts a new one when those files change. Calls already running finish on the old one, and no call is ever run twice.
+
+- If the new code doesn't start (a half-saved file, a syntax error, a missing import), the old server keeps serving and the reason goes to the server log. It's tried again at the next change.
+- Types aren't checked, so code with only a type error is loaded.
+- A change to `server.ts` or `reload.ts` still needs a reconnect (`/mcp`).
+
 ## Application statuses from Notion (optional)
 
 One account can keep statuses and dates in a Notion database. Notion is then the source of truth for them, and they are never copied into Navigator's database. Set all three in the repo's `.env` for this server, and in the host's environment for the app:
