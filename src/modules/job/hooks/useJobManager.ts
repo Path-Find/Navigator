@@ -175,7 +175,8 @@ export const useJobManager = (): UseJobManagerReturn => {
                 setJobs(prev => prev.map(j => j.id === job.id ? { ...j, progress: undefined, progressMessage: undefined } : j));
                 throw err;
             }
-            const failedJob = { ...job, status: 'error' as const, progress: 0, progressMessage: errorMessage };
+            const current = jobsRef.current.find(j => j.id === job.id) ?? job;
+            const failedJob = { ...current, status: 'error' as const, progress: 0, progressMessage: errorMessage };
             await handleUpdateJob(failedJob);
             throw err;
         }

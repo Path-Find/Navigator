@@ -1268,7 +1268,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs) {
                         title: `Cover Letter - ${role}`,
                         props: {
                             id: 'cover-letter-print-target',
-                            content: row.cover_letter!,
+                            content: finalizeCoverLetterOutput(row.cover_letter!, name, posted),
                             date: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
                             roleTitle: role,
                             recipientName: posted?.recipientName || undefined,

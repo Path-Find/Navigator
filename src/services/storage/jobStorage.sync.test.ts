@@ -1,0 +1,239 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { JobAnalysis, SavedJob } from '../../types';
+
+type Row = Record<string, unknown>;
+// A small stand-in for the browser's store and the jobs table. Like the real table it honours
+// every filter, and it keeps microseconds.
+const db = vi.hoisted(() => ({
+    vault: null as unknown, user: 'me' as string | undefined, rows: [] as Row[], offline: false, writes: [] as Row[],
+    beforeUpdate: undefined as undefined | (() => void), beforeRead: undefined as undefined | (() => void | Promise<void>),
+}));
+vi.mock('./storageCore', () => ({
+    getUserId: async () => db.user,
+    Vault: {
+        getSecure: async () => structuredClone(db.vault),
+        setSecure: async (_key: string, value: unknown) => { db.vault = structuredClone(value); },
+        modifySecure: async (_key: string, change: (current: unknown) => unknown) => {
+            const next = change(structuredClone(db.vault));
+            db.vault = structuredClone(next);
+            return next;
+        },
+    },
+}));
+vi.mock('../../lib/data-client', () => ({
+    dataClient: {
+        from: () => {
+            const filters: [string, unknown][] = [];
+            let change: Row | undefined;
+            let single = false;
+            const run = async () => {
+                if (db.offline) return { data: null, error: new Error('offline') };
+                const hook = change ? 'beforeUpdate' : 'beforeRead';
+                const before = db[hook];
+                db[hook] = undefined;
+                await before?.();
+                const found = db.rows.filter(row => filters.every(([column, value]) => row[column] === value));
+                if (change) {
+                    const sent = JSON.parse(JSON.stringify(change)) as Row;
+                    found.forEach(row => { Object.assign(row, sent); db.writes.push(sent); });
+                }
+                const data = structuredClone(found);
+                return { data: single ? data[0] ?? null : data, error: null };
+            };
+            const builder = {
+                select: () => builder, order: () => builder,
+                eq: (column: string, value: unknown) => { filters.push([column, value]); return builder; },
+                is: (column: string, value: unknown) => { filters.push([column, value]); return builder; },
+                update: (row: Row) => { change = row; return builder; },
+                insert: async (row: Row) => { db.rows.push(JSON.parse(JSON.stringify(row))); return { error: null }; },
+                maybeSingle: () => { single = true; return builder; },
+                then: (done: (value: unknown) => unknown, failed: (error: unknown) => unknown) => run().then(done, failed),
+            };
+            return builder;
+        },
+    },
+}));
+
+const requirement = { requirement: 'G licence', question: 'Do you hold one?' };
+const scored = (score: number, extra: Partial<JobAnalysis> = {}) => ({
+    compatibilityScore: score, cleanedDescription: 'Plan routes', questions: [requirement],
+    distilledJob: { roleTitle: 'Planner', companyName: 'Metro', applicationDeadline: null, keySkills: [], coreResponsibilities: [] }, ...extra,
+}) as JobAnalysis;
+let tick = 0;
+/** What Claude does through the MCP server: changes the row itself. */
+const claude = (change: Row) => { Object.assign(db.rows[0], change, { updated_at: `2026-01-02T00:00:00.${String(++tick).padStart(6, '0')}+00:00` }); };
+const claudeSaves = {
+    analysis: scored(91, {
+        questions: [{ ...requirement, answerId: 'a1' }], reaction: { verdict: 'like', at: 1 }, interest: { level: 'high', reason: 'Transit' },
+        tailored: { summary: 'New summary', bullets: { a: ['Claude A'] } },
+    }),
+    fit_score: 91, cover_letter: "Claude's letter",
+};
+
+let JobStorage: typeof import('./jobStorage').JobStorage;
+const row = () => db.rows[0] as Row & { analysis: JobAnalysis };
+const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+const load = async () => (await JobStorage.getJobs())[0];
+const reload = async () => { vi.resetModules(); ({ JobStorage } = await import('./jobStorage')); return load(); };
+
+beforeEach(async () => {
+    Object.assign(db, { vault: null, user: 'me', offline: false, writes: [], beforeUpdate: undefined, beforeRead: undefined });
+    db.rows = [{
+        id: '1', user_id: 'me', job_title: 'Planner', company: 'Metro', original_text: 'Plan routes', status: 'saved', resume_id: 'r',
+        analysis: scored(60), fit_score: 60, cover_letter: 'Old letter', date_added: '2026-01-01T00:00:00+00:00', updated_at: '2026-01-01T00:00:00.123456+00:00',
+    }];
+    vi.resetModules();
+    ({ JobStorage } = await import('./jobStorage'));
+});
+
+it('keeps everything Claude saved when an old tab changes the status', async () => {
+    const job = await load();
+    claude(claudeSaves);
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    expect(row()).toMatchObject({ ...claudeSaves, status: 'applied' });
+    expect(Object.keys(db.writes[0]).sort()).toEqual(['status', 'updated_at']);
+});
+
+it('keeps both when Claude saves between the read and the write', async () => {
+    const job = await load();
+    db.beforeUpdate = () => claude(claudeSaves);
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    expect(row()).toMatchObject({ ...claudeSaves, status: 'applied' });
+});
+
+it('still keeps them after the job list was read again for something else', async () => {
+    const job = await load();
+    claude(claudeSaves);
+    await JobStorage.getJobs();
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    expect(row()).toMatchObject({ ...claudeSaves, status: 'applied' });
+});
+
+it('does not send an earlier edit again over a newer change to the same thing', async () => {
+    const job = { ...await load(), status: 'applied' as const };
+    await JobStorage.updateJob(job);
+    await settle();
+    claude({ status: 'interview' });
+    await JobStorage.updateJob({ ...job, coverLetter: 'My letter' });
+    await settle();
+    expect(row()).toMatchObject({ status: 'interview', cover_letter: 'My letter' });
+});
+
+it('saves quick edits in order, including back to the first value', async () => {
+    const job = await load();
+    void JobStorage.updateJob({ ...job, status: 'applied', coverLetter: 'Draft 1' });
+    void JobStorage.updateJob({ ...job, status: 'applied', coverLetter: 'Draft 2' });
+    await JobStorage.updateJob({ ...job, coverLetter: 'Old letter' });
+    await settle();
+    expect(row()).toMatchObject({ status: 'saved', cover_letter: 'Old letter' });
+    expect(await reload()).toMatchObject({ status: 'saved', coverLetter: 'Old letter' });
+});
+
+it('sends an edit made while an earlier one was being written', async () => {
+    const job = await load();
+    const applied = { ...job, status: 'applied' as const };
+    db.beforeUpdate = () => { void JobStorage.updateJob({ ...applied, coverLetter: 'Second edit' }); };
+    await JobStorage.updateJob(applied);
+    await settle();
+    expect(row()).toMatchObject({ status: 'applied', cover_letter: 'Second edit' });
+});
+
+it("keeps Claude's save and an edit that failed to send, after a reload", async () => {
+    const job = await load();
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    db.offline = true;
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    db.offline = false;
+    claude(claudeSaves);
+    expect(await reload()).toMatchObject({ status: 'applied', coverLetter: "Claude's letter", analysis: { compatibilityScore: 91 } });
+    await settle();
+    expect(row()).toMatchObject({ ...claudeSaves, status: 'applied' });
+});
+
+it('keeps an edit made while the list was loading', async () => {
+    const job = await load();
+    db.beforeRead = async () => { await JobStorage.updateJob({ ...job, status: 'applied' }); };
+    expect(await load()).toMatchObject({ status: 'applied' });
+    await settle();
+    expect(row().status).toBe('applied');
+});
+
+it("does not replace Claude's newer score with one the old tab worked out for the same posting", async () => {
+    const job = await load();
+    claude(claudeSaves);
+    await JobStorage.updateJob({ ...job, analysis: scored(70) });
+    await settle();
+    expect(row()).toMatchObject(claudeSaves);
+});
+
+it('saves a new score for a changed posting, with the answers Claude linked meanwhile', async () => {
+    const job = await load();
+    claude({ analysis: scored(60, { questions: [{ ...requirement, answerId: 'a1' }] }) });
+    await JobStorage.updateJob({ ...job, description: 'New posting', analysis: scored(70, { cleanedDescription: 'New posting' }) });
+    await settle();
+    expect(row()).toMatchObject({ fit_score: 70, original_text: 'New posting', analysis: { compatibilityScore: 70, questions: [{ answerId: 'a1' }] } });
+});
+
+it('merges tailored entries one by one', async () => {
+    const job = await load();
+    claude(claudeSaves);
+    await JobStorage.patchJob(job, current => ({ tailoredResumes: { ...current.tailoredResumes, b: ['Mine B'] } }));
+    await settle();
+    expect(row().analysis.tailored).toMatchObject({ summary: 'New summary', bullets: { a: ['Claude A'], b: ['Mine B'] } });
+});
+
+it("lets the user's own edit win when both changed the letter, and drops the other letter's review", async () => {
+    const job = await load();
+    claude({ ...claudeSaves, cover_letter_critique: { decision: 'Strong' } });
+    await JobStorage.updateJob({ ...job, coverLetter: 'My letter' });
+    await settle();
+    expect(row()).toMatchObject({ cover_letter: 'My letter', cover_letter_critique: null, fit_score: 91 });
+});
+
+it('gives up without losing the edit when the row never stops changing', async () => {
+    const job = await load();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const again = () => { claude({}); db.beforeUpdate = again; };
+    db.beforeUpdate = again;
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    expect(error).toHaveBeenCalledOnce();
+    error.mockRestore();
+    db.beforeUpdate = undefined;
+    expect(await reload()).toMatchObject({ status: 'applied' });
+    await settle();
+    expect(row().status).toBe('applied');
+});
+
+it('saves only in this browser when signed out', async () => {
+    const job = { id: '2', position: 'Planner', status: 'saved', dateAdded: 1 } as SavedJob;
+    db.user = undefined;
+    db.vault = [job];
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    expect(db.vault).toEqual([{ ...job, status: 'applied', updatedAt: expect.any(Number) }]);
+    expect(db.writes).toEqual([]);
+});
+
+it.each([['stays failed', false, 'error'], ['gives way to a score Claude saved meanwhile', true, 'saved']])('a first analysis that failed %s after a reload', async (_name, claudeScores, status) => {
+    db.rows = [];
+    const job = { id: '1', position: 'Planner', company: 'Metro', description: 'Plan routes', resumeId: 'r', status: 'analyzing', dateAdded: 1, updatedAt: 1 } as SavedJob;
+    await JobStorage.addJob(job);
+    await settle();
+    if (claudeScores) claude(claudeSaves);
+    await JobStorage.updateJob({ ...job, status: 'error' });
+    await settle();
+    expect(row()).toMatchObject({ status, ...(claudeScores && claudeSaves) });
+    expect((await reload()).status).toBe(status);
+});
+
+it.each([false, true])('keeps a context note, which only this browser has, after a reload (Claude saved: %s)', async claudeSaved => {
+    await JobStorage.updateJob({ ...await load(), contextNotes: 'Mention the move' });
+    await settle();
+    if (claudeSaved) claude(claudeSaves);
+    expect(await reload()).toMatchObject({ contextNotes: 'Mention the move', coverLetter: claudeSaved ? "Claude's letter" : 'Old letter' });
+});

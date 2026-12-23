@@ -68,6 +68,7 @@ describe('JobStorage', () => {
         };
         vi.mocked(getUserId).mockResolvedValue('test-user');
         vi.mocked(Vault.getSecure).mockResolvedValue([local]);
+        vi.mocked(Vault.modifySecure).mockImplementation(async (_key, transform) => transform([local]));
         const { dataClient } = await import('../../lib/data-client');
         const builder = dataClient.from('jobs') as unknown as { then: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
         builder.then.mockImplementationOnce((callback: (value: unknown) => unknown) => Promise.resolve(callback({ data: [row], error: null })));
@@ -98,7 +99,7 @@ describe('JobStorage', () => {
 
         expect(Vault.modifySecure).toHaveBeenCalledWith(STORAGE_KEYS.JOBS_HISTORY, expect.any(Function));
         const transform = vi.mocked(Vault.modifySecure).mock.calls[0][1];
-        expect(transform([oldJob])).toEqual([{ ...updatedJob, updatedAt: expect.any(Number) }]);
+        expect(transform([oldJob])).toEqual([expect.objectContaining({ ...updatedJob, updatedAt: expect.any(Number), _unsavedFrom: oldJob })]);
     });
 
     it('should delete a job from local storage', async () => {

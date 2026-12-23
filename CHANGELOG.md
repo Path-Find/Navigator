@@ -105,6 +105,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Stopped cover letters from treating "Internal" in a job title as an internship**: they were written as if for a junior role.
 - **Used your courses when the app scores a job**: only scores from Claude counted them, even with a transcript saved.
 - **Kept how much you'd want a job when it's scored again in the app**: the interest level Claude saved disappeared.
+- **Kept what Claude saved when Navigator was already open in a tab**: changing a job there put back its old score, answers, tailored resume and cover letter. Edits made while the connection is down are also kept and sent later.
 
 ### Changed
 

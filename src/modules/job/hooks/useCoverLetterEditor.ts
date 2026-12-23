@@ -60,7 +60,8 @@ export const useCoverLetterEditor = ({
         setAcknowledgedHardEligibility(false);
     }, [job.id, hardEligibilityKey]);
 
-    // Sync with parent when job prop changes
+    // Sync with parent when job prop changes. Tidying the letter is for display only: saving it
+    // from here would replace a newer letter without the user having edited anything.
     useEffect(() => {
         const normalizedCoverLetter = job.coverLetter && fullName
             ? finalizeCoverLetterOutput(job.coverLetter, fullName, analysis.distilledJob)
@@ -69,11 +70,7 @@ export const useCoverLetterEditor = ({
             ? { ...job, coverLetter: normalizedCoverLetter }
             : job;
         setLocalJob(normalizedJob);
-        if (normalizedJob !== job) {
-            void Storage.updateJob(normalizedJob).catch(() => undefined);
-            onJobUpdate(normalizedJob);
-        }
-    }, [analysis.distilledJob, job, fullName, onJobUpdate]);
+    }, [analysis.distilledJob, job, fullName]);
 
     const handleCopy = useCallback(async (text: string) => {
         try {
@@ -99,15 +96,15 @@ export const useCoverLetterEditor = ({
     }, [analysis.distilledJob?.canonicalTitle, fullName, isNextGen, localJob, user, showError]);
 
     const handleUpdateContext = useCallback(async (value: string) => {
-        const updated = { ...localJob, contextNotes: value };
-        setLocalJob(updated);
+        const updated = { ...job, contextNotes: value };
+        setLocalJob({ ...localJob, contextNotes: value });
         onJobUpdate(updated);
         try {
             await Storage.updateJob(updated);
         } catch {
             showError('Failed to save context notes');
         }
-    }, [localJob, onJobUpdate, showError]);
+    }, [job, localJob, onJobUpdate, showError]);
 
     const handleGenerateCoverLetter = useCallback(async (critiqueContext?: string) => {
         if (hasUnacknowledgedHardEligibility) {

@@ -90,3 +90,15 @@ it('keeps the interest level and tailored resume Claude saved when it is scored 
     await act(async () => { await result.current.handleAnalyzeJob(job, { resumes: [], skills: [] }); });
     expect(toCloudAnalysis(s.update.mock.calls[0][0])).toMatchObject({ compatibilityScore: 90, interest, tailored });
 });
+
+it('keeps an edit made while a first analysis was failing', async () => {
+    let fail = (_: Error) => {};
+    s.analyze.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    const fresh = { ...scored, status: 'analyzing', analysis: undefined } as SavedJob;
+    const result = await open(fresh);
+    let run: Promise<unknown>;
+    act(() => { run = result.current.handleAnalyzeJob(fresh, { resumes: [], skills: [] }).catch(() => {}); });
+    await act(async () => { await result.current.handleUpdateJob({ ...fresh, contextNotes: 'Note' }); });
+    await act(async () => { fail(new Error('busy')); await run; });
+    expect(result.current.jobs[0]).toMatchObject({ status: 'error', contextNotes: 'Note' });
+});
