@@ -1,6 +1,6 @@
 import React from 'react';
 import { PrintHeader } from '../../../../components/common/PrintHeader';
-import { finalizeCoverLetterOutput } from '../../../../services/ai/jobAiService';
+import { finalizeCoverLetterOutput } from '../../../../services/ai/jobContext';
 
 interface CoverLetterPreviewProps {
     id: string;

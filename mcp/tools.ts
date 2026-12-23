@@ -4,6 +4,7 @@
  * Claude does the thinking, and the `save_*` tools store the result.
  */
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { z } from 'zod';
 import { CURRENT_JOB_ANALYSIS_VERSION } from '../src/constants';
 import { PROFILE_QUESTIONS } from '../src/prompts/interview';
@@ -30,8 +31,12 @@ import {
     formatJourneyContext,
     formatVerifiedSkills,
 } from '../src/services/candidateProfileContext';
+import { fromCloudAnalysis } from '../src/services/storage/tailoredText';
+import { getBestResume, getTailoredBlocks } from '../src/modules/job/utils/jobUtils';
 import { isCurrentEntry } from '../src/modules/resume/utils/currentEntry';
-import type { CustomSkill, DistilledJob, ExperienceBlock, FormAnswer, JobAnalysis, ResumeProfile, Transcript } from '../src/types';
+import type { CustomSkill, DistilledJob, ExperienceBlock, FormAnswer, JobAnalysis, ResumeProfile, SavedJob, Transcript } from '../src/types';
+import { pdfFileName, refuseExisting, resolveOutputFolder, writePdf } from './pdfFiles';
+import type { PdfDocument, RenderPdfs } from './renderPdf';
 
 /** Runs one parameterised statement and returns its rows. */
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -144,7 +149,7 @@ const review = z.object({
     hallucinationAlerts: lines.default([]),
 });
 
-export function createTools(query: Query) {
+export function createTools(query: Query, renderPdfs: RenderPdfs) {
     let profileRead: Promise<Profile> | null = null;
 
     /** The one person this server answers for: the single admin profile. */
@@ -930,6 +935,88 @@ export function createTools(query: Query) {
                 );
                 if (!rows[0]) throw new Error('This job already has a cover letter. Ask the user before replacing it, then pass replace: true.');
                 return { saved: true, coverLetter: letter };
+            },
+        },
+
+        save_application_pdfs: {
+            description: "Save a job's tailored resume and cover letter as PDF files, ready to upload to an application form. They look the same as Navigator's own downloads. Look at every page of each PDF before sending it or attaching it anywhere. Takes a few seconds, and needs Google Chrome.",
+            annotations: { ...writes, destructiveHint: true },
+            input: z.object({
+                id: jobId,
+                folder: text(1000).describe("Full path of the folder to save in, for example ~/Documents/Applications. Made if it doesn't exist. Can't be inside Navigator's code."),
+                files: z.enum(['both', 'resume', 'letter']).default('both'),
+                overwrite: z.boolean().default(false).describe('Replace files with the same name. Only when the user has agreed.'),
+            }),
+            run: async ({ id, folder, files, overwrite }: { id: string; folder: string; files: 'both' | 'resume' | 'letter'; overwrite: boolean }) => {
+                const me = await owner();
+                const [row, resumes] = await Promise.all([getJob(me.id, id), getResumes(me.id)]);
+                const wantsResume = files !== 'letter';
+                const wantsLetter = files !== 'resume';
+                const tailored = row.analysis?.tailored;
+                if (wantsResume && !tailored?.summary && !tailored?.bullets) {
+                    throw new Error('This job has no tailored resume yet. Use prepare_resume, then save_tailored_resume, or pass files: "letter".');
+                }
+                if (wantsLetter && !row.cover_letter?.trim()) {
+                    throw new Error('This job has no cover letter yet. Use prepare_cover_letter, then save_cover_letter, or pass files: "resume".');
+                }
+                const name = me.full_name?.trim();
+                if (!name) throw new Error('Navigator has no name to print at the top. Add it in Settings first.');
+
+                // Everything below mirrors what ResumeTab and CoverLetterEditor print.
+                const job: SavedJob = {
+                    id: row.id, company: row.company ?? '', position: row.job_title || 'Untitled Role', description: '', resumeId: row.resume_id ?? '',
+                    dateAdded: new Date(row.date_added).getTime(), ...fromCloudAnalysis(row.analysis),
+                };
+                const resume = getBestResume(resumes, job.analysis);
+                if (!resume) throw new Error('Navigator has no resume yet. Add one in the app first.');
+                const email = resume.contact?.email
+                    || (await query('SELECT email FROM neon_auth."user" WHERE id = $1', [me.id]))[0]?.email as string | undefined;
+                if (!email) throw new Error('Navigator has no email to print at the top. Add it with save_contact_details first.');
+                const posted = job.analysis?.distilledJob;
+                const role = posted?.roleTitle || job.position;
+                const company = posted?.companyName || job.company;
+
+                const documents: PdfDocument[] = [];
+                if (wantsResume) {
+                    documents.push({
+                        kind: 'resume',
+                        title: `Resume - ${job.company} - ${job.position}`,
+                        props: {
+                            blocks: getTailoredBlocks(job, resume),
+                            currentBlockIds: resume.candidateProfile?.currentBlockIds,
+                            header: { ...resume.contact, name, email },
+                        },
+                    });
+                }
+                if (wantsLetter) {
+                    documents.push({
+                        kind: 'letter',
+                        title: `Cover Letter - ${role}`,
+                        props: {
+                            id: 'cover-letter-print-target',
+                            content: row.cover_letter!,
+                            date: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+                            roleTitle: role,
+                            recipientName: posted?.recipientName || undefined,
+                            recipientTitle: posted?.recipientTitle || undefined,
+                            companyName: company,
+                            userProfile: { name, email, phone: resume.contact?.phone },
+                        },
+                    });
+                }
+
+                const target = await resolveOutputFolder(folder);
+                const paths = documents.map(({ kind }) =>
+                    path.join(target, pdfFileName(name, kind === 'resume' ? 'Resume' : 'Cover Letter', company, role)));
+                if (!overwrite) await refuseExisting(paths);
+                const rendered = await renderPdfs(documents);
+                for (const [index, { data }] of rendered.entries()) await writePdf(paths[index], data, overwrite);
+
+                const wrongFont = documents.filter((_, index) => rendered[index].fontMissing).map(({ kind }) => kind);
+                return {
+                    saved: documents.map(({ kind }, index) => ({ kind, path: paths[index], pages: rendered[index].pages })),
+                    ...(wrongFont.length ? { warning: `The Inter font didn't load, so the ${wrongFont.join(' and ')} uses a different font from Navigator's own download. Check the internet connection and save again with overwrite: true.` } : {}),
+                };
             },
         },
     };

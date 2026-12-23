@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { neon } from '@neondatabase/serverless';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { renderPdfs } from './renderPdf';
 import { createTools } from './tools';
 
 // stdout carries the protocol; anything else printed there corrupts it.
@@ -21,7 +22,7 @@ if (!process.env.NEON_DATABASE_URL) {
     process.loadEnvFile(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env'));
 }
 const sql = neon(process.env.NEON_DATABASE_URL!);
-const tools = createTools((text, params) => sql.query(text, params));
+const tools = createTools((text, params) => sql.query(text, params), renderPdfs);
 
 const server = new McpServer({ name: 'navigator', version: '1.0.0' });
 for (const [name, tool] of Object.entries(tools)) {

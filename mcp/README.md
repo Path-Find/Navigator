@@ -33,6 +33,7 @@ claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/serve
 | `prepare_scoring`, `save_score` | Gives Claude the scoring rules and evidence, then stores the score |
 | `prepare_resume`, `save_tailored_resume` | Gives Claude the job and your evidence, then stores a version of your resume for that job. Your main resume stays as it is |
 | `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, then stores the letter |
+| `save_application_pdfs` | Saves a job's tailored resume and cover letter as PDF files in a folder you choose, the same as the app's Download button. Needs Google Chrome |
 
 There is no tool to delete a job or a resume entry. An entry can be hidden instead.
 
@@ -42,4 +43,4 @@ The scoring and letter rules come from `src/prompts/` and `src/services/ai/jobCo
 
 ## Tests
 
-`npx vitest run mcp` runs against an in-memory database.
+`npx vitest run mcp` runs against an in-memory database. One test starts Google Chrome in the background to print a made-up resume and letter; it is skipped when Chrome isn't installed.

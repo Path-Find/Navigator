@@ -1,5 +1,10 @@
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pdfFileName, resolveOutputFolder } from './pdfFiles';
+import type { RenderPdfs } from './renderPdf';
 import { createTools, type Query } from './tools';
 
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -8,7 +13,9 @@ const POSTING = 'Transit Planner\nPlan bus routes with GIS.\nMust hold a valid G
 
 let db: PGlite;
 const query: Query = async (text, params) => (await db.query<Record<string, unknown>>(text, params as unknown[])).rows;
-const tools = createTools(query);
+// Stands in for Chrome; renderPdf.test.ts covers the real one.
+const renderPdfs = vi.fn<RenderPdfs>();
+const tools = createTools(query, renderPdfs);
 
 // Same path the server takes: validate the input, then run.
 const call = async (name: keyof typeof tools, input: unknown = {}) => {
@@ -41,6 +48,8 @@ beforeAll(async () => {
     vi.stubGlobal('fetch', vi.fn(() => { throw new Error('The MCP tools must not make network calls'); }));
     db = new PGlite();
     await db.exec(`
+        CREATE SCHEMA neon_auth;
+        CREATE TABLE neon_auth."user" (id uuid PRIMARY KEY, email text);
         CREATE TABLE profiles (id uuid PRIMARY KEY, full_name text, cover_letter_preferences text, journey text, is_admin boolean DEFAULT false);
         CREATE TABLE resumes (user_id uuid, profile_id text, content jsonb, UNIQUE (user_id, profile_id));
         CREATE TABLE user_skills (user_id uuid, name text, proficiency text, evidence text);
@@ -471,4 +480,101 @@ describe('cover letters', () => {
 it('refuses to guess when there is not exactly one admin', async () => {
     await query('UPDATE profiles SET is_admin = true');
     await expect(call('list_jobs')).rejects.toThrow('exactly one admin');
+});
+
+describe('application PDFs', () => {
+    const REPO = path.resolve(import.meta.dirname, '..');
+    let folder: string;
+    beforeEach(async () => {
+        folder = await realpath(await mkdtemp(path.join(tmpdir(), 'navigator-test-')));
+        renderPdfs.mockReset().mockImplementation(async documents =>
+            documents.map(({ kind }) => ({ data: Buffer.from(kind), pages: 1, fontMissing: false })));
+    });
+    afterEach(async () => { await rm(folder, { recursive: true, force: true }); });
+
+    const ready = async (): Promise<string> => {
+        await call('save_contact_details', { email: 'sam@example.com', phone: '555-0100' });
+        const { job: { id } } = await save();
+        await call('save_score', { id, job: parsed, result });
+        await call('save_tailored_resume', { id, summary: 'Route planner.', entries: [{ id: 'work-1', bullets: ['Mapped 40 routes'] }] });
+        await call('save_cover_letter', { id, text: 'I plan routes.' });
+        return id;
+    };
+
+    it('prints the chosen entries with their tailored text, and the letter with its recipient', async () => {
+        const id = await ready();
+        const target = path.join(folder, 'new', 'Metro');
+        const { saved, warning } = await call('save_application_pdfs', { id, folder: target });
+        expect(warning).toBeUndefined();
+        expect(saved).toEqual([
+            { kind: 'resume', path: path.join(target, 'Sam-Lee-Resume-Metro-Transit-Planner.pdf'), pages: 1 },
+            { kind: 'letter', path: path.join(target, 'Sam-Lee-Cover-Letter-Metro-Transit-Planner.pdf'), pages: 1 },
+        ]);
+        expect(await readFile(saved[1].path, 'utf8')).toBe('letter');
+        const [[resumeDocument, letterDocument]] = renderPdfs.mock.calls[0] as unknown as [[{ props: { blocks: { id: string; bullets: string[] }[] } }, { props: object }]];
+        expect(resumeDocument).toMatchObject({ props: { header: { name: 'Sam Lee', email: 'sam@example.com', phone: '555-0100' } } });
+        expect(resumeDocument.props.blocks.map(block => [block.id, block.bullets])).toEqual([['sum', ['Route planner.']], ['work-1', ['Mapped 40 routes']]]);
+        expect(letterDocument.props).toMatchObject({ roleTitle: 'Transit Planner', companyName: 'Metro', recipientName: 'Dana Smith', content: expect.stringContaining('I plan routes.') });
+    });
+
+    it('keeps an existing file unless told to replace it, and replaces a link instead of following it', async () => {
+        const id = await ready();
+        const file = path.join(folder, 'Sam-Lee-Resume-Metro-Transit-Planner.pdf');
+        const elsewhere = path.join(folder, 'elsewhere.txt');
+        await writeFile(elsewhere, 'mine');
+        await symlink(elsewhere, file);
+        await expect(call('save_application_pdfs', { id, folder })).rejects.toThrow('already exists');
+        expect(renderPdfs).not.toHaveBeenCalled();
+        await call('save_application_pdfs', { id, folder, files: 'resume', overwrite: true });
+        expect(await readFile(file, 'utf8')).toBe('resume');
+        expect(await readFile(elsewhere, 'utf8')).toBe('mine');
+        expect(await readdir(folder)).toHaveLength(2);
+    });
+
+    it('says what is missing before starting Chrome', async () => {
+        const { job: { id } } = await save();
+        await call('save_score', { id, job: parsed, result });
+        await expect(call('save_application_pdfs', { id, folder, files: 'resume' })).rejects.toThrow('no tailored resume');
+        await expect(call('save_application_pdfs', { id, folder, files: 'letter' })).rejects.toThrow('no cover letter');
+        await call('save_cover_letter', { id, text: 'I plan routes.' });
+        await expect(call('save_application_pdfs', { id, folder })).rejects.toThrow('no tailored resume');
+        await expect(call('save_application_pdfs', { id, folder, files: 'letter' })).rejects.toThrow('no email');
+        expect(renderPdfs).not.toHaveBeenCalled();
+
+        // Like the app, it falls back to the account's own email.
+        await query('INSERT INTO neon_auth."user" VALUES ($1, $2)', [ME, 'account@example.com']);
+        await call('save_application_pdfs', { id, folder, files: 'letter' });
+        expect(renderPdfs.mock.calls[0][0]).toMatchObject([{ kind: 'letter', props: { userProfile: { email: 'account@example.com' } } }]);
+        await query('DELETE FROM neon_auth."user"');
+    });
+
+    it('says when the font did not load', async () => {
+        renderPdfs.mockResolvedValue([{ data: Buffer.from('letter'), pages: 1, fontMissing: true }]);
+        expect((await call('save_application_pdfs', { id: await ready(), folder, files: 'letter' })).warning).toContain('Inter font');
+    });
+
+    it('never writes inside this public repo', async () => {
+        const inside = path.join(REPO, 'made-up', 'folder');
+        await symlink(REPO, path.join(folder, 'link'));
+        await mkdir(path.join(folder, 'real'));
+        const swapped = path.join(path.dirname(REPO), path.basename(REPO).toUpperCase());
+        for (const bad of [REPO, inside, path.join(folder, 'link'), path.join(folder, 'link', 'new'), `${folder}/real/../link/mcp`, `${REPO}-other/../${path.basename(REPO)}`]) {
+            await expect(resolveOutputFolder(bad)).rejects.toThrow('public');
+        }
+        // Only where upper and lower case name the same folder, as on a Mac.
+        if (process.platform === 'darwin') await expect(resolveOutputFolder(swapped)).rejects.toThrow('public');
+        await expect(resolveOutputFolder('Documents')).rejects.toThrow('full path');
+        await expect(resolveOutputFolder('~someone/Documents')).rejects.toThrow('full path');
+        expect(await resolveOutputFolder(`${REPO}-Internal-made-up/pdf`)).toBe(`${REPO}-Internal-made-up/pdf`);
+        expect(await resolveOutputFolder('~/made-up-folder')).toBe(path.join(await realpath(homedir()), 'made-up-folder'));
+        await writeFile(path.join(folder, 'file'), '');
+        await expect(resolveOutputFolder(path.join(folder, 'file'))).rejects.toThrow('not a folder');
+    });
+
+    it('makes file names that cannot leave the folder', () => {
+        expect(pdfFileName('Zoë O\'Neil', 'Resume', '../../etc/passwd', 'Planner / GIS: "Level 2"')).toBe('Zoe-ONeil-Resume-etc-passwd-Planner-GIS-Level-2.pdf');
+        expect(pdfFileName('李雷', 'Resume', '..', '\0/')).toBe('李雷-Resume.pdf');
+        expect(pdfFileName('', null, '...')).toBe('Document.pdf');
+        expect(Buffer.byteLength(pdfFileName('長'.repeat(300), 'Resume', 'x'.repeat(300), '😀 '.repeat(90) + 'é'.repeat(300)))).toBeLessThan(255);
+    });
 });
