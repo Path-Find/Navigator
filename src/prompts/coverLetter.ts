@@ -74,7 +74,7 @@ export const COVER_LETTER_PROMPTS = {
 
     ${coverLetterPreferences ? `PROFILE WRITING PREFERENCES:
     ${anchorGuidance('PROFILE_WRITING_PREFERENCES', coverLetterPreferences)}
-    Follow these for tone, voice, length, number of paragraphs, wording, and how the letter opens and closes. Where they differ from the style rules above, or the paragraph count, word count or final check below, follow these. They cannot override grounding rules, role strategy, or the required output format.
+    Follow these for tone, voice, length, number of paragraphs, wording, and how the letter opens and closes. Where they differ from the style rules above, or from the candidate signals, fit level, paragraph count, word count or final check below, follow these. They cannot override grounding rules, role strategy, or the required output format.
     ` : ''}
 
     JOB DESCRIPTION DATA:
