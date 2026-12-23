@@ -2,11 +2,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SavedJob } from '../types';
 
-const s = vi.hoisted(() => ({ user: { id: 'u' }, toast: { showError: vi.fn(), showInfo: vi.fn() }, load: vi.fn(), remove: vi.fn(), update: vi.fn(), navigate: vi.fn(), analyze: vi.fn() }));
+const s = vi.hoisted(() => ({ user: { id: 'u' }, toast: { showError: vi.fn(), showInfo: vi.fn() }, load: vi.fn(), remove: vi.fn(), update: vi.fn(), navigate: vi.fn(), analyze: vi.fn(), transcript: vi.fn() }));
 vi.mock('react-router', () => ({ useNavigate: () => s.navigate }));
 vi.mock('../../../services/geminiService', () => ({ analyzeJobFit: s.analyze }));
 vi.mock('../../../services/scraperService', () => ({ ScraperService: {} }));
-vi.mock('../../../services/storageService', () => ({ Storage: { updateJob: s.update, deleteJob: s.remove } }));
+vi.mock('../../../services/storageService', () => ({ Storage: { getTranscript: s.transcript, updateJob: s.update, deleteJob: s.remove } }));
 vi.mock('../../../services/ai/rd/feedbackService', () => ({ RdFeedbackService: {} }));
 vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => s.toast }));
 vi.mock('../../../contexts/UserContext', () => ({ useUser: () => ({ user: s.user, isAdmin: true }) }));
@@ -26,7 +26,7 @@ const open = async (job: SavedJob) => {
 const analyze = (result: { current: ReturnType<typeof useJobManager> }, job: SavedJob) =>
     act(async () => { await expect(result.current.handleAnalyzeJob(job, { resumes: [], skills: [] })).rejects.toThrow('busy'); });
 
-beforeEach(() => { vi.clearAllMocks(); s.analyze.mockRejectedValue(new Error('busy')); s.update.mockResolvedValue([]); });
+beforeEach(() => { vi.clearAllMocks(); s.analyze.mockRejectedValue(new Error('busy')); s.update.mockResolvedValue([]); s.transcript.mockResolvedValue(null); });
 
 it('keeps the earlier score when scoring again fails', async () => {
     const result = await open(scored);
@@ -69,4 +69,13 @@ it("keeps a job's questions and their answers when it is scored again", async ()
     const result = await open(asked);
     await act(async () => { await result.current.handleAnalyzeJob(asked, { resumes: [], skills: [] }); });
     expect(s.update).toHaveBeenCalledWith(expect.objectContaining({ analysis: expect.objectContaining({ compatibilityScore: 90, questions }) }));
+});
+
+it('scores with the saved transcript', async () => {
+    const transcript = { id: 't', semesters: [], dateUploaded: 1 };
+    s.transcript.mockResolvedValue(transcript);
+    s.analyze.mockResolvedValue({ compatibilityScore: 90 });
+    const result = await open(scored);
+    await act(async () => { await result.current.handleAnalyzeJob(scored, { resumes: [], skills: [] }); });
+    expect(s.analyze.mock.calls[0][5]).toBe(transcript);
 });

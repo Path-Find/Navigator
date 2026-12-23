@@ -188,6 +188,17 @@ describe('useJobAnalysis', () => {
         expect(onUpdate.mock.calls[0][0].analysis.questions).toEqual(questions);
     });
 
+    it('still scores when the transcript cannot be loaded', async () => {
+        vi.mocked(Storage.getTranscript).mockRejectedValueOnce(new Error('offline'));
+        vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+        vi.mocked(analyzeJobFit).mockResolvedValue(mockAnalysis as unknown as JobAnalysis);
+
+        renderHook(() => useJobAnalysis(makeJob('analyzing'), [], [], noopUpdate, noopError, undefined));
+
+        await waitFor(() => expect(analyzeJobFit).toHaveBeenCalledOnce());
+        expect(vi.mocked(analyzeJobFit).mock.calls[0][5]).toBeNull();
+    });
+
     it('calls showError when analysis fails with a non-abort error', async () => {
         vi.mocked(analyzeJobFit).mockRejectedValue(new Error('AI unavailable'));
         const job = makeJob('analyzing');

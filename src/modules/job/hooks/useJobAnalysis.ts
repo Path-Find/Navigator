@@ -5,6 +5,7 @@ import { Storage } from '../../../services/storageService';
 
 import type { SavedJob } from '../types';
 import { carryOverUserInput } from '../utils/carryOver';
+import { loadTranscriptForScoring } from '../utils/scoringTranscript';
 import type { ResumeProfile } from '../../resume/types';
 import type { CustomSkill } from '../../skills/types';
 
@@ -67,7 +68,7 @@ export const useJobAnalysis = (
             if (onAnalyzeJob) {
                 await onAnalyzeJob(job);
             } else {
-                const transcript = await Storage.getTranscript();
+                const transcript = await loadTranscriptForScoring();
 
 
                 let trajectoryContext = '';

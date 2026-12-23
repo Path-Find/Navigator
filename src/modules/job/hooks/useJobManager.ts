@@ -16,6 +16,7 @@ import { useApplicationNudge } from './useApplicationNudge';
 import { useUsageLimits } from './useUsageLimits';
 import { loadInitialJobsAndUsage } from './useJobManagerHelpers';
 import { carryOverUserInput } from '../utils/carryOver';
+import { loadTranscriptForScoring } from '../utils/scoringTranscript';
 
 export interface UseJobManagerReturn {
     jobs: SavedJob[];
@@ -144,7 +145,8 @@ export const useJobManager = (): UseJobManagerReturn => {
                     const progress = Math.round((step / total) * 100);
                     setJobs(prev => prev.map(j => j.id === job.id ? { ...j, progress, progressMessage: msg } : j));
                 },
-                job.id
+                job.id,
+                await loadTranscriptForScoring()
             );
 
             const roleTitle = analysis.distilledJob?.roleTitle || job.position;
