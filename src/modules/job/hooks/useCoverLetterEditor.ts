@@ -225,7 +225,7 @@ export const useCoverLetterEditor = ({
                 }
                 : bestResume;
             const candidateProfileContext = [
-                formatCandidateProfileContext(profileForPrompt, textToUse),
+                formatCandidateProfileContext(profileForPrompt, textToUse, undefined, undefined, getJobAiContext(localJob, [])),
                 formatVerifiedSkills(skills, textToUse, stringifyFocusedResume(focusedResume)),
                 formatJourneyContext(journey),
             ].filter(Boolean).join('\n\n');

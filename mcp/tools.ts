@@ -1281,7 +1281,6 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                 // The evidence has the courses the posting asks for. Others that fit it can still back up a match.
                 const moreCourses = courses
                     .filter(course => course.status !== 'withdrawn' && ![`(${course.code})`, `(${course.code},`].some(code => everything.includes(code)))
-                    // Not by code: "PLAN" and "2000" are in too many postings.
                     .filter(course => educationCourseMatchesJob(course.title, `${job.job_title ?? ''}\n${cleaned}`))
                     .slice(0, Math.max(0, AI_CONTEXT_BUDGETS.educationCourses - courses.filter(course => evidence.academicEvidence.some(line => line.includes(`(${course.code})`))).length))
                     .map(course => `- ${formatCourse(course)}`);
@@ -1420,7 +1419,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     instructions.length ? `WHAT THE MATCH ANALYSIS SUGGESTED:\n${instructions.map(line => `- ${line}`).join('\n')}\nENTRIES IT PICKED: ${pickedIds?.join(', ') || 'none'}` : '',
                     formatMatches(matches, gaps?.settled ?? new Set(), resumeText),
                     `RESUME:\n${resumeText}`,
-                    formatCandidateProfileContext(resume, jobContext, matches.length ? 0 : 8, courses),
+                    formatCandidateProfileContext(resume, jobContext, matches.length ? 0 : 8, courses, formatParsedJobContext(analysis.distilledJob)),
                     formatVerifiedSkills(skills.filter(skill => !shown.skills.includes(skill.name)), jobContext, stringifyFocusedResume(picked)),
                     gaps?.answered,
                     analysis.tailored ? `ALREADY TAILORED (saving replaces the entries you pass):\n${JSON.stringify({ summary: analysis.tailored.summary, bullets: analysis.tailored.bullets })}` : '',
@@ -1519,7 +1518,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                         me.cover_letter_preferences ?? undefined,
                         deriveCoverLetterSignals(resume, analysis.distilledJob),
                         [
-                            formatCandidateProfileContext(profile, jobContext, matches.length ? 0 : 8, courses),
+                            formatCandidateProfileContext(profile, jobContext, matches.length ? 0 : 8, courses, formatParsedJobContext(analysis.distilledJob)),
                             formatVerifiedSkills(skills.filter(skill => !shown.skills.includes(skill.name)), jobContext, resumeText),
                             formatJourneyContext(me.journey),
                         ].filter(Boolean).join('\n\n') || undefined,

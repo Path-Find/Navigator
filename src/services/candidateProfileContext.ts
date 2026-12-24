@@ -108,23 +108,26 @@ const textMatchesJob = (value: string, jobContext: string): boolean => {
     return normalize(value).some(term => jobTerms.has(term));
 };
 
-const EDUCATION_TERM_ALIASES: string[][] = [
-    ['geomatics', 'gis', 'geospatial', 'spatial'],
-    ['qualitative', 'research', 'interview'],
-    ['urbanization', 'urban', 'city', 'cities'],
-    ['planning', 'planner', 'land use', 'development'],
-    ['transportation', 'transit', 'mobility'],
+// Whole words, or "registration" and "logistics" would ask for GIS. ArcGIS and QGIS still do.
+const EDUCATION_SUBJECTS: RegExp[] = [
+    /\b(?:geomatics|\w*gis|geospatial|spatial)\b/i,
+    /\b(?:qualitative|research\w*|interview\w*)\b/i,
+    /\b(?:urbanization|urban|city|cities)\b/i,
+    /\b(?:planning|planners?|land use|developments?)\b/i,
+    /\b(?:transportation|transit|mobility)\b/i,
 ];
 
+/** Whether both are about one of the subjects that go by several names. */
+export const sharesSubject = (courseText: string, jobText: string): boolean =>
+    EDUCATION_SUBJECTS.some(subject => subject.test(courseText) && subject.test(jobText));
+
+/** Pass the course's title, not its code: "PLAN" and "2000" are in too many postings. */
 export const educationCourseMatchesJob = (courseText: string, jobContext: string): boolean => {
     if (!jobContext.trim()) return true;
     const courseTerms = normalize(courseText);
     const jobTerms = normalize(jobContext);
     if (courseTerms.some(term => jobTerms.includes(term))) return true;
-    return EDUCATION_TERM_ALIASES.some(aliasGroup =>
-        aliasGroup.some(term => courseText.toLowerCase().includes(term))
-        && aliasGroup.some(term => jobContext.toLowerCase().includes(term))
-    );
+    return sharesSubject(courseText, jobContext);
 };
 
 export const getCandidateProfileContext = (profile?: ResumeProfile | null): CandidateProfileContext | null => {
@@ -210,6 +213,8 @@ export const formatCandidateProfileContext = (
     jobContext = '',
     maxStories: number = AI_CONTEXT_BUDGETS.profileStories,
     courses: CandidateEducationCourse[] | undefined = profile?.candidateProfile?.education?.courses,
+    /** The job alone, when `jobContext` also lists the user's own program or courses: those would match every course. */
+    courseContext = jobContext,
 ): string => {
     const context = getCandidateProfileContext(profile);
     if (!context) return '';
@@ -238,7 +243,7 @@ export const formatCandidateProfileContext = (
     const educationCourses = education
         ? education.courses
             .filter(course => course.status !== 'withdrawn')
-            .filter(course => educationCourseMatchesJob(`${course.code} ${course.title}`, jobContext))
+            .filter(course => educationCourseMatchesJob(course.title, courseContext))
             .slice(0, AI_CONTEXT_BUDGETS.educationCourses)
             .map(course => course.status === 'completed'
                 ? `- Completed course: ${course.title} (${course.code})`

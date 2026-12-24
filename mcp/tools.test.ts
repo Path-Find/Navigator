@@ -1431,6 +1431,22 @@ describe('courses', () => {
         }
     });
 
+    it('stay out of a letter for a job they do not fit', async () => {
+        const course = (code: string, title: string) => ({ code, title, credits: 3 });
+        await call('save_courses', { university: 'Example University', program: 'Urban Planning', terms: [{ term: 'Fall', year: 2027, courses: [
+            course('PLAN 300', 'Community Design'), course('PLAN 310', 'Land Use Law'), course('GEOG 330', 'Spatial Methods'), course('BUS 100', 'Records Management'),
+        ] }] });
+        const { job: { id } } = await save({ position: 'General Clerk' });
+        const job = { ...parsed, roleTitle: 'General Clerk', companyName: 'Example Hospital', keySkills: ['Records'], coreResponsibilities: ['Plan the daily mail run', 'Handle registration and logistics'],
+            requirements: [{ text: 'High school or university', category: 'education', priority: 'required' }] };
+        await call('save_score', { id, job, result, questions: [] });
+        const letter = await call('prepare_cover_letter', { id });
+        // Their program is in the job details, which must not make every course in it fit.
+        expect(letter).toContain('Urban Planning at Example University');
+        expect(letter).toContain('Records Management (BUS 100)');
+        expect(letter).not.toMatch(/PLAN 3|GEOG 330/);
+    });
+
     it('reach scoring for any posting that asks for education they show, and no other', async () => {
         await call('save_courses', { terms: [fall], university: 'Example University', program: 'Planning' });
         const brief = async (posting: string) => {

@@ -32,6 +32,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Left courses that don't fit the job out of cover letters**: a clerk job that said "plan" or "registration" could bring in every planning or GIS course.
 - **Stopped counting a passed skill interview as something you did**: "Verified via AI interview" was used as evidence in job scores and cover letters. The skill and its level still count.
 - **Kept what you save while Claude is scoring the same job**: a note, reaction, tailored resume or answered question saved at that moment was lost.
 - **Kept the name you give when creating an account during setup**: the sign-in service didn't store it, so it was only kept if you finished setup in the same tab.

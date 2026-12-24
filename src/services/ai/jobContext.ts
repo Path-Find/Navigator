@@ -8,6 +8,7 @@ import type {
     Transcript
 } from "../../types";
 import { getCourseCompletionStatus } from '../../modules/grad/types';
+import { sharesSubject } from '../candidateProfileContext';
 import { AI_CONTEXT_BUDGETS, GENERIC_SKILL_WORDS } from './contextBudgets';
 import { formatResumeBlocks } from './resumeContext';
 
@@ -83,24 +84,9 @@ const matchesContextRequirement = (value: string, requirements: RequirementInput
     return terms.length > 0 && terms.some(term => normalizedValue.includes(term));
 };
 
-const COURSE_TERM_ALIASES: string[][] = [
-    ['geomatics', 'gis', 'geospatial', 'spatial'],
-    ['qualitative', 'research', 'interview'],
-    ['urbanization', 'urban', 'city', 'cities'],
-    ['planning', 'planner', 'land use', 'development'],
-    ['transportation', 'transit', 'mobility'],
-];
-
-const matchesCourseRequirement = (courseText: string, requirements: RequirementInput[]): boolean => {
-    if (matchesContextRequirement(courseText, requirements)) return true;
-    const normalizedCourse = normalizeForContextMatch(courseText);
-    const normalizedRequirements = requirements.map(requirement => normalizeForContextMatch(requirementText(requirement)));
-    return COURSE_TERM_ALIASES.some(aliasGroup => {
-        const courseMatchesAlias = aliasGroup.some(term => normalizedCourse.includes(term));
-        const requirementMatchesAlias = normalizedRequirements.some(requirement => aliasGroup.some(term => requirement.includes(term)));
-        return courseMatchesAlias && requirementMatchesAlias;
-    });
-};
+const matchesCourseRequirement = (courseText: string, requirements: RequirementInput[]): boolean =>
+    matchesContextRequirement(courseText, requirements)
+    || requirements.some(requirement => sharesSubject(normalizeForContextMatch(courseText), normalizeForContextMatch(requirementText(requirement))));
 
 // Words in an education requirement that don't name a subject: "related field" must not match "Field Methods".
 const GENERIC_EDUCATION_WORDS = new Set(`academic accredited advanced and any are area asset bachelor bachelors candidate candidates certificate college combination

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCandidateEducationContext, deriveCandidateProfileInsights, formatCandidateProfileContext, formatVerifiedSkills, getCandidateProfileSourceVersion } from './candidateProfileContext';
+import { createCandidateEducationContext, deriveCandidateProfileInsights, educationCourseMatchesJob, formatCandidateProfileContext, formatVerifiedSkills, getCandidateProfileSourceVersion } from './candidateProfileContext';
 
 describe('candidate profile prompt context', () => {
     it('keeps approved signals and only job-relevant stories', () => {
@@ -101,6 +101,13 @@ describe('candidate profile prompt context', () => {
 
         expect(context).toContain('ArcGIS');
         expect(context).not.toContain('Baking');
+    });
+
+    it.each([
+        ['Spatial Methods', 'Make maps in ArcGIS', true], ['Spatial Methods', 'Handle registration and logistics', false],
+        ['Urban Form', 'Work at full capacity', false], ['Land Use Law', 'Support the planners', true],
+    ])('matches %s to "%s": %s', (title, job, fits) => {
+        expect(educationCourseMatchesJob(title, job)).toBe(fits);
     });
 
     it('takes a passed interview as no evidence, for choosing skills and for describing them', () => {
