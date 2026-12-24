@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Stopped printing "User" on a cover letter when your account has no name**: it was in the header, and signed the letter if you hadn't.
 - **Waited for your skills before scoring a job**: opening one while they were still loading could score it without them. If they can't load, the job is still scored.
 - **Stopped using an analysis on a job when you have no resume**: every visit used another one and only said "Resume required". It still says that, and the job is scored when you open it after adding a resume.
 - **Caught a "no AI" rule at the end of a long job posting**: only the first 12,000 characters were checked, so there was no warning.
