@@ -235,11 +235,69 @@ it.each([['stays failed', false, 'error'], ['gives way to a score Claude saved m
     expect((await reload()).status).toBe(status);
 });
 
-it.each([false, true])('keeps a context note, which only this browser has, after a reload (Claude saved: %s)', async claudeSaved => {
+/** The same account in a browser that has never opened the app. */
+const otherBrowser = async () => { db.vault = null; return reload(); };
+
+it('shows a context note in every browser, and keeps it out of the analysis', async () => {
+    const job = await load();
+    await JobStorage.updateJob({ ...job, contextNotes: 'Mention the move' });
+    await settle();
+    expect(row().analysis).toMatchObject({ compatibilityScore: 60, contextNotes: 'Mention the move' });
+    expect(await otherBrowser()).toMatchObject({ contextNotes: 'Mention the move', analysis: job.analysis });
+    expect((await load()).analysis).not.toHaveProperty('contextNotes');
+});
+
+it('keeps a note cleared, also in a browser that still has the old one', async () => {
     await JobStorage.updateJob({ ...await load(), contextNotes: 'Mention the move' });
     await settle();
-    if (claudeSaved) claude(claudeSaves);
-    expect(await reload()).toMatchObject({ contextNotes: 'Mention the move', coverLetter: claudeSaved ? "Claude's letter" : 'Old letter' });
+    const stale = structuredClone(db.vault);
+    await JobStorage.updateJob({ ...await load(), contextNotes: '' });
+    await settle();
+    db.vault = stale;
+    expect((await reload()).contextNotes).toBe('');
+    await settle();
+    expect(row().analysis.contextNotes).toBe('');
+});
+
+it.each([
+    ['was already in step', null, 0], ['is older than the database copy', null, -60_000],
+    ['has another edit waiting', 'edit', 0], ['is from before edits were tracked', undefined, 60_000],
+])('sends up a note only this browser has when its copy %s', async (_name, unsaved, age) => {
+    const job = await load();
+    const noted = { ...job, contextNotes: 'Mention the move', updatedAt: job.updatedAt! + age };
+    db.vault = [{ ...noted, _synced: true, ...(unsaved === 'edit' ? { status: 'applied', _unsavedFrom: noted } : unsaved === null && { _unsavedFrom: null }) }];
+    claude({ cover_letter: "Claude's letter", ...(age > 0 && { updated_at: '2026-01-01T00:00:00+00:00' }) });
+    expect((await reload()).contextNotes).toBe('Mention the move');
+    await settle();
+    expect(row()).toMatchObject({ status: unsaved === 'edit' ? 'applied' : 'saved', analysis: { compatibilityScore: 60, contextNotes: 'Mention the move' } });
+    expect((await otherBrowser()).contextNotes).toBe('Mention the move');
+});
+
+it('keeps a note from another browser when this one has an older copy without it', async () => {
+    const job = await load();
+    db.vault = [{ ...job, status: 'applied', updatedAt: Date.now(), _synced: true }];
+    claude({ analysis: { ...scored(60), contextNotes: 'From elsewhere' } });
+    expect(await reload()).toMatchObject({ status: 'applied', contextNotes: 'From elsewhere' });
+    await settle();
+    expect(row()).toMatchObject({ status: 'applied', analysis: { contextNotes: 'From elsewhere' } });
+});
+
+it.each([['a score', claudeSaves, 'Mine'], ['another note', { analysis: { ...scored(60), contextNotes: 'Theirs' } }, 'Mine']])('keeps the note typed here and %s saved elsewhere meanwhile', async (_name, change, note) => {
+    const job = await load();
+    claude(change);
+    await JobStorage.updateJob({ ...job, contextNotes: 'Mine' });
+    await settle();
+    expect(row()).toMatchObject({ ...change, analysis: { ...change.analysis, contextNotes: note } });
+});
+
+it('keeps notes on a job with no analysis yet, without making it look analysed', async () => {
+    db.rows[0].analysis = null;
+    await JobStorage.updateJob({ ...await load(), contextNotes: 'Mention the move' });
+    await settle();
+    expect(row().analysis).toEqual({ contextNotes: 'Mention the move' });
+    const job = await otherBrowser();
+    expect(job).toMatchObject({ contextNotes: 'Mention the move' });
+    expect(job.analysis).toBeUndefined();
 });
 
 it('never writes a status from Notion to the database', async () => {

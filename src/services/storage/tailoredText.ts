@@ -1,26 +1,30 @@
 import type { JobAnalysis, SavedJob } from '../../types';
 
 /**
- * Tailored resume text has no database column, so it travels inside `analysis`.
- * The app keeps it on the job itself; these two convert between the shapes.
+ * Tailored resume text and the user's notes have no database column, so they travel inside
+ * `analysis`. The app keeps them on the job itself; these two convert between the shapes.
  */
 export const toCloudAnalysis = (job: SavedJob): JobAnalysis | undefined => {
-    if (!job.analysis) return undefined;
-    const { tailoredSummary: summary, tailoredResumes: bullets, tailorCounts: counts } = job;
-    if (!summary && !bullets && !counts) return job.analysis;
-    return { ...job.analysis, tailored: { summary, bullets, counts } };
+    const { analysis, contextNotes, tailoredSummary: summary, tailoredResumes: bullets, tailorCounts: counts } = job;
+    const extras: Partial<JobAnalysis> = {
+        ...(analysis && (summary || bullets || counts) && { tailored: { summary, bullets, counts } }),
+        // Cleared notes are stored as empty, so an older copy in another browser doesn't bring them back.
+        ...(contextNotes !== undefined && { contextNotes }),
+    };
+    if (Object.keys(extras).length === 0) return analysis;
+    return { ...analysis, ...extras } as JobAnalysis;
 };
 
-/** Rows from before this was stored have no `tailored`; keep this browser's copy for those. */
+/** Rows from before these were stored don't have them; keep this browser's copy for those. */
 export const fromCloudAnalysis = (stored?: JobAnalysis | null, local?: SavedJob): Partial<SavedJob> => {
-    if (!stored?.tailored) {
-        return {
-            analysis: stored ?? undefined,
-            ...(local?.tailoredSummary && { tailoredSummary: local.tailoredSummary }),
-            ...(local?.tailoredResumes && { tailoredResumes: local.tailoredResumes }),
-            ...(local?.tailorCounts && { tailorCounts: local.tailorCounts }),
-        };
-    }
-    const { tailored: { summary, bullets, counts }, ...analysis } = stored;
-    return { analysis, tailoredSummary: summary, tailoredResumes: bullets, tailorCounts: counts };
+    const { tailored, contextNotes = local?.contextNotes, ...rest } = stored ?? {};
+    const { summary, bullets, counts } = tailored ?? { summary: local?.tailoredSummary, bullets: local?.tailoredResumes, counts: local?.tailorCounts };
+    return {
+        // Notes on a job that was never analysed must not look like an analysis.
+        analysis: Object.keys(rest).length > 0 ? rest as JobAnalysis : undefined,
+        ...(contextNotes !== undefined && { contextNotes }),
+        ...((tailored || summary) && { tailoredSummary: summary }),
+        ...((tailored || bullets) && { tailoredResumes: bullets }),
+        ...((tailored || counts) && { tailorCounts: counts }),
+    };
 };

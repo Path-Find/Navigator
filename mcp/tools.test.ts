@@ -542,6 +542,21 @@ it('tailors a resume to one job, and leaves the main resume alone', async () => 
     for (const id of ['sum', 'made-up']) await expect(call('save_tailored_resume', { id: job.id, entries: [{ id, bullets: ['x'] }] })).rejects.toThrow('Not an entry');
 });
 
+it("keeps the user's notes on a job through every save, and doesn't take them for a score", async () => {
+    const { job } = await save();
+    const { id } = job;
+    const analysis = async () => (await call('get_job', { id })).analysis;
+    await query('UPDATE jobs SET analysis = $2 WHERE id = $1', [id, JSON.stringify({ contextNotes: 'Mention the move' })]);
+    await expect(call('react_to_job', { id, verdict: 'like' })).rejects.toThrow('Score this job first');
+    await expect(call('prepare_cover_letter', { id })).rejects.toThrow('Score this job first');
+    await call('update_job', { id, status: 'applied', company: 'Metro Transit' });
+    await call('save_score', { id, job: parsed, result, questions: [] });
+    await call('react_to_job', { id, verdict: 'like' });
+    await call('save_tailored_resume', { id, summary: 'Planner who maps.' });
+    await call('save_cover_letter', { id, text: 'I plan routes.' });
+    expect(await analysis()).toMatchObject({ compatibilityScore: 72, contextNotes: 'Mention the move' });
+});
+
 it('gives a letter every entry picked for the job, and never offers the summary as one', async () => {
     const extras = Array.from({ length: 9 }, (_, i) => ({ id: `extra-${i}`, type: 'work', title: `Bus route planner ${i}`, organization: 'City', dateRange: '2024', bullets: ['Plan bus routes with GIS'], isVisible: true }));
     const garden = { id: 'garden', type: 'project', title: 'Garden Ledger', organization: '', dateRange: '2023', bullets: ['Kept accounts in QuickBooks'], isVisible: true };

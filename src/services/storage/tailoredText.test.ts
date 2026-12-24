@@ -4,7 +4,7 @@ import { fromCloudAnalysis, toCloudAnalysis } from './tailoredText';
 
 const analysis = { compatibilityScore: 72 } as JobAnalysis;
 const job = { id: '1', analysis } as SavedJob;
-const tailored = { tailoredSummary: 'Planner', tailoredResumes: { a: ['Mapped'] }, tailorCounts: { a: 1 } };
+const tailored = { tailoredSummary: 'Planner', tailoredResumes: { a: ['Mapped'] }, tailorCounts: { a: 1 }, contextNotes: 'Mention the move' };
 
 it('survives the trip to the database and back', () => {
     const stored = JSON.parse(JSON.stringify(toCloudAnalysis({ ...job, ...tailored })));

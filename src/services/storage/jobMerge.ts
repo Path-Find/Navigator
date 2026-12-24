@@ -13,7 +13,7 @@ const canonical = (value: unknown): unknown => {
 export const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
 /** What scoring wrote. The app never edits the rest: only Claude does, so the stored copy is always right. */
-const scorePart = (analysis?: JobAnalysis) => analysis && { ...analysis, reaction: undefined, questions: undefined, interest: undefined, tailored: undefined };
+const scorePart = (analysis?: JobAnalysis) => analysis && { ...analysis, reaction: undefined, questions: undefined, interest: undefined, tailored: undefined, contextNotes: undefined };
 
 /** One entry per resume block, so rewording one here keeps another reworded elsewhere. */
 const mergeEntries = <T>(stored: Record<string, T> = {}, base: Record<string, T> = {}, next: Record<string, T> = {}): Record<string, T> | undefined => {

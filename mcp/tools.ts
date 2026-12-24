@@ -1108,7 +1108,8 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
             run: async ({ id, verdict, reason }: { id: string; verdict: 'like' | 'pass'; reason?: string }) => {
                 const me = await owner();
                 const job = await getJob(me.id, id);
-                if (!job.analysis) throw new Error('Score this job first: prepare_scoring, then save_score.');
+                // Notes can be there without an analysis.
+                if (!job.analysis?.distilledJob) throw new Error('Score this job first: prepare_scoring, then save_score.');
                 const rows = await query(
                     `UPDATE jobs SET analysis = jsonb_set(analysis, '{reaction}', $3::jsonb), updated_at = now()
                      WHERE id = $1 AND user_id = $2 RETURNING *`,
@@ -1195,6 +1196,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     interest: wanted,
                     reaction: row.analysis?.reaction,
                     tailored: row.analysis?.tailored,
+                    contextNotes: row.analysis?.contextNotes,
                 };
                 const rows = await query(
                     `UPDATE jobs SET analysis = $3::jsonb, fit_score = $4, job_title = $5, company = $6,

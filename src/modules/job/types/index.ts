@@ -78,6 +78,7 @@ export interface JobAnalysis {
     coverLetterTailoringInstructions?: string[];
     recommendedBlockIds?: string[]; // New: AI tells us exactly which blocks to keep
     tailored?: { summary?: string; bullets?: Record<string, string[]>; counts?: Record<string, number> }; // Only in the database copy; see tailoredText.ts
+    contextNotes?: string; // Also only in the database copy
     internalAnalysis?: string; // New: Private scratchpad for AI "thinking" & logic checks
     selectedAcademicEvidence?: string[]; // Relevant transcript facts selected for downstream writing
     questions?: JobQuestion[]; // Set through the MCP. Missing on jobs scored without it; answers stay in formAnswers

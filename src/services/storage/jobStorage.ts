@@ -228,27 +228,30 @@ const pushJob = async (userId: string, fallback: LocalJob): Promise<boolean> => 
 };
 
 /** A job as loaded from the database, with any edits this browser still has to send. */
-const mergeLoaded = (fromCloud: SavedJob, local?: LocalJob): LocalJob => {
-    if (!local) return { ...fromCloud, _unsavedFrom: null };
-    // The database has no column for notes.
-    const cloudJob = { ...fromCloud, contextNotes: local.contextNotes };
+const mergeLoaded = (row: JobRow, local?: LocalJob): LocalJob => {
+    const cloudJob = fromRow(row, local);
+    if (!local) return { ...cloudJob, _unsavedFrom: null };
+    // Notes used to stay in the browser. Any the database doesn't have still need sending.
+    const base = row.analysis?.contextNotes === undefined ? { ...cloudJob, contextNotes: undefined } : cloudJob;
     if (local._unsavedFrom) {
         const edited = withoutBase(local);
-        return { ...edited, ...mergeJob(cloudJob, local._unsavedFrom, edited), updatedAt: local.updatedAt, _unsavedFrom: cloudJob };
+        return { ...edited, ...mergeJob(cloudJob, local._unsavedFrom, edited), updatedAt: local.updatedAt, _unsavedFrom: base };
     }
     // Entries from before `_unsavedFrom`: the newer copy wins (by >1s).
     const cloudTime = cloudJob.updatedAt || 0;
     const localTime = local.updatedAt || 0;
-    if (local._unsavedFrom === undefined && localTime > cloudTime + 1000) return { ...local, _unsavedFrom: cloudJob };
+    if (local._unsavedFrom === undefined && localTime > cloudTime + 1000) {
+        return { ...local, contextNotes: local.contextNotes ?? cloudJob.contextNotes, _unsavedFrom: base };
+    }
 
-    if (cloudTime > localTime + 1000) return { ...cloudJob, _unsavedFrom: null };
+    if (cloudTime > localTime + 1000) return { ...cloudJob, _unsavedFrom: sameValue(cloudJob, base) ? null : base };
     // Close timestamps: fill in what the database is missing.
     const healed: SavedJob = {
         ...cloudJob,
         ...(!cloudJob.analysis && local.analysis && { analysis: local.analysis, status: local.status }),
         ...((cloudJob.description?.length ?? 0) < 50 && local.description?.length > 50 && { description: local.description }),
     };
-    return { ...healed, _unsavedFrom: sameValue(healed, cloudJob) ? null : cloudJob };
+    return { ...healed, _unsavedFrom: sameValue(healed, base) ? null : base };
 };
 
 const saveFailed = (id: string) =>
@@ -293,9 +296,7 @@ export const JobStorage = {
                         return await changeLocal(latest => {
                             const cloudJobs = data.map((row): LocalJob => {
                                 const local = latest.find(l => l.id === row.id);
-                                const cloudJob = fromRow(row, local);
-                                const merged = mergeLoaded(cloudJob, local);
-                                return { ...merged, _synced: true };
+                                return { ...mergeLoaded(row, local), _synced: true };
                             });
                             const cloudIds = new Set(cloudJobs.map(j => j.id));
                             const unsyncedLocalJobs = latest.filter(l => !cloudIds.has(l.id) && !l._synced);
