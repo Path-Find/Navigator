@@ -23,29 +23,28 @@ export const useCoachManager = () => {
         let mounted = true;
         setIsLoading(true);
         (async () => {
-            try {
-                const [loadedRoleModels, loadedTargetJobs, loadedTranscript] = await Promise.all([
-                    Storage.getRoleModels(),
-                    Storage.getTargetJobs(),
-                    // On its own, so the models and goals still show without it.
-                    Storage.getTranscript().catch(err => {
-                        console.error("Failed to load transcript:", err);
-                        if (mounted) showError(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
-                        return null;
-                    })
-                ]);
-                if (mounted) {
-                    setRoleModels(loadedRoleModels);
-                    setTargetJobs(loadedTargetJobs);
-                    setTranscript(loadedTranscript);
-                    setIsLoading(false);
+            // Each on its own, so the others still show without it.
+            const messages = new Set<string>();
+            const loaded = async <T,>(load: Promise<T>, otherwise: T, message: string): Promise<T> => {
+                try {
+                    return await load;
+                } catch (err) {
+                    console.error("Failed to load coach data:", err);
+                    if (mounted && !messages.has(message)) showError(message);
+                    messages.add(message);
+                    return otherwise;
                 }
-            } catch (err) {
-                console.error("Failed to load coach data:", err);
-                if (mounted) {
-                    setIsLoading(false);
-                    showError("Failed to load coach data. Please refresh.");
-                }
+            };
+            const [loadedRoleModels, loadedTargetJobs, loadedTranscript] = await Promise.all([
+                loaded(Storage.getRoleModels(true), [], ERROR_MESSAGES.COACH_NOT_LOADED),
+                loaded(Storage.getTargetJobs(true), [], ERROR_MESSAGES.COACH_NOT_LOADED),
+                loaded(Storage.getTranscript(), null, ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED),
+            ]);
+            if (mounted) {
+                setRoleModels(loadedRoleModels);
+                setTargetJobs(loadedTargetJobs);
+                setTranscript(loadedTranscript);
+                setIsLoading(false);
             }
         })();
         return () => { mounted = false; };

@@ -68,7 +68,7 @@ export const JobDetail: React.FC = () => {
     const [manualText, setManualText] = useState(job?.description || '');
 
     useEffect(() => {
-        Storage.getTargetJobs().then(setTargetJobs);
+        Storage.getTargetJobs().then(setTargetJobs).catch(err => console.error('Failed to load goals:', err));
     }, []);
 
     // Fill the form once per job: the job may load after the first render, and

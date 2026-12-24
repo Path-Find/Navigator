@@ -33,6 +33,23 @@ it("still shows goals when the transcript couldn't be loaded, and says so", asyn
     expect(toast.showError).toHaveBeenCalledWith(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
 });
 
+it.each([['goals', 'getTargetJobs', 'roleModels'], ['role models', 'getRoleModels', 'targetJobs']] as const)("says so when the %s couldn't be loaded, and still shows the rest", async (_what, failing, shown) => {
+    storage.getRoleModels.mockResolvedValue([{ id: 'model' }]);
+    storage.getTranscript.mockResolvedValue(null);
+    storage[failing].mockRejectedValue(new Error('offline'));
+    const result = await open();
+    expect(result.current[shown]).toHaveLength(1);
+    expect(toast.showError.mock.calls).toEqual([[ERROR_MESSAGES.COACH_NOT_LOADED]]);
+});
+
+it('says it once when neither could be loaded', async () => {
+    storage.getTranscript.mockResolvedValue(null);
+    storage.getRoleModels.mockRejectedValue(new Error('offline'));
+    storage.getTargetJobs.mockRejectedValue(new Error('offline'));
+    await open();
+    expect(toast.showError.mock.calls).toEqual([[ERROR_MESSAGES.COACH_NOT_LOADED]]);
+});
+
 it("reads skills and courses again before analyzing a goal, and goes ahead without them if that fails", async () => {
     storage.getTranscript.mockRejectedValue(new Error('offline'));
     storage.getSkills.mockRejectedValue(new Error('offline'));

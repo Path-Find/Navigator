@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { CoachStorage } from './coachStorage';
 import { Vault, getUserId } from './storageCore';
 import { dataClient } from '../../lib/data-client';
@@ -37,6 +37,13 @@ vi.mock('../../lib/data-client', () => {
 vi.mock('../../utils/promiseUtils', () => ({
     withTimeout: vi.fn((p: Promise<any>) => p),
 }));
+
+/** Makes the next call a read: `eq` ends a delete in these tests, but comes before `order` in a load. */
+const reading = () => {
+    const chain = dataClient.from('role_models') as unknown as Record<'eq' | 'order', Mock>;
+    chain.eq.mockReturnValueOnce(chain);
+    return chain.order;
+};
 
 const mockRoleModel = (id: string): RoleModelProfile => ({
     id,
@@ -79,6 +86,7 @@ describe('CoachStorage — Role Models', () => {
 
     it('returns empty array on decryption failure', async () => {
         vi.mocked(Vault.getSecure).mockResolvedValue(undefined as any);
+        reading();
 
         const result = await CoachStorage.getRoleModels();
 
@@ -145,6 +153,30 @@ describe('CoachStorage — when the server refuses a change', () => {
         chain.eq.mockResolvedValueOnce(refused);
         await expect(CoachStorage[remove]('1')).rejects.toThrow('refused');
         expect(Vault.setSecure).not.toHaveBeenCalled();
+    });
+});
+
+describe.each(['getRoleModels', 'getTargetJobs'] as const)('CoachStorage: when %s fails', load => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(getUserId).mockResolvedValue('user');
+        vi.mocked(Vault.getSecure).mockResolvedValue(null);
+    });
+
+    it('says so instead of looking like there are none', async () => {
+        reading().mockResolvedValueOnce({ data: null, error: new Error('offline') });
+        await expect(CoachStorage[load]()).rejects.toThrow(ERROR_MESSAGES.COACH_NOT_LOADED);
+        reading().mockRejectedValueOnce(new Error('timed out'));
+        await expect(CoachStorage[load]()).rejects.toThrow(ERROR_MESSAGES.COACH_NOT_LOADED);
+        vi.mocked(getUserId).mockResolvedValue(undefined);
+        await expect(CoachStorage[load](true)).rejects.toThrow(ERROR_MESSAGES.COACH_NOT_LOADED);
+    });
+
+    it("shows this browser's copy if there is one", async () => {
+        reading().mockResolvedValueOnce({ data: null, error: new Error('offline') });
+        vi.mocked(Vault.getSecure).mockResolvedValue([{ id: '1' }]);
+        expect(await CoachStorage[load]()).toEqual([{ id: '1' }]);
     });
 });
 

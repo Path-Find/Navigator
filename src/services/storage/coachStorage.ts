@@ -3,6 +3,7 @@ import { Vault, getUserId } from './storageCore';
 import { requireUserId } from './session';
 import { STORAGE_KEYS } from '../../constants';
 import { withTimeout } from '../../utils/promiseUtils';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { RoleModelProfile, TargetJob } from '../../types';
 
 /**
@@ -27,9 +28,14 @@ const afterLastGoalSave = <T>(save: () => Promise<T>): Promise<T> => {
     return result;
 };
 
+/**
+ * The two loads throw when the account's list couldn't be loaded and this browser has none to show,
+ * so that never looks like having none. Pass `signedIn` when someone is, in case the session can't be read.
+ */
 export const CoachStorage = {
-    async getRoleModels(): Promise<RoleModelProfile[]> {
+    async getRoleModels(signedIn = false): Promise<RoleModelProfile[]> {
         const userId = await getUserId();
+        let failed = signedIn && !userId;
         // Undefined when this browser's copy can't be read. The database has them, and replaces it below.
         let roleModels = await Vault.getSecure<LocalCopy<RoleModelProfile>[]>(STORAGE_KEYS.ROLE_MODELS) || [];
         if (userId) {
@@ -44,6 +50,7 @@ export const CoachStorage = {
 
                 if (error) {
                     console.error("Cloud Sync Error (Get Role Models):", error);
+                    failed = true;
                 } else if (data) {
                     const cloudModels = data.map(row => inAccount<RoleModelProfile>({ ...row.content, id: row.id }));
                     const cloudIds = new Set(cloudModels.map(m => m.id));
@@ -54,8 +61,10 @@ export const CoachStorage = {
                 }
             } catch (err) {
                 console.warn("Exception during cloud role models fetch:", err);
+                failed = true;
             }
         }
+        if (failed && roleModels.length === 0) throw new Error(ERROR_MESSAGES.COACH_NOT_LOADED);
         return roleModels.map(withoutSynced);
     },
 
@@ -98,8 +107,9 @@ export const CoachStorage = {
         return updated.map(withoutSynced);
     },
 
-    async getTargetJobs(): Promise<TargetJob[]> {
+    async getTargetJobs(signedIn = false): Promise<TargetJob[]> {
         const userId = await getUserId();
+        let failed = signedIn && !userId;
         // Undefined when this browser's copy can't be read. The database has them, and replaces it below.
         let targetJobs = await Vault.getSecure<LocalCopy<TargetJob>[]>(STORAGE_KEYS.TARGET_JOBS) || [];
         if (userId) {
@@ -114,6 +124,7 @@ export const CoachStorage = {
 
                 if (error) {
                     console.error("Cloud Sync Error (Get Target Jobs):", error);
+                    failed = true;
                 } else if (data) {
                     const cloudTargets = data.map(row => inAccount<TargetJob>({
                         id: row.id,
@@ -135,8 +146,10 @@ export const CoachStorage = {
                 }
             } catch (err) {
                 console.warn("Exception during cloud target jobs fetch:", err);
+                failed = true;
             }
         }
+        if (failed && targetJobs.length === 0) throw new Error(ERROR_MESSAGES.COACH_NOT_LOADED);
         return targetJobs.map(withoutSynced);
     },
 
