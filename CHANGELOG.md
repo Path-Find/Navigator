@@ -35,6 +35,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Kept the end of long job postings**: anything past 25,000 characters was deleted without a word, and the Posting tab stopped at 12,000. The whole posting is now saved and shown.
 - **Waited for your resume before scoring a job**: opening one while the resume was still loading, or couldn't load, used an analysis and saved it as "Resume required".
 - **Told you when a job isn't deleted because your session ended**: it disappeared, then came back the next time you signed in. It now stays in the list.
+- **An incomplete AI reply no longer replaces a good score or breaks a page**: scoring a job again could wipe its score, and a transcript upload could crash. You now see an error and keep what you had.
 - **One incomplete saved record no longer breaks a whole page**: a job, transcript, story or form answer with something missing could stop History, Education or Application Preferences from opening. What is there now shows, and the stored record is left as it is.
 - **Told you when a career goal or role model isn't saved**: when your session had ended it looked saved or deleted, then changed back the next time you signed in.
 - **Kept a skill's level when you add it again**: adding one you already had could turn it from Expert back to Learning, or store it twice under a slightly different spelling.

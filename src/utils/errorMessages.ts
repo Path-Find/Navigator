@@ -42,6 +42,8 @@ export const ERROR_MESSAGES = {
 
   // Loading
   RESUMES_NOT_LOADED: "Failed to load resumes. Please refresh.",
+  // Transcript errors
+  TRANSCRIPT_EMPTY: "No semesters found in transcript. Please check the upload and try again.",
 
   // Generic errors
   UNKNOWN_ERROR: "Unable to complete request. Please refresh or try again.",

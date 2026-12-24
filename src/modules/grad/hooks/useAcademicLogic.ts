@@ -1,4 +1,4 @@
-import { getUserFriendlyError } from '../../../utils/errorMessages';
+import { ERROR_MESSAGES, getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { Storage } from '../../../services/storageService';
@@ -128,7 +128,7 @@ export const useAcademicLogic = () => {
 
     const handleVerificationSave = useCallback((verified: Transcript) => {
         if (!verified.semesters || verified.semesters.length === 0) {
-            showError('No semesters found in transcript. Please check the upload and try again.');
+            showError(ERROR_MESSAGES.TRANSCRIPT_EMPTY);
             return;
         }
 

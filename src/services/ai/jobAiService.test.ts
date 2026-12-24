@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { analyzeJobFit, buildJobCandidateContext, cleanCoverLetterOutput, deriveCoverLetterSignals, finalizeCoverLetterOutput, finalizeGeneratedCoverLetter, formatParsedJobContext, getHardEligibilityRequirements } from './jobAiService';
 import { callWithRetry, getModel } from './aiCore';
 import { JOB_ANALYSIS_PROMPTS } from '../../prompts/index';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 
 // Heavy AI/external deps — isolate so we can test pure logic without network calls
 vi.mock('./aiCore', () => ({
@@ -500,5 +501,34 @@ describe('parse and score call boundaries', () => {
             { text: 'ArcGIS', category: 'skill', priority: 'required' },
             { text: 'Statistics', category: 'coursework', priority: 'preferred' },
         ]);
+    });
+
+    describe('with a reply that is missing or has malformed fields', () => {
+        const parsed = { roleTitle: 'Planner', companyName: 'Transit Co.', keySkills: ['ArcGIS'], coreResponsibilities: ['Plan projects'] };
+        const resume = { id: 'resume-1', name: 'Primary', blocks: [{ id: 'work-1', type: 'work', title: 'Planner', organization: 'Transit Co.', dateRange: '2022', bullets: ['Used ArcGIS.'], isVisible: true }] } as any;
+        const score = (scoring: unknown, extraction: unknown = parsed) => {
+            vi.mocked(getModel).mockImplementation(async (params: any) => ({
+                generateContent: async () => ({ response: { text: () => JSON.stringify(params.task === 'extraction' ? extraction : scoring) } }),
+            } as any));
+            return analyzeJobFit('Posting', [resume]);
+        };
+
+        it('turns text into a list, and a written score into a number', async () => {
+            expect(await score({ compatibilityScore: '85%', strengths: 'SQL', weaknesses: null })).toMatchObject({
+                compatibilityScore: 85, strengths: ['SQL'], weaknesses: [], bestResumeProfileId: 'resume-1',
+            });
+        });
+
+        it('keeps a score of zero', async () => {
+            expect((await score({ compatibilityScore: 0 })).compatibilityScore).toBe(0);
+        });
+
+        it.each([{}, null, [[]], { compatibilityScore: 'high' }, { strengths: ['SQL'] }])('refuses a score reply of %j', async reply => {
+            await expect(score(reply)).rejects.toThrow(ERROR_MESSAGES.UNKNOWN_ERROR);
+        });
+
+        it('refuses a posting reply with nothing in it', async () => {
+            await expect(score({ compatibilityScore: 72 }, {})).rejects.toThrow('NOT_A_JOB');
+        });
     });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { analyzeGap } from './eduAiService';
+import { analyzeGap, parseTranscript } from './eduAiService';
 import { callWithRetry, getModel } from './aiCore';
 import { CAREER_PROMPTS } from '../../prompts/index';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 
 vi.mock('./aiCore', () => ({
     getModel: vi.fn(),
@@ -14,7 +15,7 @@ vi.mock('../../prompts/index', () => ({
         GAP_ANALYSIS: vi.fn(() => 'gap prompt'),
     },
     EDUCATION_PROMPTS: {},
-    PARSING_PROMPTS: {},
+    PARSING_PROMPTS: { TRANSCRIPT_PARSE: () => 'transcript prompt' },
 }));
 
 describe('Career analysis payloads', () => {
@@ -91,5 +92,27 @@ describe('Career analysis payloads', () => {
         expect(transcript).toContain('PLAN 302');
         expect(transcript).not.toContain('FULL RAW TRANSCRIPT SHOULD NOT BE SENT');
         expect(transcript).not.toContain('dateUploaded');
+    });
+});
+
+describe('reading a transcript', () => {
+    const read = (reply: unknown) => {
+        vi.mocked(callWithRetry).mockImplementation(async (fn: any) => fn({}));
+        vi.mocked(getModel).mockResolvedValue({ generateContent: async () => ({ response: { text: () => JSON.stringify(reply) } }) } as any);
+        return parseTranscript('', 'image/png');
+    };
+
+    it.each([
+        {}, null, [[]], { error: 'Invalid Document Type' }, { semesters: [] },
+        { semesters: [{ term: 'Fall', year: 2019 }] }, { semesters: [{ term: 'Fall', year: 2019, courses: [{}] }] },
+    ])('refuses a reply without courses: %j', async reply => {
+        await expect(read(reply)).rejects.toThrow(ERROR_MESSAGES.TRANSCRIPT_EMPTY);
+    });
+
+    it('fills in what is missing when there are courses', async () => {
+        expect(await read({ program: null, semesters: [{ term: 'Winter', year: 2020 }, { term: 'Fall', year: 2019, courses: [{ code: 'GEO 101', grade: 85, credits: '3' }] }] })).toEqual({
+            program: null,
+            semesters: [{ term: 'Winter', year: 2020, courses: [] }, { term: 'Fall', year: 2019, courses: [{ code: 'GEO 101', title: '', grade: '85', credits: 3 }] }],
+        });
     });
 });

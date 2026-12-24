@@ -15,6 +15,8 @@ import { extractPdfText } from "../../utils/pdfExtractor";
 import { getCourseCompletionStatus } from '../../modules/grad/types';
 import { AI_CONTEXT_BUDGETS } from './contextBudgets';
 import { serializeResumeProfile } from './resumeContext';
+import { toSafeTranscript } from '../storage/safeRecords';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 
 const stringifyResumeForCareer = (profile: ResumeProfile, reference = '') =>
     serializeResumeProfile(profile, reference);
@@ -189,7 +191,7 @@ export const parseTranscript = async (
     const prompt = PARSING_PROMPTS.TRANSCRIPT_PARSE(extractedText);
     promptParts.push({ text: prompt });
 
-    return callWithRetry(async (metadata) => {
+    const reply = await callWithRetry(async (metadata) => {
         const model = await getModel({
             task: 'extraction',
             generationConfig: { temperature: AI_TEMPERATURE.STRICT, responseMimeType: "application/json" }
@@ -201,8 +203,12 @@ export const parseTranscript = async (
             }]
         });
         metadata.token_usage = response.response.usageMetadata;
-        return JSON.parse(cleanJsonOutput(response.response.text()));
+        return JSON.parse(cleanJsonOutput(response.response.text())) as unknown;
     }, { event_type: 'transcript_parse', prompt, model: AI_MODELS.EXTRACTION });
+    const transcript = toSafeTranscript(reply);
+    // Refused here, because an upload replaces the saved transcript.
+    if (!transcript.semesters.some(({ courses }) => courses.some(({ code, title }) => code || title))) throw new Error(ERROR_MESSAGES.TRANSCRIPT_EMPTY);
+    return transcript;
 };
 
 export const extractSkillsFromCourses = async (

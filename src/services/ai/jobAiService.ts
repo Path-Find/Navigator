@@ -11,6 +11,8 @@ import type {
 import { AI_MODELS, AI_TEMPERATURE, AGENT_LOOP, CURRENT_JOB_ANALYSIS_VERSION, USER_TIERS } from "../../constants";
 import { JOB_ANALYSIS_PROMPTS, COVER_LETTER_PROMPTS, COVER_LETTER_STYLE_METADATA } from "../../prompts/index";
 import { BucketStorage } from "../storage/bucketStorage";
+import { toSafeAnalysis } from '../storage/safeRecords';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import { formatCandidateProfileContext } from '../candidateProfileContext';
 import { stringifyFocusedResume } from './coverLetterContext';
 import {
@@ -86,8 +88,14 @@ const parseJobInfo = async (
             isAiBanned: finalBan.isBanned,
             aiBanReason: finalBan.reason || undefined,
         };
-        return { distilledJob, cleanedDescription: cleanedText };
+        return { distilledJob: toSafeAnalysis({ distilledJob }).distilledJob, cleanedDescription: cleanedText };
     }, { event_type: 'job_extraction', prompt: extractionPrompt, model: AI_MODELS.EXTRACTION, job_id: undefined }, undefined, undefined, onProgress);
+};
+
+/** The score as a number, also when it is written as "85" or "85%". */
+const toScore = (value: unknown): number | undefined => {
+    const score = typeof value === 'string' && /^\s*\d+(\.\d+)?\s*%?\s*$/.test(value) ? parseFloat(value) : value;
+    return typeof score === 'number' && Number.isFinite(score) ? score : undefined;
 };
 
 export const analyzeJobFit = async (
@@ -105,6 +113,10 @@ export const analyzeJobFit = async (
     if (onProgress) onProgress("Contextualizing", 2, 6);
 
     const parsed = await parseJobInfo(jobDescription, onProgress);
+    const { roleTitle, keySkills, coreResponsibilities } = parsed.distilledJob;
+    if (!roleTitle && !keySkills.length && !coreResponsibilities.length) {
+        throw new Error("NOT_A_JOB: The posting has no role, skills or responsibilities.");
+    }
     const candidateContext = buildJobCandidateContext(
         resumes,
         userSkills,
@@ -144,7 +156,7 @@ export const analyzeJobFit = async (
 
     if (onProgress) onProgress("Benchmarking", 4, 6);
 
-    const analysis = await callWithRetry(async (metadata) => {
+    const reply = await callWithRetry(async (metadata) => {
         // compatibilityScore is meant to be a consistent, comparable judgment across
         // postings — unlike cover letter generation/critique (which share this same
         // 'analysis' task tier and need creative variance), so it gets its own strict
@@ -152,22 +164,26 @@ export const analyzeJobFit = async (
         const model = await getModel({ task: 'analysis', generationConfig: { responseMimeType: "application/json", temperature: AI_TEMPERATURE.STRICT }, signal: abortSignal });
         const response = await model.generateContent({ contents: [{ role: "user", parts: [{ text: analysisPrompt }] }] });
         metadata.token_usage = response.response.usageMetadata;
-        return JSON.parse(sanitizeInput(cleanJsonOutput(response.response.text())));
+        return JSON.parse(sanitizeInput(cleanJsonOutput(response.response.text()))) as { compatibilityScore?: unknown } | null;
     }, { event_type: 'analysis', prompt: analysisPrompt, model: 'dynamic', job_id: jobId }, undefined, undefined, onProgress, abortSignal);
 
     if (onProgress) onProgress("Synthesizing", 5, 6);
 
     // Validation: If neither scoring nor parsing produced useful output, something went wrong.
-    if (analysis.compatibilityScore == null && !parsed.distilledJob.keySkills?.length) {
+    const compatibilityScore = toScore(reply?.compatibilityScore);
+    if (compatibilityScore == null && !keySkills.length) {
         throw new Error("NOT_A_JOB: Analysis failed to generate meaningful insights. Please check if the source content is a valid job description.");
     }
+    // Without a score the reply is unusable, and must not replace an earlier one.
+    if (compatibilityScore == null) throw new Error(ERROR_MESSAGES.UNKNOWN_ERROR);
 
     if (onProgress) onProgress("Finalizing", 6, 6);
 
+    const analysis = toSafeAnalysis({ ...reply, distilledJob: parsed.distilledJob });
     return {
         ...analysis,
+        compatibilityScore,
         analysisVersion: CURRENT_JOB_ANALYSIS_VERSION,
-        distilledJob: parsed.distilledJob,
         cleanedDescription: parsed.cleanedDescription,
         selectedAcademicEvidence: candidateContext.academicEvidence,
         bestResumeProfileId: analysis.bestResumeProfileId || resumes[0]?.id
