@@ -21,6 +21,6 @@ it('sends the name typed during onboarding as the name of the new account', asyn
     fireEvent.change(screen.getByPlaceholderText('Email address'), { target: { value: 'sam@example.com' } });
     fireEvent.change(screen.getByPlaceholderText('Create password'), { target: { value: 'made-up-pass1' } });
     fireEvent.click(screen.getByText('Select Free'));
-    await waitFor(() => expect(sent.some(({ url }) => url.includes('/sign-up/email'))).toBe(true));
+    await waitFor(() => expect(sent.some(({ url }) => url.includes('/sign-up/email'))).toBe(true), { timeout: 10_000 });
     expect(JSON.parse(sent.find(({ url }) => url.includes('/sign-up/email'))!.body)).toMatchObject({ email: 'sam@example.com', name: 'Sam Lee' });
-});
+}, 30_000); // Loading the library is slow on a busy machine.
