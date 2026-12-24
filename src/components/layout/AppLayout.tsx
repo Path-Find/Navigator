@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react';
 import { useLocation } from 'react-router';
-import { Analytics } from '@vercel/analytics/react';
+import { Analytics, type BeforeSend } from '@vercel/analytics/react';
 
 // Components
 import { Header } from './Header';
@@ -14,7 +14,12 @@ import { useGlobalUI } from '../../contexts/GlobalUIContext';
 import { useToast } from '../../contexts/ToastContext';
 
 // Utils
+import { ROUTES } from '../../constants';
 import { getModeFromViewId } from '../../utils/navigation';
+
+/** The query of a connection request is only for Navigator. */
+const withoutConnectRequest: BeforeSend = event =>
+    new URL(event.url).pathname === ROUTES.CONNECT ? { ...event, url: event.url.split('?')[0] } : event;
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { currentView, isFocusedMode } = useGlobalUI();
@@ -31,7 +36,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     return (
         <div className={`min-h-screen flex flex-col bg-white dark:bg-[#000000] font-sans selection:bg-emerald-500/30 text-neutral-900 dark:text-neutral-100 transition-colors duration-500 ${isCoachMode ? 'theme-coach' : isEduMode ? 'theme-edu' : 'theme-job'}`}>
             <ToastContainer />
-            <Analytics />
+            <Analytics beforeSend={withoutConnectRequest} />
 
             <GlobalModals />
 

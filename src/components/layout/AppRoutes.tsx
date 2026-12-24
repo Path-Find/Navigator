@@ -32,6 +32,7 @@ const SettingsPage = lazyWithRetry(() => import('../../modules/settings/Settings
 const ApplicationProfilePage = lazyWithRetry(() => import('../../modules/settings/ApplicationProfilePage').then(m => ({ default: m.ApplicationProfilePage })));
 const EmailVerificationScreen = lazyWithRetry(() => import('../auth/EmailVerificationScreen').then(m => ({ default: m.EmailVerificationScreen })));
 const ResetPasswordScreen = lazyWithRetry(() => import('../auth/ResetPasswordScreen').then(m => ({ default: m.ResetPasswordScreen })));
+const ConnectPage = lazyWithRetry(() => import('../../modules/connect/ConnectPage').then(m => ({ default: m.ConnectPage })));
 
 export const AppRoutes: React.FC = () => {
     return (
@@ -63,6 +64,13 @@ export const AppRoutes: React.FC = () => {
                 <Route path={ROUTES.RESET_PASSWORD} element={
                     <Suspense fallback={<LoadingState message="Loading..." />}>
                         <ResetPasswordScreen />
+                    </Suspense>
+                } />
+
+                {/* Public so that signing in here keeps the request in the address. */}
+                <Route path={ROUTES.CONNECT} element={
+                    <Suspense fallback={<LoadingState message="Loading..." />}>
+                        <ConnectPage />
                     </Suspense>
                 } />
 

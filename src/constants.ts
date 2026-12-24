@@ -187,6 +187,7 @@ export const ROUTES = {
   APPLICATION_PROFILE: '/profile',
   VERIFY_EMAIL: '/verify-email',
   RESET_PASSWORD: '/reset-password',
+  CONNECT: '/oauth/authorize', // api/oauth.ts sends Claude here
 } as const;
 
 // User Tiers

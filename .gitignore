@@ -55,3 +55,6 @@ supabase/.temp
 
 # One-off local evaluation scripts
 scripts/local/
+
+# Made from mcp/ by `npm run build`
+api/_mcp/online.js

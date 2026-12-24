@@ -29,6 +29,8 @@ const EXPORT_TABLES = [
     { name: 'logs', from: 'logs', where: BY_USER, key: 't.id::text' },
     { name: 'contact_messages', from: 'contact_messages', where: BY_EMAIL },
     { name: 'waitlist', from: 'waitlist', where: BY_EMAIL },
+    // When Claude was connected. mcp_tokens has nothing but hashes and dates, so it isn't here.
+    { name: 'mcp_grants', from: 'mcp_grants', where: BY_USER },
 ];
 
 // Vercel rejects response bodies over 4.5 MB.
@@ -76,7 +78,7 @@ export async function exportPage(
                 WHERE ${where} AND (${key}) COLLATE "C" > $2::text
                 ORDER BY sort_key LIMIT ${PAGE_ROWS}
             ), batch AS (
-                SELECT to_jsonb(t) - 'inbound_email_token' - 'password' AS item, picked.sort_key
+                SELECT to_jsonb(t) - 'inbound_email_token' - 'password' - 'code_hash' - 'code_challenge' AS item, picked.sort_key
                 FROM picked JOIN ${from} t ON t.ctid = picked.row_id
             ), sized AS (
                 SELECT item, sort_key, octet_length(item::text) AS size,
@@ -119,6 +121,8 @@ export async function deleteAccount(transaction: Transaction, userId: string): P
         remove('jobs', BY_USER),
         remove('resumes', BY_USER),
         remove('transcripts', BY_USER),
+        // Its tokens go with it.
+        remove('mcp_grants', BY_USER),
         // These read the auth user's email, so they run before it is gone.
         remove('contact_messages', BY_EMAIL),
         remove('waitlist', BY_EMAIL),

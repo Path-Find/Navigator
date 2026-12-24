@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteAccount, exportPage, parseCursor, type Query, type Transaction } from '../../api/_lib/accountData';
@@ -11,7 +12,7 @@ import account from '../../api/account';
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
-const USER_TABLES = ['jobs', 'resumes', 'transcripts', 'role_models', 'target_jobs', 'user_skills', 'daily_usage', 'feedback', 'rd_modeling_feedback', 'logs'];
+const USER_TABLES = ['jobs', 'resumes', 'transcripts', 'role_models', 'target_jobs', 'user_skills', 'daily_usage', 'feedback', 'rd_modeling_feedback', 'logs', 'mcp_grants'];
 const EMAIL_TABLES = ['contact_messages', 'waitlist'];
 
 let db: PGlite;
@@ -24,7 +25,7 @@ const transaction: Transaction = async (statements) => {
 
 const rowsOf = async (table: string) => (await db.query<{ row: string }>(`SELECT to_jsonb(t)::text AS row FROM ${table} t ORDER BY 1`)).rows.map(r => r.row);
 const snapshot = async () => Object.fromEntries(await Promise.all(
-    ['neon_auth."user"', 'neon_auth.session', 'neon_auth.account', 'profiles', ...USER_TABLES, ...EMAIL_TABLES]
+    ['neon_auth."user"', 'neon_auth.session', 'neon_auth.account', 'profiles', 'mcp_tokens', ...USER_TABLES, ...EMAIL_TABLES]
         .map(async table => [table, await rowsOf(table)] as const),
 ));
 const exportAll = async (userId: string, pageBytes?: number) => {
@@ -65,6 +66,8 @@ beforeAll(async () => {
         CREATE TABLE rd_modeling_feedback (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid REFERENCES profiles(id), note text);
         CREATE TABLE contact_messages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, email text, company text, message text);
         CREATE TABLE waitlist (email text, source text, metadata jsonb);
+        CREATE ROLE authenticated; CREATE ROLE anonymous;
+        ${await readFile('supabase/migrations/20261224000000_add_mcp_sign_in.sql', 'utf8')}
         CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
     `);
 });
@@ -91,6 +94,10 @@ beforeEach(async () => {
             await query(`INSERT INTO ${table} (user_id, note) VALUES ($1, $2)`, [id, `${table} of ${id}`]);
         }
         await query('INSERT INTO logs (user_id, prompt_text, response_text) VALUES ($1, $2, $3)', [id, `prompt of ${id}`, `response of ${id}`]);
+        const [grant] = await query(
+            `INSERT INTO mcp_grants (user_id, client_id, resource, redirect_uri, code_hash, code_challenge, code_expires_at)
+             VALUES ($1, 'client', 'resource', 'redirect', $2, $3, now()) RETURNING id`, [id, `code-hash-${id}`, `code-challenge-${id}`]);
+        await query(`INSERT INTO mcp_tokens (token_hash, grant_id, kind, expires_at) VALUES ($1, $2, 'access', now())`, [`token-hash-${id}`, grant.id]);
         await query('INSERT INTO contact_messages (name, email, message) VALUES ($1, $2, $3)', ['n', email.toLowerCase(), `message of ${id}`]);
         await query('INSERT INTO waitlist (email, source) VALUES ($1, $2)', [email.toUpperCase(), `source of ${id}`]);
     }
@@ -152,7 +159,7 @@ describe('exporting data', () => {
         expect(text).toContain(`response of ${ME}`);
         expect(text).toContain(`transcript of ${ME}`);
         expect(text).not.toContain(OTHER);
-        expect(text).not.toMatch(/inbound-secret|inbound_email_token|session-token|password/);
+        expect(text).not.toMatch(/inbound-secret|inbound_email_token|session-token|password|token-hash|code-hash|code-challenge/);
     });
 
     it('returns every log exactly once across byte-bounded pages with equal timestamps', async () => {

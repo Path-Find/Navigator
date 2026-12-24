@@ -407,7 +407,8 @@ const review = z.object({
     hallucinationAlerts: lines.default([]),
 });
 
-export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplications?: LoadApplications) {
+/** `onlyFor` is the signed-in user's ID, for a server that more than one person can reach. */
+export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplications?: LoadApplications, onlyFor?: string) {
     let profileRead: Promise<Profile> | null = null;
 
     /** The one person this server answers for: the single admin profile. */
@@ -415,6 +416,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
         profileRead ??= query('SELECT id, full_name, cover_letter_preferences, journey FROM profiles WHERE is_admin = true')
             .then(rows => {
                 if (rows.length !== 1) throw new Error(`Expected exactly one admin profile, found ${rows.length}.`);
+                if (onlyFor !== undefined && rows[0].id !== onlyFor) throw new Error('This account has no access to the Navigator tools.');
                 return rows[0] as unknown as Profile;
             })
             .finally(() => { profileRead = null; });

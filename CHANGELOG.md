@@ -14,6 +14,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Export your data or delete your account**: both are now in Account Settings, as the privacy page already promised.
 - **Added a Claude connection (MCP)**: Claude can save jobs, score them and write cover letters straight into Navigator, using a Claude subscription instead of a paid AI service. It also learns what you want from the jobs you like or pass on, and says whether a new job fits that.
 - **Let Claude update your resume**: it can add entries or correct old ones, and a Navigator tab that was already open keeps those changes when it saves.
+- **Use the Claude connection from your phone or the web**: add Navigator as a connector in any Claude account, sign in to Navigator and approve it. Everything works there except saving PDFs.
 - **Had Claude ask about a job's gaps right after scoring it**: a missing must-have no longer comes up after the letter is written, and anything a saved form answer settles isn't asked again.
 - **Let Claude keep your form answers and exact job dates**: it can fill in application forms without asking the same questions each time. Neither is printed on your resume.
 - **Let Claude save your stories**: real examples of things you did, which cover letters and interview practice use as evidence. Each one gets the stories that fit the job best.

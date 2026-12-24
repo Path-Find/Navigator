@@ -4,9 +4,9 @@ Lets Claude read and update your Navigator data. Claude does the scoring and wri
 
 Navigator holds two things that grow as you use it: a database of jobs, and a profile of who you are and what you want. Each job gets a match score (are you qualified?) and, once there is something to go on, an interest level (would you want it?).
 
-It runs on this Mac only and answers for the single admin account.
+It answers for the single admin account, and runs in two ways: on this Mac, or [online](#online-for-claude-on-the-web-and-phone) for Claude on the web and phone.
 
-## Set up
+## Set up on this Mac
 
 Needs `NEON_DATABASE_URL` in the repo's `.env`, then:
 
@@ -14,9 +14,31 @@ Needs `NEON_DATABASE_URL` in the repo's `.env`, then:
 claude mcp add -s user navigator -- "$PWD/node_modules/.bin/tsx" "$PWD/mcp/server.ts"
 ```
 
+## Online, for Claude on the web and phone
+
+The same tools at `<your site>/api/mcp`, for any Claude account. Access depends on signing in to Navigator as the admin and pressing Allow, not on which Claude account asks. It is off until `MCP_PUBLIC_URL` is set.
+
+1. Run `supabase/migrations/20261224000000_add_mcp_sign_in.sql` on the database **before** deploying this code. Exporting data and deleting accounts read its tables, so they fail without it.
+2. In Vercel, set `MCP_PUBLIC_URL` to `https://<your site>/api/mcp`, for Production only, and deploy again. `NEON_DATABASE_URL` and `NEON_AUTH_BASE_URL` must be set too, which they already are for the app.
+3. In Claude's settings, add a custom connector with that same address. Sign in to Navigator when it opens, then press Allow. If Claude asks for an OAuth client ID, enter `https://claude.ai/oauth/mcp-oauth-client-metadata` and leave the secret empty.
+
+**Not available online:** `save_application_pdfs`, which needs Google Chrome and a folder on your computer.
+
+**Cutting off access.** To disconnect every Claude account at once, run this on the database. It works right away:
+
+```sql
+UPDATE public.mcp_grants SET revoked_at = now() WHERE revoked_at IS NULL;
+```
+
+Do that first if you think someone else has access. Removing `MCP_PUBLIC_URL` and deploying again turns the whole thing off, but earlier Vercel deployments keep the settings they were built with. Changing your Navigator password doesn't disconnect Claude. An app can also end its own connection at `/oauth/revoke`.
+
+**How it stays safe.** Only Claude can connect: its ID and return address are fixed in `api/_lib/mcpAuth.ts`, and nothing else can register. If Claude changes either, connecting stops working until that file is updated. An access token lasts 30 minutes. A refresh token lasts 30 days and works once; using an old one again disconnects that approval. The database holds only hashes of them. A connection not used for 30 days has to be approved again.
+
+`npm run build` bundles the tools into `api/_mcp/online.js` for Vercel (see `scripts/build-mcp.mjs`), so a change to them is live online after the next deploy.
+
 ## Changes while a chat is open
 
-An open chat picks up changes by itself, usually within a few seconds: to anything in `mcp/`, `src/` or `api/_lib/`, to `.env`, and after an install. The registered `server.ts` only passes messages to the real server (`app.ts`) and starts a new one when those files change. Calls already running finish on the old one, and no call is ever run twice.
+This is for the server on this Mac. An open chat picks up changes by itself, usually within a few seconds: to anything in `mcp/`, `src/` or `api/_lib/`, to `.env`, and after an install. The registered `server.ts` only passes messages to the real server (`app.ts`) and starts a new one when those files change. Calls already running finish on the old one, and no call is ever run twice.
 
 - If the new code doesn't start (a half-saved file, a syntax error, a missing import), the old server keeps serving and the reason goes to the server log. It's tried again at the next change.
 - Types aren't checked, so code with only a type error is loaded.
@@ -67,4 +89,4 @@ The scoring and letter rules come from `src/prompts/` and `src/services/ai/jobCo
 
 ## Tests
 
-`npx vitest run mcp` runs against an in-memory database. One test starts Google Chrome in the background to print a made-up resume and letter; it is skipped when Chrome isn't installed.
+`npx vitest run mcp` (which includes the online server's `tests/api/mcp.test.ts`) runs against an in-memory database. One test starts Google Chrome in the background to print a made-up resume and letter; it is skipped when Chrome isn't installed.

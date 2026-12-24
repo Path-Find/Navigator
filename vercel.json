@@ -1,6 +1,34 @@
 {
     "rewrites": [
         {
+            "source": "/.well-known/oauth-protected-resource",
+            "destination": "/api/oauth?endpoint=resource"
+        },
+        {
+            "source": "/.well-known/oauth-protected-resource/api/mcp",
+            "destination": "/api/oauth?endpoint=resource"
+        },
+        {
+            "source": "/.well-known/oauth-authorization-server",
+            "destination": "/api/oauth?endpoint=server"
+        },
+        {
+            "source": "/.well-known/(.*)",
+            "destination": "/api/oauth?endpoint=none"
+        },
+        {
+            "source": "/oauth/approve",
+            "destination": "/api/oauth?endpoint=approve"
+        },
+        {
+            "source": "/oauth/token",
+            "destination": "/api/oauth?endpoint=token"
+        },
+        {
+            "source": "/oauth/revoke",
+            "destination": "/api/oauth?endpoint=revoke"
+        },
+        {
             "source": "/(.*)",
             "destination": "/index.html"
         }
@@ -12,6 +40,10 @@
                 {
                     "key": "X-Frame-Options",
                     "value": "DENY"
+                },
+                {
+                    "key": "Content-Security-Policy",
+                    "value": "frame-ancestors 'none'"
                 },
                 {
                     "key": "X-Content-Type-Options",
