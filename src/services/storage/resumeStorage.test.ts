@@ -3,6 +3,7 @@ import type { ResumeProfile } from '../../types';
 
 const db = vi.hoisted(() => ({
     read: { data: [] as unknown[] | null, error: null as { message: string } | null },
+    stalled: false,
     upsert: vi.fn(),
     delete: vi.fn(),
 }));
@@ -14,7 +15,7 @@ vi.mock('./storageCore', async () => ({
 vi.mock('../../lib/data-client', () => ({
     dataClient: {
         from: () => ({
-            select: () => ({ eq: () => ({ order: () => Promise.resolve(db.read) }) }),
+            select: () => ({ eq: () => ({ order: () => db.stalled ? new Promise(() => {}) : Promise.resolve(db.read) }) }),
             upsert: db.upsert,
             delete: db.delete,
         }),
@@ -23,7 +24,7 @@ vi.mock('../../lib/data-client', () => ({
 
 import { ResumeStorage } from './resumeStorage';
 import { getUserId } from './storageCore';
-import { ERROR_MESSAGES } from '../../utils/errorMessages';
+import { ERROR_MESSAGES, getUserFriendlyError } from '../../utils/errorMessages';
 
 const block = { id: 'b1', type: 'work' as const, title: 'Dev', organization: 'Acme', dateRange: '2020', bullets: ['Built things'], isVisible: true };
 const profile = (id: string, extra: Partial<ResumeProfile> = {}): ResumeProfile => ({ id, name: `Profile ${id}`, blocks: [block], ...extra });
@@ -33,6 +34,7 @@ const written = () => db.upsert.mock.calls.map(([row]) => row.content as ResumeP
 beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getUserId).mockResolvedValue('user-1');
+    db.stalled = false;
     db.upsert.mockResolvedValue({ error: null });
     stored();
 });
@@ -75,6 +77,21 @@ describe('saveResumes', () => {
     it('throws when the write fails', async () => {
         db.upsert.mockResolvedValue({ error: new Error('denied') });
         await expect(ResumeStorage.saveResumes([profile('p1')])).rejects.toThrow('denied');
+    });
+
+    it.each(['session', 'stored resume'])('gives up when reading the %s stalls, so later saves are not blocked', async what => {
+        vi.useFakeTimers();
+        try {
+            if (what === 'session') vi.mocked(getUserId).mockReturnValueOnce(new Promise(() => {}));
+            else db.stalled = true;
+            const failure = vi.fn();
+            void ResumeStorage.saveResumes([profile('p1')], [profile('p1')]).catch(err => failure(getUserFriendlyError(err)));
+            await vi.advanceTimersByTimeAsync(11_000);
+            expect(failure).toHaveBeenCalledExactlyOnceWith(ERROR_MESSAGES.TIMEOUT_ERROR);
+            expect(db.upsert).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

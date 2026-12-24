@@ -70,13 +70,16 @@ const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?:
     return { ...next, candidateProfile: { signals: [], ...next.candidateProfile, facts, stories } };
 };
 
-/** Throws when there is no session, or it could not be read: a save must not look done then. */
+/**
+ * Throws when there is no session, or it could not be read: a save must not look done then.
+ * Saves wait for each other, so nothing here may wait forever.
+ */
 const requireUserId = async (): Promise<string> => {
-    let userId = await getUserId();
+    let userId = await withTimeout(getUserId());
     if (!userId) {
         // A missing ID is remembered for a few seconds, which would also fail a retry right after signing in.
         invalidateUserIdCache();
-        userId = await getUserId();
+        userId = await withTimeout(getUserId());
     }
     if (!userId) throw new Error(ERROR_MESSAGES.SESSION_UNCONFIRMED);
     return userId;
@@ -84,11 +87,11 @@ const requireUserId = async (): Promise<string> => {
 
 /** The profiles in the database, or an empty list when there are none yet. */
 const readStored = async (userId: string): Promise<ResumeProfile[]> => {
-    const { data, error } = await dataClient
+    const { data, error } = await withTimeout(dataClient
         .from('resumes')
         .select('profile_id, content')
         .eq('user_id', userId)
-        .order('profile_id');
+        .order('profile_id'));
 
     // Never answer a failed read with a blank profile: callers would save it
     // back over the real one.
