@@ -60,6 +60,13 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
 
     const { isBanned: isAiBanned, reason: aiBanReason } = useMemo(() => getAiBan(job), [job]);
 
+    // The choice between a reference draft and writing it yourself.
+    const isChoosing = isAiBanned && !acknowledgedAiBan && !shownLetter && !isGenerating && !comparisonVersions;
+    const handleGenerateRequest = () => {
+        if (isAiBanned && acknowledgedAiBan && !localJob.coverLetter) setAcknowledgedAiBan(false);
+        else void handleGenerateCoverLetter();
+    };
+
     if (!bestResume || (!shownLetter && !hasResumeEvidence([bestResume]))) {
         return <CoverLetterEmptyState />;
     }
@@ -88,9 +95,10 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                     coverLetter={localJob.coverLetter}
                     userTier={props.userTier}
                     generating={generating}
+                    isChoosing={isChoosing}
                     copiedState={copiedState}
                     handleCopy={handleCopy}
-                    handleGenerateCoverLetter={handleGenerateCoverLetter}
+                    handleGenerateCoverLetter={handleGenerateRequest}
                     setShowContextInput={setShowContextInput}
                     onDownload={handleDownload}
                 />
@@ -173,7 +181,7 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                         >
                             {shownLetter || ''}
                         </div>
-                    ) : isAiBanned ? (
+                    ) : isChoosing ? (
                         <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6 py-20 animate-in fade-in duration-700">
                             <div className="w-24 h-24 bg-amber-50 dark:bg-amber-950/40 rounded-full flex items-center justify-center">
                                 <ShieldAlert className="w-10 h-10 text-amber-500" />
@@ -254,13 +262,13 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
             </div>
 
             {/* Personal Context Section */}
-            {showContextInput && (
+            {showContextInput && !isChoosing && (
                 <CoverLetterContextSection
                     contextNotes={localJob.contextNotes}
                     generating={generating}
                     handleUpdateContext={handleUpdateContext}
                     onBlur={saveTyped}
-                    handleGenerateCoverLetter={handleGenerateCoverLetter}
+                    handleGenerateCoverLetter={handleGenerateRequest}
                     setShowContextInput={setShowContextInput}
                     hasCoverLetter={!!localJob.coverLetter}
                 />

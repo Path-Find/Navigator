@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UserTier } from '../../types/app';
 import type { ResumeProfile } from '../resume/types';
 import type { JobAnalysis, SavedJob } from './types';
 
@@ -25,12 +26,12 @@ import { ProhibitionAlert } from './components/ProhibitionAlert';
 
 const resume = { id: 'primary', name: 'Resume', blocks: [{ id: 'b1', type: 'work', title: 'Planner', organization: 'City', dateRange: '2022', bullets: [], isVisible: true }] } as ResumeProfile;
 const analysis = (isAiBanned: boolean) => ({ distilledJob: { roleTitle: 'Planner', companyName: 'City', keySkills: [], coreResponsibilities: [], isAiBanned } }) as unknown as JobAnalysis;
-const Page = ({ start }: { start: SavedJob }) => {
+const Page = ({ start, tier }: { start: SavedJob; tier: UserTier }) => {
     const [job, setJob] = useState(start);
-    return <CoverLetterEditor job={job} analysis={job.analysis!} bestResume={resume} userTier="free" targetJobs={[]} onJobUpdate={setJob} />;
+    return <CoverLetterEditor job={job} analysis={job.analysis!} bestResume={resume} userTier={tier} targetJobs={[]} onJobUpdate={setJob} />;
 };
-const open = (isAiBanned: boolean, coverLetter?: string) =>
-    render(<Page start={{ id: '1', position: 'Planner', company: 'City', description: 'Plan', coverLetter, analysis: analysis(isAiBanned) } as SavedJob} />);
+const open = (isAiBanned: boolean, coverLetter?: string, tier: UserTier = 'free') =>
+    render(<Page tier={tier} start={{ id: '1', position: 'Planner', company: 'City', description: 'Plan', coverLetter, analysis: analysis(isAiBanned) } as SavedJob} />);
 const editor = () => screen.getByLabelText('Cover Letter Content');
 const write = async (text: string) => {
     editor().textContent = text;
@@ -108,4 +109,32 @@ it('keeps what a finished analysis found about the ban', () => {
     openUnscored({ analysis: analysis(false) });
     expect(screen.queryByText('AI Usage Highly Restricted')).not.toBeInTheDocument();
     expect(screen.getByText('Generate Story')).toBeInTheDocument();
+});
+
+describe('the Generate button at the top, on a job that bans AI', () => {
+    it('is not there while the choice is on screen, and brings the choice back after it', () => {
+        open(true);
+        expect(screen.queryByText('Generate')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByText("I'll write it myself"));
+        fireEvent.click(screen.getByText('Generate'));
+        expect(screen.getByText('Generate for reference only')).toBeInTheDocument();
+        expect(mocks.generate).not.toHaveBeenCalled();
+    });
+
+    it('is still a direct way to generate when there is no ban', async () => {
+        mocks.generate.mockRejectedValue(new Error('offline'));
+        vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+        open(false);
+        await act(async () => { fireEvent.click(screen.getByText('Generate')); });
+        expect(mocks.generate).toHaveBeenCalledOnce();
+    });
+});
+
+it('gives the choice, not a "Generate Draft" button, when the letter is cleared with the notes open', async () => {
+    open(true, 'Dear team', 'plus');
+    fireEvent.click(screen.getByText('Refine'));
+    expect(screen.getByText('Refine Draft with Context')).toBeInTheDocument();
+    await write('');
+    expect(screen.queryByText('Generate Draft')).not.toBeInTheDocument();
+    expect(screen.getByText('Generate for reference only')).toBeInTheDocument();
 });

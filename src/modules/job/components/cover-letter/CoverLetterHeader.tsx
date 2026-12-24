@@ -7,6 +7,8 @@ interface CoverLetterHeaderProps {
     coverLetter?: string;
     userTier: UserTier;
     generating: boolean;
+    /** The page is already asking whether to generate a letter, so there is no button for it here. */
+    isChoosing: boolean;
     copiedState: 'cl' | null;
     handleCopy: (text: string) => void;
     handleGenerateCoverLetter: () => void;
@@ -18,6 +20,7 @@ export const CoverLetterHeader: React.FC<CoverLetterHeaderProps> = ({
     coverLetter,
     userTier,
     generating,
+    isChoosing,
     copiedState,
     handleCopy,
     handleGenerateCoverLetter,
@@ -49,7 +52,7 @@ export const CoverLetterHeader: React.FC<CoverLetterHeaderProps> = ({
                         </Button>
                     </>
                 )}
-                {(!coverLetter || userTier !== 'free') && !generating && (
+                {(!coverLetter || userTier !== 'free') && !generating && !isChoosing && (
                     <Button
                         variant="accent"
                         size="xs"
