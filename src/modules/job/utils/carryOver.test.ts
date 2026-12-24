@@ -30,9 +30,11 @@ it('leaves a job that never had a list without one', () => {
     expect(carryOverUserInput(analysis('Posting', []), analysis('Posting', [])).questions).toBeUndefined();
 });
 
-it('keeps the interest level for the same posting and drops it for a changed one', () => {
+it('keeps the interest level and matches for the same posting and drops them for a changed one', () => {
     const interest = { level: 'high' as const, reason: 'You like planning.' };
-    const previous = { ...analysis('Posting', []), interest };
-    expect(carryOverUserInput(analysis('Posting', []), previous).interest).toEqual(interest);
-    expect(carryOverUserInput(analysis('New posting', []), previous).interest).toBeUndefined();
+    const matches = [{ requirement: 'Excel', strength: 'strong' as const, proof: [{ type: 'story' as const, id: 's1' }] }];
+    const previous = { ...analysis('Posting', []), interest, matches };
+    expect(carryOverUserInput(analysis('Posting', []), previous)).toMatchObject({ interest, matches });
+    const changed = carryOverUserInput(analysis('New posting', []), previous);
+    expect([changed.interest, changed.matches]).toEqual([undefined, undefined]);
 });

@@ -14,7 +14,7 @@ const canonical = (value: unknown): unknown => {
 export const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
 /** What scoring wrote. The app never edits the rest: only Claude does, so the stored copy is always right. */
-const scorePart = (analysis?: JobAnalysis) => analysis && { ...analysis, reaction: undefined, questions: undefined, interest: undefined, tailored: undefined, contextNotes: undefined };
+const scorePart = (analysis?: JobAnalysis) => analysis && { ...analysis, reaction: undefined, questions: undefined, matches: undefined, interest: undefined, tailored: undefined, contextNotes: undefined };
 
 /** Copies from the screen have damaged fields filled in and stored ones don't, so both are before comparing. */
 const sameScore = (a: SavedJob, b: SavedJob): boolean => sameValue(scorePart(toSafeJob(a).analysis), scorePart(toSafeJob(b).analysis));

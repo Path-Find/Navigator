@@ -584,6 +584,93 @@ describe('story details', () => {
     });
 });
 
+describe('matching requirements to proof', () => {
+    const [routes, council, french, gate] = ['Plan bus routes', 'Write council reports', 'French', 'Valid G licence'];
+    const job = { ...parsed, requirements: [
+        { text: french, category: 'skill', priority: 'preferred' },
+        { text: council, category: 'experience', priority: 'required' },
+        { text: routes, category: 'experience', priority: 'required' },
+        ...parsed.requirements,
+    ] };
+    const none = (requirement: string) => ({ requirement, strength: 'none', proof: [] as object[] });
+    /** Every requirement, with these in place of "none". */
+    const matching = (found: Record<string, object[]>, strength = 'strong') =>
+        job.requirements.map(({ text }) => found[text] ? { requirement: text, strength, proof: found[text] } : none(text));
+    const score = (id: string, matches?: object[], extra = {}) => call('save_score', { id, job, result, questions: [], matches, ...extra });
+    const stored = async (id: string) => (await call('get_job', { id })).analysis;
+    const tell = async (text: string, extra = {}) => (await call('save_stories', { stories: [{ text, ...extra }] })).saved[0].id as string;
+    const teach = () => call('save_courses', { terms: [
+        { term: 'Fall', year: 2024, courses: [{ code: 'PLAN 101', title: 'Transit Planning', credits: 3, grade: 'A-' }, { code: 'PLAN 199', title: 'Transit History', credits: 3, grade: 'W' }] },
+    ] });
+
+    it('gives scoring every story, and what shows each skill', async () => {
+        const id = await tell('Rebuilt the cafe roster', { result: 'No missed shifts', from: { type: 'entry', id: 'work-2' } });
+        await call('save_skills', { skills: [{ name: 'GIS', evidence: 'Mapped a ward' }] });
+        const brief = await call('prepare_scoring', { id: (await save()).job.id });
+        expect(brief).toContain(`- [${id}] Rebuilt the cafe roster Result: No missed shifts [from: Barista at Cafe]`);
+        expect(brief).toContain('- GIS: Mapped a ward');
+        expect(brief).toContain('`matches`');
+    });
+
+    it('saves them with the saved spelling of what they point to', async () => {
+        await teach();
+        const story = { type: 'story', id: await tell('Mapped stops') };
+        const { job: { id } } = await save();
+        const saved = await score(id, matching({
+            [routes]: [story, { type: 'entry', id: 'work-1' }, { type: 'skill', name: 'gis' }, { type: 'course', code: 'plan-101' }],
+        }).map(item => ({ ...item, requirement: ` ${item.requirement.toUpperCase()} ` })));
+        expect(saved.matchesNote).toBeUndefined();
+        expect((await stored(id)).matches).toEqual(matching({
+            [routes]: [story, { type: 'entry', id: 'work-1' }, { type: 'skill', name: 'GIS' }, { type: 'course', code: 'PLAN 101', term: 'Fall 2024' }],
+        }));
+    });
+
+    it('saves nothing when a requirement or its proof is wrong', async () => {
+        await teach();
+        await query('UPDATE resumes SET content = jsonb_set(content, $1, $2)', ['{blocks,2,isVisible}', 'false']);
+        const theirs = { ...resume, candidateProfile: { signals: [], stories: [{ id: 'theirs', text: 'x', tags: [] }] } };
+        await query('INSERT INTO resumes VALUES ($1, $2, $3)', [OTHER, 'primary', JSON.stringify(theirs)]);
+        const { job: { id } } = await save();
+        const fine = matching({});
+        for (const [matches, message] of [
+            [[...fine, none('Forklift')], 'Not a requirement'],
+            [[...fine, none(routes)], 'matched twice'],
+            [fine.slice(1), 'Missing: French'],
+            [[{ ...fine[0], strength: 'strong' }, ...fine.slice(1)], 'needs proof'],
+            [matching({ [routes]: [{ type: 'skill', name: 'GIS' }] }, 'none'), 'needs proof'],
+            [matching({ [routes]: [{ type: 'story', id: 'theirs' }] }), 'No story "theirs"'],
+            [matching({ [routes]: [{ type: 'entry', id: 'made-up' }] }), 'No visible resume entry'],
+            [matching({ [routes]: [{ type: 'entry', id: 'sum' }] }), 'No visible resume entry'],
+            [matching({ [routes]: [{ type: 'entry', id: 'work-2' }] }), 'No visible resume entry'],
+            [matching({ [routes]: [{ type: 'skill', name: 'Welding' }] }), 'No skill "Welding"'],
+            [matching({ [routes]: [{ type: 'course', code: 'PLAN 199' }] }), 'No course PLAN 199'],
+        ] as const) await expect(score(id, [...matches])).rejects.toThrow(message);
+        expect((await call('get_job', { id })).score).toBeNull();
+    });
+
+    it('asks about a required one with no proof, never a preferred one, and always about a must-have', async () => {
+        const { job: { id } } = await save();
+        const proven = matching({ [routes]: [{ type: 'entry', id: 'work-1' }], [gate]: [{ type: 'skill', name: 'GIS' }] });
+        const asked = async (questions: object[] = []) => (await score(id, proven, { questions })).openQuestions.map((item: { requirement: string }) => item.requirement);
+        expect(await asked()).toEqual([gate, council]);
+        const own = { requirement: council, question: 'Ever written for council?' };
+        expect((await score(id, proven, { questions: [own] })).openQuestions).toContainEqual(own);
+        await call('save_form_answers', { jobId: id, answers: [{ question: 'Council reports?', answer: 'No', settles: [council] }] });
+        expect(await asked()).toEqual([gate]);
+    });
+
+    it('replaces them on a rescore, keeping what was saved meanwhile', async () => {
+        const { job: { id } } = await save();
+        await score(id, matching({ [routes]: [{ type: 'entry', id: 'work-1' }] }));
+        beforeScore = () => call('react_to_job', { id, verdict: 'like' });
+        const next = matching({ [council]: [{ type: 'skill', name: 'GIS' }] }, 'partial');
+        await score(id, next);
+        expect(await stored(id)).toMatchObject({ matches: next, reaction: { verdict: 'like' } });
+        expect((await score(id)).matchesNote).toContain('No matches were saved');
+        expect((await stored(id)).matches).toBeUndefined();
+    });
+});
+
 describe('saving jobs', () => {
     it('stores a job the app will not score by itself', async () => {
         const { job } = await save({ url: 'https://example.com/1' });

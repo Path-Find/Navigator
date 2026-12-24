@@ -47,7 +47,7 @@ import { comparable, termKey } from '../src/modules/grad/utils/termKey';
 import { isCurrentEntry } from '../src/modules/resume/utils/currentEntry';
 import type { CandidateEducationCourse, CandidateStory, CustomSkill, DistilledJob, ExperienceBlock, FormAnswer, JobAnalysis, JobQuestion, ResumeProfile, Transcript } from '../src/types';
 import { pdfFileName, refuseExisting, resolveOutputFolder, writePdf } from './pdfFiles';
-import { checkOrigin, courseLink, entryLink, isOriginMissing } from './proof';
+import { checkMatches, checkOrigin, courseLink, entryLink, isOriginMissing, requirementKey, requirementMatch } from './proof';
 import type { PdfDocument, RenderPdfs } from './renderPdf';
 
 /** Runs one parameterised statement and returns its rows. */
@@ -338,8 +338,6 @@ const jobQuestion = z.object({
     answerId: text(100).optional().describe('ID of the saved form answer that already settles it'),
 });
 
-const requirementKey = (value: string): string => value.trim().toLowerCase();
-
 /** Open until a form answer that still exists settles it, so forgetting the answer reopens it. */
 const isOpen = (item: JobQuestion, answers: Map<string, FormAnswer>): boolean => !item.answerId || !answers.has(item.answerId);
 
@@ -352,8 +350,8 @@ const warnOfBan = (job: JobRow): string => {
     return isBanned ? `STOP: this employer may not allow AI-written applications (${reason}). Tell the user, and only continue if they want a draft for reference.` : '';
 };
 
-/** The gaps to keep for a job: the ones just listed, any hard gate left out, and what was settled before. */
-const mergeQuestions = (listed: JobQuestion[], earlier: JobQuestion[], job: DistilledJob, answers: Map<string, FormAnswer>): JobQuestion[] => {
+/** The gaps to keep for a job: the ones just listed, any hard gate or unproven requirement left out, and what was settled before. */
+const mergeQuestions = (listed: JobQuestion[], earlier: JobQuestion[], job: DistilledJob, answers: Map<string, FormAnswer>, unproven: string[] = []): JobQuestion[] => {
     const askable = new Set([
         ...(job.requirements ?? []).filter(item => item.priority !== 'preferred').map(item => item.text),
         ...(job.requiredSkills ?? []).map(skill => skill.name),
@@ -380,6 +378,10 @@ const mergeQuestions = (listed: JobQuestion[], earlier: JobQuestion[], job: Dist
     for (const gate of getHardEligibilityRequirements(job)) {
         const key = requirementKey(gate);
         if (!questions.has(key)) questions.set(key, { requirement: gate, question: `Do you meet this requirement: ${gate}?` });
+    }
+    for (const requirement of unproven) {
+        const key = requirementKey(requirement);
+        if (askable.has(key) && !questions.has(key)) questions.set(key, { requirement, question: `Do you have experience or training that shows this: ${requirement}?` });
     }
     return [...questions.values()];
 };
@@ -1188,15 +1190,28 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     requirements: findEducationRequirements(cleaned),
                 });
                 if (!evidence.hasGrounding) throw new Error('Navigator has no resume to score against. Add one in the app first.');
+                const courses = coursesOf(transcript);
+                const stories = resumes.flatMap(({ blocks, candidateProfile }) => (candidateProfile?.stories ?? []).map(story => `- [${story.id}] ${formatStory(story, blocks, courses)}`));
+                const shownSkills = skills.filter(skill => skill.evidence).map(skill => `- ${skill.name}: ${skill.evidence}`);
+                const everything = [
+                    evidence.prompt,
+                    shownSkills.length ? `WHAT SHOWS THEIR SKILLS:\n${shownSkills.join('\n')}` : '',
+                    stories.length ? `STORIES, with their IDs:\n${stories.join('\n')}` : '',
+                ].filter(Boolean).join('\n\n');
                 const asked = job.analysis?.questions ?? [];
                 const answers = asked.length ? await getAnswersById(me.id) : new Map<string, FormAnswer>();
                 return [
                     `STEP 1. Produce the \`job\` argument for save_score.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.PARSE(cleaned)}`,
-                    `STEP 2. Produce the \`result\` argument for save_score. Omit internalAnalysis.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.SCORE('(Use the JSON you produced in step 1.)', evidence.prompt)}`,
+                    `STEP 2. Produce the \`result\` argument for save_score. Omit internalAnalysis.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.SCORE('(Use the JSON you produced in step 1.)', everything)}`,
+                    `STEP 3. Produce the \`matches\` argument: one for every entry in \`requirements\` from step 1, preferred ones too.
+- \`proof\` points to what best answers it in the candidate evidence of step 2: a story, resume entry, skill or course. One or two is usually enough.
+- "strong": it directly shows the requirement, through something they did. "partial": it is related, narrower or only claimed. "none": nothing answers it, so \`proof\` is [].
+- A course on its own is partial at most, unless the requirement is about education or courses. So is a skill with nothing that shows it.
+- Where proof is equally good, spread it out instead of using one story for everything. Never stretch proof to fill a gap.`,
                     wants.length || reactions.length
-                        ? `STEP 3. Produce the \`interest\` argument: would this person want the job, judged only from what they have said and how they reacted to other jobs? This is separate from the match score: never raise or lower the score for it.\nWHAT THEY SAID:\n${wants.join('\n') || '- Nothing yet'}\nPAST REACTIONS:\n${reactions.map(item => `- ${item.verdict === 'like' ? 'Liked' : 'Passed on'} ${item.position} at ${item.company}${item.reason ? `: ${item.reason}` : ''}`).join('\n') || '- None yet'}`
+                        ? `STEP 4. Produce the \`interest\` argument: would this person want the job, judged only from what they have said and how they reacted to other jobs? This is separate from the match score: never raise or lower the score for it.\nWHAT THEY SAID:\n${wants.join('\n') || '- Nothing yet'}\nPAST REACTIONS:\n${reactions.map(item => `- ${item.verdict === 'like' ? 'Liked' : 'Passed on'} ${item.position} at ${item.company}${item.reason ? `: ${item.reason}` : ''}`).join('\n') || '- None yet'}`
                         : 'Leave out the `interest` argument: Navigator does not know what this person wants yet. After scoring, ask what they think of the job and save it with react_to_job.',
-                    `LAST STEP. Produce the \`questions\` argument for save_score: the gaps to ask the user about. First call get_form_answers. List every hard_gate requirement from step 1, and every required requirement or skill that the evidence doesn't show. Preferred ones are not gaps. For each, copy \`requirement\` exactly from step 1 and write one short plain \`question\`. If a saved answer already settles it, also pass that answer's ID as \`answerId\`; a saved "no" settles it. An answer doesn't settle it if its note limits it to another employer, or if it says yes to something narrower (being able to get a driver's abstract doesn't show it has 0 demerit points). Pass [] if there are no gaps.`,
+                    `LAST STEP. Produce the \`questions\` argument for save_score: the gaps to ask the user about. First call get_form_answers. List every hard_gate requirement from step 1, and every required requirement or skill that the evidence doesn't show, which includes each required one with strength "none" in \`matches\`. Preferred ones are not gaps. For each, copy \`requirement\` exactly from step 1 and write one short plain \`question\`. If a saved answer already settles it, also pass that answer's ID as \`answerId\`; a saved "no" settles it. An answer doesn't settle it if its note limits it to another employer, or if it says yes to something narrower (being able to get a driver's abstract doesn't show it has 0 demerit points). Pass [] if there are no gaps.`,
                     asked.length
                         ? `ALREADY LISTED FOR THIS JOB (reuse the wording, and the answer ID, where the posting still asks for it):\n${asked.map(item => `- ${item.requirement}${isOpen(item, answers) ? '' : ` [answerId ${item.answerId}]`}`).join('\n')}` : '',
                     `Then call save_score with id ${job.id}. "JSON only" above describes those arguments, not your reply to the user.`,
@@ -1205,10 +1220,10 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
         },
 
         save_score: {
-            description: 'Save the match score, analysis and gap questions you produced from prepare_scoring. Replaces any earlier score for that job; answered questions are kept. Returns the open questions: ask the user those right away, before prepare_resume or prepare_cover_letter.',
+            description: 'Save the match score, analysis, requirement matches and gap questions you produced from prepare_scoring. Replaces any earlier score and matches for that job; answered questions are kept. Returns the open questions: ask the user those right away, before prepare_resume or prepare_cover_letter.',
             annotations: writes,
-            input: z.object({ id: jobId, job: parsedJob, result: scoreResult, questions: z.array(jobQuestion).max(60), interest: interest.optional() }),
-            run: async ({ id, job: parsed, result, questions: listed, interest: wanted }: { id: string; job: z.infer<typeof parsedJob>; result: z.infer<typeof scoreResult>; questions: JobQuestion[]; interest?: z.infer<typeof interest> }) => {
+            input: z.object({ id: jobId, job: parsedJob, result: scoreResult, matches: z.array(requirementMatch).max(90).optional(), questions: z.array(jobQuestion).max(60), interest: interest.optional() }),
+            run: async ({ id, job: parsed, result, matches: matched, questions: listed, interest: wanted }: { id: string; job: z.infer<typeof parsedJob>; result: z.infer<typeof scoreResult>; matches?: z.infer<typeof requirementMatch>[]; questions: JobQuestion[]; interest?: z.infer<typeof interest> }) => {
                 const me = await owner();
                 const [row, resumes, skills, transcript] = await Promise.all([
                     getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id),
@@ -1226,6 +1241,8 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     isAiBanned: ban.isBanned,
                     aiBanReason: ban.reason || undefined,
                 };
+                const matches = matched && checkMatches(matched, distilledJob, { resumes, skills, courses: coursesOf(transcript) });
+                const unproven = (matches ?? []).filter(match => match.strength === 'none').map(match => match.requirement);
                 const blockOwner = new Map(resumes.flatMap(resume => resume.blocks.map(block => [block.id, resume.id] as const)));
                 const recommendedBlockIds = result.recommendedBlockIds.filter(blockId => blockOwner.has(blockId));
                 const resumeId = blockOwner.get(recommendedBlockIds[0]) ?? resumes[0]?.id ?? null;
@@ -1238,6 +1255,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     selectedAcademicEvidence: buildJobCandidateContext(resumes, skills, transcript, distilledJob).academicEvidence,
                     bestResumeProfileId: resumeId ?? undefined,
                     interest: wanted,
+                    matches,
                 };
                 // Replaces the analysis except for what a score can't produce, taken as it is by then. Questions are
                 // merged here, so if they were answered since they were read, this reads them again.
@@ -1245,7 +1263,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     const { analysis: stored } = await getJob(me.id, id);
                     // After the job, so every answer its questions point to is here.
                     const answers = await getAnswersById(me.id);
-                    const questions = mergeQuestions(listed, stored?.questions ?? [], distilledJob, answers);
+                    const questions = mergeQuestions(listed, stored?.questions ?? [], distilledJob, answers, unproven);
                     const rows = await query(
                         `UPDATE jobs SET analysis = $3::jsonb || (
                             SELECT coalesce(jsonb_object_agg(key, value), '{}')
@@ -1270,6 +1288,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     ...notion.note,
                     openQuestions: open,
                     ...(open.length ? { next: `Ask the user these now, one at a time, before prepare_resume or prepare_cover_letter. ${howToAnswer(id)}` } : {}),
+                    ...(!matches && distilledJob.requirements?.length ? { matchesNote: 'No matches were saved, so writing picks stories by shared words. To fix that, call this again with `matches` from step 3 of prepare_scoring.' } : {}),
                     ...(ban.isBanned ? { warning: `This employer may not allow AI-written applications: ${ban.reason}` } : {}),
                 };
             },

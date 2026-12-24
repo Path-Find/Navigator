@@ -69,6 +69,7 @@ const claude = (change: Row) => { Object.assign(db.rows[0], change, { updated_at
 const claudeSaves = {
     analysis: scored(91, {
         questions: [{ ...requirement, answerId: 'a1' }], reaction: { verdict: 'like', at: 1 }, interest: { level: 'high', reason: 'Transit' },
+        matches: [{ requirement: 'G licence', strength: 'partial', proof: [{ type: 'story', id: 's1' }] }],
         tailored: { summary: 'New summary', bullets: { a: ['Claude A'] } },
     }),
     fit_score: 91, cover_letter: "Claude's letter",

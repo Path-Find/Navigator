@@ -1,7 +1,8 @@
 /** What a story comes from, and what proves a job's requirements. Both point to real saved things. */
 import { z } from 'zod';
-import { findCourses } from '../src/services/candidateProfileContext';
-import type { CandidateEducationCourse, CourseLink, EntryLink, ExperienceBlock } from '../src/modules/resume/types';
+import { canonicalSkillKey } from '../src/modules/skills/skillUtils';
+import { findCourses, formatCourse, formatStory } from '../src/services/candidateProfileContext';
+import type { CandidateEducationCourse, CourseLink, CustomSkill, DistilledJob, EntryLink, ExperienceBlock, ProofLink, RequirementMatch, ResumeProfile } from '../src/types';
 
 const id = z.string().trim().min(1).max(100);
 export const entryLink = z.object({ type: z.literal('entry'), id: id.describe('Resume entry ID') });
@@ -34,3 +35,71 @@ export const checkOrigin = (link: EntryLink | CourseInput, blocks: ExperienceBlo
 
 export const isOriginMissing = (link: EntryLink | CourseLink, blocks: ExperienceBlock[], courses: CandidateEducationCourse[]): boolean =>
     link.type === 'entry' ? !findEntry(blocks, link.id) : findCourses(courses, link.code, link.term).length === 0;
+
+/** Everything a requirement can be matched to. */
+export interface Evidence { resumes: ResumeProfile[]; skills: CustomSkill[]; courses: CandidateEducationCourse[] }
+
+export const requirementKey = (value: string): string => value.trim().toLowerCase();
+
+const proofLink = z.discriminatedUnion('type', [
+    z.object({ type: z.literal('story'), id: id.describe('Story ID') }),
+    entryLink,
+    z.object({ type: z.literal('skill'), name: z.string().trim().min(1).max(500) }),
+    courseLink,
+]);
+export const requirementMatch = z.object({
+    requirement: z.string().trim().min(1).max(1000).describe('Exact text of the requirement in `job`'),
+    strength: z.enum(['strong', 'partial', 'none']),
+    proof: z.array(proofLink).max(5).describe('Best first. Empty when strength is "none".'),
+});
+type MatchInput = z.infer<typeof requirementMatch>;
+
+interface Proof { link: ProofLink; label: string; text: string }
+
+/** The thing a link points to, or null if it is gone, hidden or withdrawn. */
+const findProof = (link: ProofLink, { resumes, skills, courses }: Evidence): Proof | null => {
+    if (link.type === 'story') {
+        for (const { blocks, candidateProfile } of resumes) {
+            const story = candidateProfile?.stories?.find(item => item.id === link.id);
+            if (story) return { link, label: `Story [${story.id}]`, text: formatStory(story, blocks, courses) };
+        }
+        return null;
+    }
+    if (link.type === 'entry') {
+        const entry = findEntry(resumes.flatMap(resume => resume.blocks), link.id);
+        if (!entry || entry.isVisible === false) return null;
+        return { link, label: `Resume entry ${entry.id} (${[entry.title, entry.organization].filter(Boolean).join(' at ')})`, text: entry.bullets.join(' ') };
+    }
+    if (link.type === 'skill') {
+        const skill = skills.find(item => item.name === link.name) ?? skills.find(item => canonicalSkillKey(item.name) === canonicalSkillKey(link.name));
+        return skill ? { link: { type: 'skill', name: skill.name }, label: `Skill: ${skill.name} (${skill.proficiency})`, text: skill.evidence ?? '' } : null;
+    }
+    const [course] = findCourses(courses, link.code, link.term);
+    return course ? { link, label: `Course: ${formatCourse(course)}`, text: course.grade ? `grade ${course.grade}` : '' } : null;
+};
+
+/** The matches as they should be saved. Refuses any that don't fit the job or point to nothing. */
+export const checkMatches = (matches: MatchInput[], job: DistilledJob, evidence: Evidence): RequirementMatch[] => {
+    const requirements = (job.requirements ?? []).map(item => item.text);
+    const known = new Map([...(job.requiredSkills ?? []).map(skill => skill.name), ...requirements].map(text => [requirementKey(text), text]));
+    const checked = new Map<string, RequirementMatch>();
+    for (const { requirement, strength, proof } of matches) {
+        const key = requirementKey(requirement);
+        const text = known.get(key);
+        if (text === undefined) throw new Error(`Not a requirement in \`job\`: ${requirement}. Copy its exact text. Nothing was saved.`);
+        if (checked.has(key)) throw new Error(`Requirement matched twice: ${requirement}. Nothing was saved.`);
+        if ((strength === 'none') !== (proof.length === 0)) throw new Error(`"${requirement}" needs proof, or strength "none" with no proof. Nothing was saved.`);
+        checked.set(key, {
+            requirement: text, strength,
+            proof: proof.map(item => {
+                const link = item.type === 'course' ? checkCourse(item, evidence.courses) : item;
+                const found = findProof(link, evidence);
+                if (!found) throw new Error(`No ${link.type === 'entry' ? 'visible resume entry' : link.type} "${'id' in link ? link.id : 'name' in link ? link.name : link.code}" to use as proof. Use get_profile to find it. Nothing was saved.`);
+                return found.link;
+            }),
+        });
+    }
+    const missing = requirements.filter(text => !checked.has(requirementKey(text)));
+    if (missing.length) throw new Error(`Every requirement needs a match, with strength "none" if nothing answers it. Missing: ${missing.join('; ')}. Nothing was saved.`);
+    return [...checked.values()];
+};

@@ -1,4 +1,5 @@
 import type { CoverLetterStyleCategory } from '../../../prompts/coverLetter';
+import type { CourseLink, EntryLink } from '../../resume/types';
 
 export type JobRequirementCategory = 'skill' | 'education' | 'coursework' | 'experience' | 'hard_gate' | 'other';
 export type JobRequirementPriority = 'required' | 'preferred' | 'hard_gate';
@@ -59,6 +60,16 @@ export interface JobQuestion {
     answerId?: string;
 }
 
+/** Something the user really has. A skill goes by its saved name. */
+export type ProofLink = EntryLink | CourseLink | { type: 'story'; id: string } | { type: 'skill'; name: string };
+
+/** What answers one requirement of the posting, best first. Only 'none' has no proof. */
+export interface RequirementMatch {
+    requirement: string;
+    strength: 'strong' | 'partial' | 'none';
+    proof: ProofLink[]; // May have been deleted since
+}
+
 export interface JobAnalysis {
     analysisVersion?: number;
     reaction?: { verdict: 'like' | 'pass'; reason?: string; at: number }; // What the user thought of the job, and why
@@ -82,6 +93,7 @@ export interface JobAnalysis {
     internalAnalysis?: string; // New: Private scratchpad for AI "thinking" & logic checks
     selectedAcademicEvidence?: string[]; // Relevant transcript facts selected for downstream writing
     questions?: JobQuestion[]; // Set through the MCP. Missing on jobs scored without it; answers stay in formAnswers
+    matches?: RequirementMatch[]; // Set through the MCP. Missing on jobs scored without them
 }
 
 export interface SavedJob {

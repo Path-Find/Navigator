@@ -28,8 +28,8 @@ const keepQuestions = (next: JobAnalysis, previous?: JobAnalysis): JobQuestion[]
 };
 
 /**
- * A new score replaces the analysis, except for what the app can't produce itself. Interest was
- * judged from the posting, so a changed one drops it, as `save_score` does. Tailored text isn't
+ * A new score replaces the analysis, except for what the app can't produce itself. Interest and
+ * matches were judged from the posting, so a changed one drops them, as `save_score` does. Tailored text isn't
  * here because the app keeps it on the job (see tailoredText.ts).
  */
 export const carryOverUserInput = (next: JobAnalysis, previous?: JobAnalysis): JobAnalysis => ({
@@ -37,4 +37,5 @@ export const carryOverUserInput = (next: JobAnalysis, previous?: JobAnalysis): J
     reaction: previous?.reaction,
     questions: keepQuestions(next, previous),
     interest: previous && samePosting(next, previous) ? previous.interest : undefined,
+    matches: previous && samePosting(next, previous) ? previous.matches : undefined,
 });
