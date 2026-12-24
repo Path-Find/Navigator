@@ -235,4 +235,62 @@ describe('changes made outside the open tab', () => {
         ] }], [loaded]);
         expect(written()[0].blocks.map(b => b.title)).toEqual(['same', 'My title', 'New title', 'added-here', 'added-there']);
     });
+
+    describe('in every other profile field', () => {
+        type Candidate = NonNullable<ResumeProfile['candidateProfile']>;
+        const story = (id: string) => ({ id, text: id, tags: [], source: 'profile_interview' as const, approvedAt: 1 });
+        const signal = (id: string, value: string) => ({ id, key: 'career_direction' as const, value, source: 'profile_interview' as const, approvedAt: 1 });
+        const insight = (id: string, status: 'confirmed' | 'dismissed') => ({ id, key: 'current_education' as const, value: 'BA', reason: '', source: 'resume' as const, sourceVersion: 'v1', status, updatedAt: 1 });
+        const suggestion = (id: string) => ({ id, type: 'add' as const, suggestion: id, impact: '', source: '', dateAdded: 1 });
+        const education = (university: string) => ({ university, courses: [], source: 'transcript' as const, sourceVersion: 'v1', capturedAt: 1 });
+        const availability = (city: string) => ({ city, relocation: 'depends' as const, workArrangements: [], employmentTypes: [], startTiming: 'flexible' as const, updatedAt: 1 });
+        const before: Candidate = {
+            signals: [signal('s1', 'Old')], stories: [story('mine')], facts: [], insights: [insight('i1', 'dismissed')],
+            availability: availability('Old Town'), education: education('Old University'), currentBlockIds: ['b1'], completedAt: 1,
+        };
+        const after: Candidate = {
+            signals: [signal('s2', 'New')], stories: [story('mine')], facts: [], insights: [insight('i2', 'confirmed')],
+            availability: availability('Springfield'), education: education('Example University'), currentBlockIds: ['b2'], completedAt: 2,
+        };
+        const withCandidate = (candidateProfile?: Candidate) => profile('p1', { candidateProfile });
+        const save = async (tab: ResumeProfile, loaded: ResumeProfile, current: ResumeProfile) => {
+            stored(current);
+            await ResumeStorage.saveResumes([tab], [loaded]);
+            return written()[0];
+        };
+
+        it('keeps what another tab saved when a story is removed here', async () => {
+            const saved = await save(withCandidate({ ...before, stories: [] }), withCandidate(before), withCandidate(after));
+            expect(saved.candidateProfile).toEqual({ ...after, stories: [] });
+        });
+
+        it('keeps availability saved in another tab when removing the last story here clears the context', async () => {
+            const loaded: Candidate = { signals: [], stories: [story('mine')] };
+            const saved = await save(withCandidate(), withCandidate(loaded), withCandidate({ ...loaded, availability: availability('Springfield') }));
+            expect(saved.candidateProfile).toMatchObject({ stories: [], availability: { city: 'Springfield' } });
+        });
+
+        it('keeps what this tab changed, with one signal and one insight per key', async () => {
+            const saved = await save(withCandidate(after), withCandidate(before), withCandidate({ ...before, signals: [signal('s3', 'Other')], insights: [insight('i3', 'dismissed')] }));
+            expect(saved.candidateProfile).toEqual(after);
+        });
+
+        it('can still clear the context, and clear only the saved choices', async () => {
+            const only: Candidate = { signals: [], stories: [story('mine')], facts: [] };
+            expect((await save(withCandidate(), withCandidate(only), withCandidate(only))).candidateProfile).toBeUndefined();
+            db.upsert.mockClear();
+            const { insights: _insights, ...cleared } = before;
+            expect((await save(withCandidate(cleared), withCandidate(before), withCandidate(before))).candidateProfile).toEqual({ ...before, insights: [] });
+        });
+
+        it('follows a new name, import and suggestions, and a suggestion dismissed here', async () => {
+            const loaded = profile('p1', { importRevision: 1, suggestedUpdates: [suggestion('dismissed-here'), suggestion('dismissed-there')] });
+            const saved = await save(
+                { ...loaded, suggestedUpdates: [suggestion('dismissed-there')] }, loaded,
+                { ...loaded, name: 'Renamed', importRevision: 2, suggestedUpdates: [suggestion('dismissed-here'), suggestion('added')] },
+            );
+            expect(saved).toMatchObject({ name: 'Renamed', importRevision: 2 });
+            expect(saved.suggestedUpdates).toEqual([suggestion('added')]);
+        });
+    });
 });

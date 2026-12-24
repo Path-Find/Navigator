@@ -3,7 +3,8 @@ import { getUserId, invalidateUserIdCache, areBlocksEqual } from './storageCore'
 import { toSafeBlocks } from './blockUtils';
 import { withTimeout } from '../../utils/promiseUtils';
 import { ERROR_MESSAGES } from '../../utils/errorMessages';
-import type { ExperienceBlock, ResumeProfile } from '../../types';
+import { sameValue } from './jobMerge';
+import type { CandidateProfileContext, ExperienceBlock, ResumeProfile } from '../../types';
 
 const DEFAULT_PROFILE: ResumeProfile = { id: 'primary', name: 'Primary Experience', blocks: [] };
 
@@ -32,42 +33,64 @@ const mergeBlocks = (next: ResumeProfile, loaded: ResumeProfile, stored: ResumeP
 };
 
 /** This tab's items, minus those removed elsewhere, with those added or changed elsewhere. */
-const mergeList = <T extends { id: string }>(tab: T[] = [], loaded: T[] = [], stored: T[] = []): T[] => {
-    const loadedById = new Map(loaded.map(item => [item.id, item]));
-    const storedById = new Map(stored.map(item => [item.id, item]));
+const mergeList = <T>(keyOf: (item: T) => string, tab: T[] = [], loaded: T[] = [], stored: T[] = []): T[] => {
+    const loadedByKey = new Map(loaded.map(item => [keyOf(item), item]));
+    const storedByKey = new Map(stored.map(item => [keyOf(item), item]));
+    const tabKeys = new Set(tab.map(keyOf));
     return [
         ...tab.flatMap(item => {
-            const before = loadedById.get(item.id);
-            const current = storedById.get(item.id);
+            const before = loadedByKey.get(keyOf(item));
+            const current = storedByKey.get(keyOf(item));
             if (!before) return [item];
             if (!current) return [];
             return [JSON.stringify(before) === JSON.stringify(item) ? current : item];
         }),
-        ...stored.filter(item => !loadedById.has(item.id) && !tab.some(({ id }) => id === item.id)),
+        ...stored.filter(item => !loadedByKey.has(keyOf(item)) && !tabKeys.has(keyOf(item))),
     ];
+};
+const byId = (item: { id: string }) => item.id;
+// There is one signal and one insight per key, and replacing one gives it a new ID.
+const byKey = (item: { key: string }) => item.key;
+
+/** Each field as this tab changed it, or else as it is stored. */
+const mergeFields = <T extends object>(tab: T, loaded: T, stored: T): T => Object.fromEntries(
+    ([...new Set([stored, tab, loaded].flatMap(Object.keys))] as (keyof T)[])
+        .map(key => [key, sameValue(tab[key], loaded[key]) ? stored[key] : tab[key]])
+) as T;
+
+const mergeCandidateProfile = (
+    tab: ResumeProfile['candidateProfile'], loaded: ResumeProfile['candidateProfile'], stored: ResumeProfile['candidateProfile']
+): ResumeProfile['candidateProfile'] => {
+    if (sameValue(tab, loaded)) return stored;
+    const merged = {
+        ...mergeFields<Partial<CandidateProfileContext>>(tab ?? {}, loaded ?? {}, stored ?? {}),
+        signals: mergeList(byKey, tab?.signals, loaded?.signals, stored?.signals),
+        stories: mergeList(byId, tab?.stories, loaded?.stories, stored?.stories),
+        facts: mergeList(byId, tab?.facts, loaded?.facts, stored?.facts),
+        insights: mergeList(byKey, tab?.insights, loaded?.insights, stored?.insights),
+        currentBlockIds: mergeList(id => id, tab?.currentBlockIds, loaded?.currentBlockIds, stored?.currentBlockIds),
+    };
+    const isEmpty = Object.values(merged).every(value => value === undefined || (Array.isArray(value) && value.length === 0));
+    return !tab && isEmpty ? undefined : merged;
 };
 
 /**
- * The profile can also change outside this tab: Claude edits resume entries, facts, stories
- * and form answers through the MCP server. Keep those changes when saving what this tab changed.
+ * The profile can also change outside this tab: in another tab, or by Claude through the MCP
+ * server. Keep those changes when saving what this tab changed.
  */
 const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?: ResumeProfile): ResumeProfile => {
     if (!loaded || !stored) return tab;
-    const answers = mergeList(tab.formAnswers ?? [], loaded.formAnswers ?? [], stored.formAnswers ?? []);
-    const next = {
-        ...tab,
+    const answers = mergeList(byId, tab.formAnswers, loaded.formAnswers, stored.formAnswers);
+    const suggestions = mergeList(byId, tab.suggestedUpdates, loaded.suggestedUpdates, stored.suggestedUpdates);
+    return {
+        ...mergeFields(tab, loaded, stored),
         // Nothing in the app edits contact details, so the stored copy is always right.
         contact: stored.contact,
         formAnswers: answers.length > 0 ? answers : undefined,
+        suggestedUpdates: suggestions.length > 0 ? suggestions : undefined,
         blocks: mergeBlocks(tab, loaded, stored),
+        candidateProfile: mergeCandidateProfile(tab.candidateProfile, loaded.candidateProfile, stored.candidateProfile),
     };
-    if (JSON.stringify(next.candidateProfile) === JSON.stringify(loaded.candidateProfile)) {
-        return { ...next, candidateProfile: stored.candidateProfile };
-    }
-    const facts = mergeList(tab.candidateProfile?.facts, loaded.candidateProfile?.facts, stored.candidateProfile?.facts);
-    const stories = mergeList(tab.candidateProfile?.stories, loaded.candidateProfile?.stories, stored.candidateProfile?.stories);
-    if (!next.candidateProfile && facts.length === 0 && stories.length === 0) return next;
-    return { ...next, candidateProfile: { signals: [], ...next.candidateProfile, facts, stories } };
 };
 
 /**
