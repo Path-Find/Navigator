@@ -354,3 +354,22 @@ it('keeps damaged analysis as it is stored when edited while signed out', async 
     expect((db.vault as SavedJob[])[0]).toMatchObject({ status: 'applied' });
     expect((db.vault as SavedJob[])[0].analysis).toEqual(damaged);
 });
+
+it.each(['saved', 'error'] as const)('replaces damaged analysis with a new score, from status %s', async status => {
+    Object.assign(db.rows[0], { status, analysis: { ...damaged, cleanedDescription: 'Plan routes' } });
+    const job = await load();
+    await JobStorage.updateJob({ ...job, status: 'saved', analysis: scored(90) });
+    await settle();
+    expect(row()).toMatchObject({ status: 'saved', fit_score: 90, analysis: { compatibilityScore: 90, distilledJob: scored(90).distilledJob } });
+    expect(row().analysis).not.toHaveProperty('strengths');
+    expect((await reload()).analysis?.compatibilityScore).toBe(90);
+});
+
+it("keeps Claude's newer score over one the app made from damaged analysis", async () => {
+    db.rows[0].analysis = { ...damaged, cleanedDescription: 'Plan routes' };
+    const job = await load();
+    claude(claudeSaves);
+    await JobStorage.updateJob({ ...job, analysis: scored(70) });
+    await settle();
+    expect(row().analysis.compatibilityScore).toBe(91);
+});

@@ -1,5 +1,6 @@
 import type { JobAnalysis, SavedJob } from '../../types';
 import { carryOverUserInput } from '../../modules/job/utils/carryOver';
+import { toSafeJob } from './safeRecords';
 
 /** Compares as the database stores it: key order doesn't matter, and missing is the same as null. */
 const canonical = (value: unknown): unknown => {
@@ -14,6 +15,9 @@ export const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(can
 
 /** What scoring wrote. The app never edits the rest: only Claude does, so the stored copy is always right. */
 const scorePart = (analysis?: JobAnalysis) => analysis && { ...analysis, reaction: undefined, questions: undefined, interest: undefined, tailored: undefined, contextNotes: undefined };
+
+/** Copies from the screen have damaged fields filled in and stored ones don't, so both are before comparing. */
+const sameScore = (a: SavedJob, b: SavedJob): boolean => sameValue(scorePart(toSafeJob(a).analysis), scorePart(toSafeJob(b).analysis));
 
 /** One entry per resume block, so rewording one here keeps another reworded elsewhere. */
 const mergeEntries = <T>(stored: Record<string, T> = {}, base: Record<string, T> = {}, next: Record<string, T> = {}): Record<string, T> | undefined => {
@@ -40,8 +44,8 @@ const FROM_SCORE = new Set(['position', 'company', 'location', 'roleId', 'fitSco
  * the app set by itself doesn't.
  */
 export const mergeJob = (stored: SavedJob, base: SavedJob, next: SavedJob): SavedJob => {
-    const rescored = !sameValue(scorePart(base.analysis), scorePart(next.analysis));
-    const scoredElsewhere = Boolean(stored.analysis) && !sameValue(scorePart(stored.analysis), scorePart(base.analysis));
+    const rescored = !sameScore(base, next);
+    const scoredElsewhere = Boolean(stored.analysis) && !sameScore(stored, base);
     // Scored here for a posting that Claude has scored since: keep Claude's. For a new posting, use this one.
     const useScore = rescored && !(scoredElsewhere && stored.analysis?.compatibilityScore != null
         && stored.analysis.cleanedDescription === next.analysis?.cleanedDescription);
