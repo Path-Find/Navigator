@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { ERROR_MESSAGES } from '../../../utils/errorMessages';
 import { useJobAnalysis } from './useJobAnalysis';
 import type { JobAnalysis, SavedJob } from '../types';
 import type { ResumeProfile } from '../../resume/types';
@@ -224,15 +225,15 @@ describe('useJobAnalysis', () => {
         expect(onUpdate.mock.calls[0][0].analysis.questions).toEqual(questions);
     });
 
-    it('still scores when the transcript cannot be loaded', async () => {
-        vi.mocked(Storage.getTranscript).mockRejectedValueOnce(new Error('offline'));
+    it('says so instead of scoring as if there were no courses when the transcript cannot be loaded', async () => {
+        vi.mocked(Storage.getTranscript).mockRejectedValueOnce(new Error(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED));
         vi.spyOn(console, 'error').mockImplementationOnce(() => {});
-        vi.mocked(analyzeJobFit).mockResolvedValue(mockAnalysis as unknown as JobAnalysis);
+        const onError = vi.fn();
 
-        renderHook(() => useJobAnalysis(makeJob('analyzing'), [], [], noopUpdate, noopError, undefined));
+        renderHook(() => useJobAnalysis(makeJob('analyzing'), [], [], noopUpdate, onError, undefined));
 
-        await waitFor(() => expect(analyzeJobFit).toHaveBeenCalledOnce());
-        expect(vi.mocked(analyzeJobFit).mock.calls[0][5]).toBeNull();
+        await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED)));
+        expect(analyzeJobFit).not.toHaveBeenCalled();
     });
 
     it('calls showError when analysis fails with a non-abort error', async () => {
