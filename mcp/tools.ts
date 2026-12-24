@@ -16,6 +16,7 @@ import {
     cleanJobText,
     deriveCoverLetterSignals,
     detectAiBan,
+    getAiBan,
     finalizeCoverLetterOutput,
     finalizeGeneratedCoverLetter,
     findEducationRequirements,
@@ -329,6 +330,11 @@ const isOpen = (item: JobQuestion, answers: Map<string, FormAnswer>): boolean =>
 const howToAnswer = (id: string): string => `Save each answer with save_form_answers, passing jobId ${id} and the exact requirement text in \`settles\`. Word the saved question so it can be reused for another employer. "No" is an answer too: save it, and never claim that requirement.`;
 
 const OTHER_GAPS = "Don't ask again about anything listed under ASK FIRST or already answered. For any other important requirement with no evidence, check get_form_answers first; if nothing there settles it, ask the user one short question. Save a yes or no with save_form_answers, and an example of what they did with save_stories.";
+
+const warnOfBan = (job: JobRow): string => {
+    const { isBanned, reason } = getAiBan({ analysis: job.analysis ?? undefined, description: job.original_text || job.description || '', company: job.company ?? '' });
+    return isBanned ? `STOP: this employer may not allow AI-written applications (${reason}). Tell the user, and only continue if they want a draft for reference.` : '';
+};
 
 /** The gaps to keep for a job: the ones just listed, any hard gate left out, and what was settled before. */
 const mergeQuestions = (listed: JobQuestion[], earlier: JobQuestion[], job: DistilledJob, answers: Map<string, FormAnswer>): JobQuestion[] => {
@@ -1240,8 +1246,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                 const instructions = analysis.resumeTailoringInstructions ?? analysis.tailoringInstructions ?? [];
                 const gaps = await getGaps(me.id, job);
                 return [
-                    analysis.distilledJob.isAiBanned
-                        ? `STOP: this employer may not allow AI-written applications (${analysis.distilledJob.aiBanReason}). Tell the user, and only continue if they want a draft for reference.` : '',
+                    warnOfBan(job),
                     gaps?.ask,
                     `HOW TO TAILOR
 - Choose the entries that help for this job. Leave the rest out, but don't hide a gap the reader would notice.
@@ -1324,8 +1329,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                 const earlier = await getEarlierApplications(me.id, job, notion);
 
                 return [
-                    analysis.distilledJob.isAiBanned
-                        ? `STOP: this employer may not allow AI-written applications (${analysis.distilledJob.aiBanReason}). Tell the user, and only continue if they want a draft for reference.` : '',
+                    warnOfBan(job),
                     gaps?.ask,
                     gates.length
                         ? `ASK FIRST: the posting has must-have conditions. Ask the user whether they meet them before writing:\n${gates.map(gate => `- ${gate}`).join('\n')}` : '',

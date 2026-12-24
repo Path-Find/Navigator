@@ -105,10 +105,10 @@ it('gives no warning for a job with no analysis and no ban in its posting', () =
     expect(screen.getByText('Generate Story')).toBeInTheDocument();
 });
 
-it('keeps what a finished analysis found about the ban', () => {
+it('finds a ban in the posting that an older analysis missed', () => {
     openUnscored({ analysis: analysis(false) });
-    expect(screen.queryByText('AI Usage Highly Restricted')).not.toBeInTheDocument();
-    expect(screen.getByText('Generate Story')).toBeInTheDocument();
+    expect(screen.getByText('AI Usage Highly Restricted')).toBeInTheDocument();
+    expect(screen.getByText('Generate for reference only')).toBeInTheDocument();
 });
 
 describe('the Generate button at the top, on a job that bans AI', () => {

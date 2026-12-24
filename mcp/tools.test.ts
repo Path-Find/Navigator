@@ -635,6 +635,14 @@ describe('scoring', () => {
         expect(await call('prepare_cover_letter', { id: job.id })).toMatch(/^STOP/);
     });
 
+    it('finds a ban that an older score missed', async () => {
+        const { job } = await save({ posting: `${POSTING}\nDo not use AI to write your application.` });
+        await call('save_score', { id: job.id, job: parsed, result, questions: [] });
+        await query(`UPDATE jobs SET analysis = jsonb_set(analysis, '{distilledJob,isAiBanned}', 'false') WHERE id = $1`, [job.id]);
+        expect(await call('prepare_resume', { id: job.id })).toMatch(/^STOP.*Do not use AI/);
+        expect(await call('prepare_cover_letter', { id: job.id })).toMatch(/^STOP.*Do not use AI/);
+    });
+
     it('finds an AI ban at the end of a long posting', async () => {
         const { job } = await save({ posting: `${'Plan bus routes for the region.\n'.repeat(500)}Do not use AI to write your application.` });
         expect((await call('save_score', { id: job.id, job: parsed, result, questions: [] })).warning).toContain('may not allow AI');

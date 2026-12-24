@@ -461,10 +461,13 @@ export const checkKnownEmployerBan = (companyName: string): { isBanned: boolean;
         : { isBanned: false, reason: null };
 };
 
-/** Whether a job bans AI: what its analysis found, or its posting when it hasn't been analyzed. */
+/**
+ * Whether a job bans AI. A ban its analysis found always counts. Otherwise its posting is checked:
+ * an older analysis only read the start of it.
+ */
 export const getAiBan = (job: Pick<SavedJob, 'analysis' | 'description' | 'company'>): { isBanned: boolean; reason: string | null } => {
     const { isAiBanned, aiBanReason } = job.analysis?.distilledJob ?? {};
-    if (isAiBanned != null) return { isBanned: isAiBanned, reason: aiBanReason || null };
+    if (isAiBanned) return { isBanned: true, reason: aiBanReason || null };
     const textBan = detectAiBan(cleanJobText(job.description || ''));
     return textBan.isBanned ? textBan : checkKnownEmployerBan(job.company);
 };

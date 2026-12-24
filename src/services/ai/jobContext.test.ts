@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DistilledJob, ResumeProfile, Transcript } from '../../types';
-import { buildJobCandidateContext, deriveCoverLetterSignals, detectAiBan, findEducationRequirements, normalizeJobRequirements, preCleanJobText, cleanJobText, MAX_AI_POSTING_LENGTH } from './jobContext';
+import type { DistilledJob, JobAnalysis, ResumeProfile, Transcript } from '../../types';
+import { buildJobCandidateContext, deriveCoverLetterSignals, detectAiBan, getAiBan, findEducationRequirements, normalizeJobRequirements, preCleanJobText, cleanJobText, MAX_AI_POSTING_LENGTH } from './jobContext';
 
 describe('preCleanJobText', () => {
     it('keeps duties and long paragraphs that mention email, logos or a link', () => {
@@ -112,6 +112,24 @@ describe('detectAiBan', () => {
         const { reason } = detectAiBan(`${'Plan bus routes with AI tools for the region.\n'.repeat(20)}Cover letters written by ChatGPT will be rejected. Apply by Friday.`);
         expect(reason).toBe('Cover letters written by ChatGPT will be rejected.');
         expect(detectAiBan(`AI-generated applications ${'from anyone at all '.repeat(40)}will not be considered.`).reason!.length).toBeLessThanOrEqual(200);
+    });
+});
+
+describe('getAiBan', () => {
+    const job = (description: string, isAiBanned?: boolean, aiBanReason?: string) => ({
+        description, company: 'Example Works',
+        analysis: { distilledJob: { roleTitle: 'Planner', companyName: 'Example Works', isAiBanned, aiBanReason } } as unknown as JobAnalysis,
+    });
+    const BAN = `${'Plan bus routes for the region.\n'.repeat(500)}Do not use AI to write your application.`;
+
+    it('finds a ban in the posting when the analysis said there was none', () => {
+        expect(getAiBan(job(BAN, false))).toEqual({ isBanned: true, reason: 'Do not use AI' });
+        expect(getAiBan({ ...job('Plan routes.', false), company: 'Toronto Transit Commission' }).isBanned).toBe(true);
+        expect(getAiBan(job('Plan routes.', false))).toEqual({ isBanned: false, reason: null });
+    });
+
+    it('keeps a ban the analysis found and the posting check does not', () => {
+        expect(getAiBan(job('Plan routes.', true, 'Company policy'))).toEqual({ isBanned: true, reason: 'Company policy' });
     });
 });
 
