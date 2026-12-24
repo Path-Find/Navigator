@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { loadInitialJobsAndUsage } from './useJobManagerHelpers';
 import { ERROR_MESSAGES } from '../../../utils/errorMessages';
 import { Storage } from '../../../services/storageService';
-import { getUsageStats } from '../../../services/usageLimits';
+import { getUsageStats, type UsageStats } from '../../../services/usageLimits';
 import type { SavedJob } from '../../../types';
 
 vi.mock('../../../services/storageService', () => ({
@@ -105,8 +105,9 @@ describe('loadInitialJobsAndUsage', () => {
 
     it('shows an error when jobs cannot be loaded, and keeps the usage', async () => {
         vi.mocked(Storage.syncLocalToCloud).mockResolvedValue(undefined);
+        const stats = { isFallback: false } as UsageStats;
         vi.mocked(Storage.getJobs).mockRejectedValue(new Error('Fatal DB error'));
-        vi.mocked(getUsageStats).mockResolvedValue({ tier: 'free' } as any);
+        vi.mocked(getUsageStats).mockResolvedValue(stats);
 
         const result = await loadInitialJobsAndUsage({
             userId: 'user-123',
@@ -117,7 +118,7 @@ describe('loadInitialJobsAndUsage', () => {
 
         expect(onShowError).toHaveBeenCalledWith(ERROR_MESSAGES.JOBS_NOT_LOADED);
         expect(result.jobs).toEqual([]);
-        expect(result.stats).toEqual({ tier: 'free' });
+        expect(result.stats).toEqual(stats);
     });
 
     it('returns undefined stats when getUsageStats throws', async () => {
