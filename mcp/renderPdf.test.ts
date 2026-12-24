@@ -30,7 +30,7 @@ it.skipIf(!existsSync('/Applications/Google Chrome.app'))(
             },
             {
                 kind: 'letter', title: 'Cover Letter', props: {
-                    id: 'letter', content: 'I plan <img src="https://example.com/x.png"> routes.', date: 'January 5, 2026',
+                    id: 'letter', content: 'I plan <img src="https://example.com/x.png"> routes.\n\nSincerely,\nSam Lee\n\nP.S. I start in May.', date: 'January 5, 2026',
                     roleTitle: 'Transit Planner', companyName: 'Metro', userProfile: header,
                 },
             },
@@ -41,7 +41,7 @@ it.skipIf(!existsSync('/Applications/Google Chrome.app'))(
         expect(resumeText).toContain('Mapped <b>routes</b> & stops');
         expect(resumeText).toContain('<script>document.body.textContent');
         const letterText = await readText(letter.data);
-        for (const words of ['January 5, 2026', 'Dear Hiring Manager,', 'I plan <img src="https://example.com/x.png"> routes.', 'Sincerely,']) {
+        for (const words of ['January 5, 2026', 'Dear Hiring Manager,', 'I plan <img src="https://example.com/x.png"> routes.', 'Sincerely,', 'P.S. I start in May.']) {
             expect(letterText).toContain(words);
         }
         expect((await started.mock.results[0].value).isConnected()).toBe(false);
