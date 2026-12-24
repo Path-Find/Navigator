@@ -22,6 +22,8 @@ export const CourseEditModal: React.FC<CourseEditModalProps> = ({
     onDelete
 }) => {
     const [editedCourse, setEditedCourse] = useState<Course>(course);
+    // As typed, so the box can be empty or half-finished. Read as a number on save.
+    const [credits, setCredits] = useState(String(course.credits || 0));
     const [targetSemIndex, setTargetSemIndex] = useState<number>(currentSemIndex);
     const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -29,6 +31,7 @@ export const CourseEditModal: React.FC<CourseEditModalProps> = ({
         if (isOpen) {
             setTimeout(() => {
                 setEditedCourse(course);
+                setCredits(String(course.credits || 0));
                 setTargetSemIndex(currentSemIndex);
                 setConfirmDelete(false);
             }, 0);
@@ -50,7 +53,7 @@ export const CourseEditModal: React.FC<CourseEditModalProps> = ({
     };
 
     const handleSave = () => {
-        onSave(editedCourse, targetSemIndex);
+        onSave({ ...editedCourse, credits: parseFloat(credits) || 0 }, targetSemIndex);
         onClose();
     };
 
@@ -108,8 +111,8 @@ export const CourseEditModal: React.FC<CourseEditModalProps> = ({
                             <input
                                 type="number"
                                 step="0.5"
-                                value={editedCourse.credits || 0.5}
-                                onChange={(e) => setEditedCourse({ ...editedCourse, credits: parseFloat(e.target.value) })}
+                                value={credits}
+                                onChange={(e) => setCredits(e.target.value)}
                                 className="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-sm font-bold focus:ring-2 focus:ring-neutral-500 outline-none"
                             />
                         </div>
