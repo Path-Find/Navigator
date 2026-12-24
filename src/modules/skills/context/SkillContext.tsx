@@ -15,8 +15,8 @@ interface SkillContextType {
 
     // Actions
     setInterviewSkill: (skill: string | null) => void;
-    /** Resolves to false when the skill could not be saved; the error is already shown. */
-    handleInterviewComplete: (proficiency: CustomSkill['proficiency'], evidence: string, skillNameOverride?: string) => Promise<boolean>;
+    /** Keeps the skill's level. Resolves to false when the skill could not be saved; the error is already shown. */
+    handleInterviewComplete: (evidence: string, skillNameOverride?: string) => Promise<boolean>;
     /** Changes the list on screen, once the change is saved. */
     updateSkills: (change: (current: CustomSkill[]) => CustomSkill[]) => void;
 }
@@ -70,13 +70,13 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
     }, [userId]);
 
-    const handleInterviewComplete = useCallback(async (proficiency: CustomSkill['proficiency'], evidence: string, skillNameOverride?: string) => {
+    const handleInterviewComplete = useCallback(async (evidence: string, skillNameOverride?: string) => {
         const skillToUpdate = skillNameOverride || interviewSkill;
 
         if (!skillToUpdate) return false;
 
         try {
-            const updatedSkill = await Storage.saveSkill({ name: skillToUpdate, proficiency, evidence });
+            const updatedSkill = await Storage.saveSkill({ name: skillToUpdate, evidence });
             EventService.trackUsage(TRACKING_EVENTS.SKILLS);
             updateSkills(current => withSkill(current, updatedSkill));
 

@@ -19,7 +19,7 @@ import { useNavigate } from 'react-router';
 import { useSkillContext } from '../../modules/skills/context/SkillContext';
 import { useResumeContext } from '../../modules/resume/context/ResumeContext';
 import { useJobContext } from '../../modules/job/context/JobContext';
-import { canonicalSkillKey, canonicalSkillName, mergeSkillRecords, withSkill } from '../../modules/skills/skillUtils';
+import { canonicalSkillKey, mergeSkillRecords, withSkill } from '../../modules/skills/skillUtils';
 
 export const SkillsView: React.FC = () => {
     const navigate = useNavigate();
@@ -58,10 +58,7 @@ export const SkillsView: React.FC = () => {
         }
 
         try {
-            const newSkill = await Storage.saveSkill({
-                name: canonicalSkillName(newSkillName),
-                proficiency: 'learning'
-            });
+            const newSkill = await Storage.addSkill(newSkillName);
             onSkillsUpdated(current => withSkill(current, newSkill));
             setIsAdding(false);
         } catch (err) {
@@ -118,15 +115,11 @@ export const SkillsView: React.FC = () => {
         }
     };
 
-    const handleAddSuggestedSkill = async (name: string, description?: string) => {
+    const handleAddSuggestedSkill = async (name: string) => {
         if (uniqueSkills.some(skill => canonicalSkillKey(skill.name) === canonicalSkillKey(name))) return;
 
         try {
-            const newSkill = await Storage.saveSkill({
-                name: canonicalSkillName(name),
-                proficiency: 'learning',
-                description
-            });
+            const newSkill = await Storage.addSkill(name);
             onSkillsUpdated(current => withSkill(current, newSkill));
         } catch (err) {
             console.error("Add Suggested Skill Failed", err);

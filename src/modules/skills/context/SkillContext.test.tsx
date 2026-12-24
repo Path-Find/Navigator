@@ -81,7 +81,7 @@ it('says when a verified skill did not reach the account, and does not show it',
     const view = open();
     await answer(0);
     saveSkill.mockRejectedValue(new Error(ERROR_MESSAGES.SESSION_UNCONFIRMED));
-    const saved = await act(async () => view.result.current.handleInterviewComplete('expert', 'Verified', 'SQL'));
+    const saved = await act(async () => view.result.current.handleInterviewComplete('Verified', 'SQL'));
     expect(saved).toBe(false);
     expect(toast.showError).toHaveBeenCalledWith(ERROR_MESSAGES.SESSION_UNCONFIRMED);
     expect(names(view)).toEqual([]);

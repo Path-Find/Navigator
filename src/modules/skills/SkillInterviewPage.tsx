@@ -3,7 +3,6 @@ import { SkillInterviewSession } from './components/SkillInterviewSession';
 import { SkillInterviewSummary } from './components/SkillInterviewSummary';
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router';
-import type { CustomSkill } from '../../types';
 import { generateUnifiedQuestion, analyzeUnifiedResponse } from '../../services/geminiService';
 import { useSkillContext } from './context/SkillContext';
 import { useGlobalUI } from '../../contexts/GlobalUIContext';
@@ -191,9 +190,7 @@ export const SkillInterviewPage: React.FC = () => {
                 // This ensures we have a representative sample before saving.
                 if (score && score.total >= 3 && (score.demonstrated / score.total) >= 0.5) {
                     const evidence = `Verified via unified AI interview. Demonstrated in ${score.demonstrated}/${score.total} questions.`;
-                    const skill = skills.find(s => s.name === r.skill);
-                    const proficiency = (skill?.proficiency || 'learning') as CustomSkill['proficiency'];
-                    handleInterviewComplete(proficiency, evidence, r.skill);
+                    handleInterviewComplete(evidence, r.skill);
                 }
             });
 
@@ -239,10 +236,8 @@ export const SkillInterviewPage: React.FC = () => {
         for (const skillName of verified) {
             const score = skillScores[skillName];
             const evidence = `Verified via unified AI interview. Demonstrated in ${score.demonstrated}/${score.total} questions.`;
-            const skill = skills.find(s => s.name === skillName);
-            const proficiency = (skill?.proficiency || 'learning') as CustomSkill['proficiency'];
             // Leaving would clear the error and lose the result, so it stays here to try again.
-            if (!await handleInterviewComplete(proficiency, evidence, skillName)) return;
+            if (!await handleInterviewComplete(evidence, skillName)) return;
         }
 
         navigate('/career/skills');

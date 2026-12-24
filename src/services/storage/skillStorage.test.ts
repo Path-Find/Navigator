@@ -106,6 +106,7 @@ describe('when the session has ended', () => {
 
     it('refuses to save, instead of keeping the change only in this browser', async () => {
         await expect(SkillStorage.saveSkill({ name: 'Python', proficiency: 'learning' })).rejects.toThrow(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+        await expect(SkillStorage.addSkill('Python')).rejects.toThrow(ERROR_MESSAGES.SESSION_UNCONFIRMED);
         expect(world.cache).toEqual([makeSkill('SQL')]);
     });
 
@@ -121,6 +122,51 @@ describe('saveSkill', () => {
         expect(saved.name).toBe('Communication');
         expect(storedNames()).toEqual(['Communication']);
         expect(world.cache).toEqual([saved]);
+    });
+
+    it.each(['learning', 'expert'] as const)('changes the level to %s when asked, and keeps the evidence', async (proficiency) => {
+        world.rows = [makeSkill('SQL', { proficiency: 'comfortable' })];
+        await SkillStorage.saveSkill({ name: 'sql', proficiency });
+        expect(stored()).toEqual([makeSkill('SQL', { proficiency, updated_at: expect.any(String) })]);
+    });
+
+    it('keeps the level when only evidence is saved', async () => {
+        world.rows = [makeSkill('SQL', { evidence: undefined })];
+        await SkillStorage.saveSkill({ name: 'SQL', evidence: 'Verified' });
+        expect(stored()).toEqual([makeSkill('SQL', { evidence: 'Verified', updated_at: expect.any(String) })]);
+    });
+
+    it('changes the copy on screen when a skill is stored under two spellings', async () => {
+        world.rows = [makeSkill('Microsoft Excel', { proficiency: 'learning', evidence: undefined }), makeSkill('Excel', { evidence: undefined })];
+        const saved = await SkillStorage.saveSkill({ name: 'Microsoft Excel', evidence: 'Verified' });
+        expect(saved).toMatchObject({ name: 'Excel', proficiency: 'expert', evidence: 'Verified' });
+    });
+});
+
+describe('addSkill', () => {
+    it('adds a new skill as one being learned', async () => {
+        const saved = await SkillStorage.addSkill(' Python ');
+        expect(saved).toMatchObject({ name: 'Python', proficiency: 'learning', user_id: 'user-1' });
+        expect(stored()).toHaveLength(1);
+        expect(world.cache).toEqual([saved]);
+    });
+
+    it.each([['SQL', 'SQL'], ['SQL', 'sql'], ['Data  Entry', ' data entry '], ['excel', 'Microsoft Excel']])('leaves a stored %s as it is when adding "%s"', async (name, typed) => {
+        world.rows = [makeSkill(name)];
+        expect(await SkillStorage.addSkill(typed)).toEqual(makeSkill(name));
+        expect(stored()).toEqual([makeSkill(name)]);
+    });
+
+    it('keeps a skill added elsewhere at the same moment', async () => {
+        world.beforeWrite = () => { world.rows = [makeSkill('SQL')]; };
+        expect(await SkillStorage.addSkill('SQL')).toEqual(makeSkill('SQL'));
+        expect(stored()).toEqual([makeSkill('SQL')]);
+    });
+
+    it('fails when the account cannot be read, since the skill may be there', async () => {
+        world.unreadable = true;
+        await expect(SkillStorage.addSkill('SQL')).rejects.toMatchObject({ message: 'offline' });
+        expect(stored()).toEqual([]);
     });
 });
 

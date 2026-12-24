@@ -4,7 +4,48 @@ import { requireUserId } from './session';
 import { STORAGE_KEYS } from '../../constants';
 import { withTimeout } from '../../utils/promiseUtils';
 import type { CustomSkill } from '../../types';
-import { canonicalSkillName } from '../../modules/skills/skillUtils';
+import { canonicalSkillKey, canonicalSkillName, mergeSkillRecords } from '../../modules/skills/skillUtils';
+
+type SkillChanges = Partial<Pick<CustomSkill, 'proficiency' | 'evidence'>>;
+
+/** The stored skill with this name, however it is spelled. With several, the one the screens show. */
+const findStored = async (userId: string, name: string): Promise<CustomSkill | undefined> => {
+    const { data, error } = await withTimeout(
+        dataClient.from('user_skills').select('*').eq('user_id', userId)
+    );
+    if (error) throw error;
+    const key = canonicalSkillKey(name);
+    const matches = (data as CustomSkill[]).filter(skill => canonicalSkillKey(skill.name) === key);
+    const shown = mergeSkillRecords(matches)[0];
+    return matches.find(skill => skill.id === shown.id);
+};
+
+/**
+ * Adds the skill, or applies `changes` to the stored one. Throws when that didn't reach the
+ * account: a change kept only here is undone by the next load.
+ */
+const write = async (name: string, changes?: SkillChanges): Promise<CustomSkill> => {
+    const userId = await requireUserId();
+    let saved = await findStored(userId, name);
+    if (!saved || changes) {
+        const updated_at = new Date().toISOString();
+        const table = dataClient.from('user_skills');
+        const { data, error } = await withTimeout(
+            (saved
+                ? table.update({ ...changes, updated_at }).eq('user_id', userId).eq('name', saved.name)
+                : table.insert({ proficiency: 'learning', ...changes, user_id: userId, name: canonicalSkillName(name), updated_at })
+            ).select().single()
+        );
+        // Added elsewhere since it was looked up, so this time it is found.
+        if (error?.code === '23505') return write(name, changes);
+        if (error) throw error;
+        saved = data as CustomSkill;
+    }
+
+    const localSkills: CustomSkill[] = await Vault.getSecure(STORAGE_KEYS.SKILLS) || [];
+    await Vault.setSecure(STORAGE_KEYS.SKILLS, [...localSkills.filter(s => s.name !== saved.name), saved]);
+    return saved;
+};
 
 export const SkillStorage = {
     async getSkills(): Promise<CustomSkill[]> {
@@ -49,36 +90,11 @@ export const SkillStorage = {
         return skills;
     },
 
-    /** Throws when the change didn't reach the account: kept only here, the next load would undo it. */
-    async saveSkill(skill: Partial<CustomSkill>): Promise<CustomSkill> {
-        const normalizedSkill = {
-            ...skill,
-            ...(typeof skill.name === 'string' ? { name: canonicalSkillName(skill.name) } : {}),
-        };
-        const userId = await requireUserId();
-        const { data, error } = await withTimeout(
-            dataClient
-                .from('user_skills')
-                .upsert({
-                    user_id: userId,
-                    name: normalizedSkill.name,
-                    proficiency: normalizedSkill.proficiency,
-                    evidence: normalizedSkill.evidence,
-                    updated_at: new Date().toISOString()
-                }, { onConflict: 'user_id,name' })
-                .select()
-                .single()
-        );
+    /** Adds a skill as one being learned. One that is there already stays as it is. */
+    addSkill: (name: string) => write(name),
 
-        if (error) throw error;
-
-        const localSkills: CustomSkill[] = await Vault.getSecure(STORAGE_KEYS.SKILLS) || [];
-        const updated = localSkills.filter(s => s.name !== normalizedSkill.name);
-        updated.push(data);
-        await Vault.setSecure(STORAGE_KEYS.SKILLS, updated);
-
-        return data as CustomSkill;
-    },
+    /** Changes only the given fields, and adds the skill if it isn't there. */
+    saveSkill: ({ name, ...changes }: { name: string } & SkillChanges) => write(name, changes),
 
     async deleteSkill(name: string) {
         const userId = await requireUserId();

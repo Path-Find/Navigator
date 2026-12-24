@@ -140,10 +140,7 @@ export const ResumeDiscoverySidebar: React.FC<ResumeDiscoverySidebarProps> = ({
                                 key={s}
                                 onClick={async () => {
                                     try {
-                                        const newSkill = await Storage.saveSkill({
-                                            name: s,
-                                            proficiency: 'learning'
-                                        });
+                                        const newSkill = await Storage.addSkill(s);
                                         onSkillsUpdated(current => withSkill(current, newSkill));
                                     } catch (err) {
                                         console.error('Failed to add keyword as a skill:', err);
