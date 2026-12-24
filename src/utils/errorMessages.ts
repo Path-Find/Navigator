@@ -49,6 +49,12 @@ export const ERROR_MESSAGES = {
   // Transcript errors
   TRANSCRIPT_EMPTY: "No semesters found in transcript. Please check the upload and try again.",
 
+  // Connecting Claude
+  CONNECT_INVALID: "This link isn't valid. Start again from Claude.",
+  CONNECT_NOT_ALLOWED: "This Navigator account can't be connected.",
+  CONNECT_OFF: "Connecting to Navigator isn't turned on.",
+  CONNECT_SIGNED_OUT: 'Your session ended. Reload the page and sign in again.',
+
   // Generic errors
   UNKNOWN_ERROR: "Unable to complete request. Please refresh or try again.",
   SERVER_ERROR: "The system is currently busy. Please try again in a few moments.",

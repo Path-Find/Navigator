@@ -254,6 +254,11 @@ describe('swapping a code for tokens', () => {
         expect((await refresh(first.body.refresh_token)).status).toBe(400);
     });
 
+    it("doesn't need the return address or server repeated", async () => {
+        const { status } = await token({ grant_type: 'authorization_code', code: await getCode(), code_verifier: verifier });
+        expect(status).toBe(200);
+    });
+
     it('hands out at most one pair when two tries arrive together', async () => {
         const code = await getCode();
         const results = await Promise.all([redeem(code), redeem(code)]);

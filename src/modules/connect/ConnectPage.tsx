@@ -5,15 +5,16 @@ import { LoadingState } from '../../components/common/LoadingState';
 import { useModal } from '../../contexts/ModalContext';
 import { useUser } from '../../contexts/UserContext';
 import { getAccessToken } from '../../lib/auth-client';
+import { ERROR_MESSAGES, getUserFriendlyError } from '../../utils/errorMessages';
 
 interface Connection { client: string; redirectUri: string }
 type Decision = 'allow' | 'deny';
 
 const PROBLEMS: Record<string, string> = {
-    invalid_request: "This link isn't valid. Start again from Claude.",
-    not_allowed: "This Navigator account can't be connected.",
-    not_found: "Connecting to Navigator isn't turned on.",
-    sign_in: 'Your session ended. Reload the page and sign in again.',
+    invalid_request: ERROR_MESSAGES.CONNECT_INVALID,
+    not_allowed: ERROR_MESSAGES.CONNECT_NOT_ALLOWED,
+    not_found: ERROR_MESSAGES.CONNECT_OFF,
+    sign_in: ERROR_MESSAGES.CONNECT_SIGNED_OUT,
 };
 
 /** Without a decision this asks what the request is for. It can also answer with where to go next. */
@@ -24,7 +25,7 @@ const send = async (decision?: Decision): Promise<Partial<Connection> & { redire
         body: JSON.stringify({ request: window.location.search, decision }),
     });
     const body = await res.json().catch(() => null);
-    if (!res.ok || !body) throw new Error(PROBLEMS[body?.error] ?? "That didn't work. Reload the page to try again.");
+    if (!res.ok || !body) throw new Error(PROBLEMS[body?.error] ?? ERROR_MESSAGES.UNKNOWN_ERROR);
     return body;
 };
 
@@ -42,19 +43,21 @@ export const ConnectPage: React.FC = () => {
         let current = true;
         send().then(({ redirect, client, redirectUri }) => {
             if (!current) return;
+            setProblem(null);
             if (redirect) window.location.replace(redirect);
             else if (client && redirectUri) setConnection({ client, redirectUri });
-        }, (error: Error) => { if (current) setProblem(error.message); });
+        }, error => { if (current) setProblem(getUserFriendlyError(error)); });
         return () => { current = false; };
     }, [userId]);
 
     const decide = async (decision: Decision) => {
         setSending(decision);
+        setProblem(null);
         try {
             const { redirect } = await send(decision);
             if (redirect) window.location.replace(redirect);
         } catch (error) {
-            setProblem((error as Error).message);
+            setProblem(getUserFriendlyError(error));
             setSending(null);
         }
     };
@@ -67,9 +70,8 @@ export const ConnectPage: React.FC = () => {
                 <h1 className="text-2xl font-black tracking-tight text-neutral-900 dark:text-white">
                     Connect {connection?.client ?? 'Claude'} to Navigator
                 </h1>
-                {problem ? (
-                    <p role="alert" className="mt-4 text-rose-600 dark:text-rose-400">{problem}</p>
-                ) : !connection ? (
+                {problem && <p role="alert" className="mt-4 text-rose-600 dark:text-rose-400">{problem}</p>}
+                {!connection ? !problem && (
                     <>
                         <p className="mt-4 text-neutral-600 dark:text-neutral-300">Sign in to continue.</p>
                         <Button className="mt-6 w-full" onClick={() => openModal('AUTH', { authMode: 'sign-in' })}>Sign in</Button>

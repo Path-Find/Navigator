@@ -44,4 +44,15 @@ describe('ConnectPage', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent("This Navigator account can't be connected.");
         expect(screen.queryByRole('button')).toBeNull();
     });
+
+    it('lets the user try again after losing the connection', async () => {
+        render(<ConnectPage />);
+        const allow = await screen.findByRole('button', { name: 'Allow' });
+        vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        await userEvent.click(allow);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Connection issue. Check your internet and try again.');
+        await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
+        await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+        expect(decisions()).toEqual([undefined, 'allow', 'allow']);
+    });
 });

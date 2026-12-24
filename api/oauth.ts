@@ -113,7 +113,8 @@ async function issueTokens(req: Request, config: McpConfig, query: Query): Promi
     if (form.get('grant_type') === 'authorization_code') {
         const [code, verifier] = [form.get('code'), form.get('code_verifier')];
         if (!code || !verifier || !/^[\w.~-]{43,128}$/.test(verifier)) return reply({ error: 'invalid_request' }, 400);
-        if (form.get('redirect_uri') !== CLIENT.redirectUri) return reply({ error: 'invalid_grant' }, 400);
+        // OAuth 2.1 no longer sends this here, but a wrong one is still a sign of trouble.
+        if ((form.get('redirect_uri') ?? CLIENT.redirectUri) !== CLIENT.redirectUri) return reply({ error: 'invalid_grant' }, 400);
         return sendTokens(await redeemCode(query, config, code, verifier));
     }
     if (form.get('grant_type') === 'refresh_token') {
