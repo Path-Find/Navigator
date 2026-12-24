@@ -7,6 +7,7 @@ import { OperationQueue, withTimeout } from '../../utils/promiseUtils';
 import { mergeJob, sameValue } from './jobMerge';
 import { fromCloudAnalysis, toCloudAnalysis } from './tailoredText';
 import { jobSaved, jobSaveFailed } from './saveFailures';
+import { isTakenOver } from './browserData';
 import { watchEdits } from './unsavedEdits';
 import { toSafeJob } from './safeRecords';
 import { ERROR_MESSAGES } from '../../utils/errorMessages';
@@ -104,6 +105,7 @@ const changeLocal = (change: (current: LocalJob[]) => LocalJob[]): Promise<Local
             leftOut = new Map(jobs.filter(job => !ids.has(job.id)).map(job => [job.id, job]));
             return jobs;
         } catch (err) {
+            if (isTakenOver()) throw err;
             if (result.jobs && room > 0) {
                 room = Math.floor(Math.min(room, result.jobs.length) / 2);
                 continue;

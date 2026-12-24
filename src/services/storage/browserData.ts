@@ -70,6 +70,13 @@ export const finishSigningOut = () => {
     LocalStorage.remove(SIGNING_OUT);
 };
 
+const startOver = () => {
+    clearPendingProfile();
+    reloading = true;
+    leaveWithoutAsking();
+    window.location.reload();
+};
+
 /**
  * Call with whoever is signed in before using this browser's data for them. If it belongs to
  * someone else, clears it, reloads and returns true: nothing may be read or saved after that.
@@ -78,17 +85,29 @@ export const isSomeoneElses = (userId: string): boolean => {
     if (reloading) return true;
     const owner = LocalStorage.get(OWNER);
     const otherOwner = owner !== null && owner !== userId;
-    if (otherOwner) window.localStorage.clear();
+    if (otherOwner) {
+        window.localStorage.clear();
+        // At once, so other tabs still open for the last person can't store anything from here on.
+        LocalStorage.set(OWNER, userId);
+    }
     if (otherOwner || (tabOwner && tabOwner !== userId)) {
         // Again on the way back in, in case something was still being written.
         if (otherOwner) startSigningOut();
-        clearPendingProfile();
-        reloading = true;
-        leaveWithoutAsking();
-        window.location.reload();
+        startOver();
         return true;
     }
     tabOwner = userId;
     if (!owner) LocalStorage.set(OWNER, userId);
     return false;
+};
+
+/**
+ * Whether someone else signed in from another tab, so this browser's data is theirs now. Reloads
+ * this tab if so. Check right before storing anything, without waiting for anything in between.
+ */
+export const isTakenOver = (): boolean => {
+    const owner = LocalStorage.get(OWNER);
+    if (!tabOwner || !owner || owner === tabOwner) return false;
+    if (!reloading) startOver();
+    return true;
 };

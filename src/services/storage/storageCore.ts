@@ -2,7 +2,8 @@ import { authClient } from '../../lib/auth-client';
 import { encryptionService } from '../encryptionService';
 import { Logger } from '../../utils/logger';
 import { OperationQueue } from '../../utils/promiseUtils';
-import { isSomeoneElses } from './browserData';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
+import { isSomeoneElses, isTakenOver } from './browserData';
 
 // Helper: Get User ID if logged in — cached for 30s to avoid repeated session reads
 let cachedUserIdPromise: Promise<string | undefined> | null = null;
@@ -178,6 +179,7 @@ export const Vault = {
         await this.ensureInit();
         const serialized = JSON.stringify(data);
         const encrypted = await encryptionService.encrypt(serialized);
+        if (isTakenOver()) throw new Error(ERROR_MESSAGES.SESSION_UNCONFIRMED);
         localStorage.setItem(key, encrypted);
     },
 
