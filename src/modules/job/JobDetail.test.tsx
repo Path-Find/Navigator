@@ -49,3 +49,14 @@ it('waits for both the resumes and the skills before scoring', () => {
     };
     expect([ready(true, false), ready(false, true), ready(true, true)]).toEqual([false, false, true]);
 });
+
+it('opens a job marked applied that has no analysis, and keeps waiting on one that will be scored', () => {
+    state.job = { ...failed('5', 'Fifth posting'), status: 'applied' };
+    const { rerender } = render(<JobDetail />);
+    expect(screen.getByText('Posting')).toBeInTheDocument();
+    expect(screen.getByLabelText('Application status')).toHaveValue('applied');
+
+    state.job = { ...failed('5', 'Fifth posting'), status: 'saved' };
+    rerender(<JobDetail />);
+    expect(screen.queryByText('Posting')).not.toBeInTheDocument();
+});

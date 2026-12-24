@@ -150,7 +150,8 @@ export const JobDetail: React.FC = () => {
         }
     };
 
-    if (!job.analysis && job.status !== 'error') {
+    // Only these are about to be scored. Waiting on any other job would never end.
+    if (!job.analysis && (job.status === 'saved' || job.status === 'analyzing')) {
         const resumesFailed = !resumesLoaded && !isLoadingResumes;
         return <JobProcessingState job={job} analysisProgress={resumesFailed ? ERROR_MESSAGES.RESUMES_NOT_LOADED : analysisProgress} onBack={onBack} />;
     }

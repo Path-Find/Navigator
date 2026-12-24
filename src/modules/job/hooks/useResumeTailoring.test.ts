@@ -17,6 +17,7 @@ beforeEach(() => { tailorExperienceBlock.mockClear(); });
 
 it.each([
     ['the analysis has no job details', { distilledJob: {} } as JobAnalysis],
+    ['there is no analysis', undefined],
 ])('tailors from the posting when %s', async (_name, analysis) => {
     const job = { id: '1', description: 'Plan bus routes', analysis } as SavedJob;
     const { result } = renderHook(() => useResumeTailoring(job, vi.fn(), vi.fn(), vi.fn()));

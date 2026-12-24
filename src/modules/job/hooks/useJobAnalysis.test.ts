@@ -105,6 +105,13 @@ describe('useJobAnalysis', () => {
         expect(onAnalyze).not.toHaveBeenCalled();
     });
 
+    it('does not score a job already marked applied by itself', async () => {
+        const onAnalyze = vi.fn();
+        renderHook(() => useJobAnalysis(makeJob('applied'), [resume], [], noopUpdate, noopError, onAnalyze));
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+        expect(onAnalyze).not.toHaveBeenCalled();
+    });
+
     it('re-analyzes a saved job with an older analysis version', async () => {
         vi.mocked(analyzeJobFit).mockResolvedValue(mockAnalysis as any);
         const job = {

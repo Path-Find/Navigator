@@ -32,7 +32,7 @@ export const useResumeTailoring = (
 
     const handleHyperTailor = useCallback(async (block: ExperienceBlock) => {
         const analysis = job.analysis;
-        if (!analysis || tailoringBlockId) return;
+        if (tailoringBlockId) return;
 
         const currentCount = job.tailorCounts?.[block.id] || 0;
         if (currentCount >= RESUME_TAILORING.MAX_TAILORS_PER_BLOCK) {
@@ -42,20 +42,20 @@ export const useResumeTailoring = (
 
         setTailoringBlockId(block.id);
         try {
-            const instructions = analysis.resumeTailoringInstructions || analysis.tailoringInstructions || [];
+            const instructions = analysis?.resumeTailoringInstructions || analysis?.tailoringInstructions || [];
             const tailoredBullets = await tailorExperienceBlock(block, getJobAiContext(job), instructions, job.id);
 
             onUpdateJob(await Storage.patchJob(job, withTailored({ [block.id]: tailoredBullets })));
 
             if (isNextGen && user) {
                 RdFeedbackService.captureSignal(user.id, {
-                    roleModelId: analysis.distilledJob?.canonicalTitle,
+                    roleModelId: analysis?.distilledJob?.canonicalTitle,
                     signalType: 'explicit_approval',
                     context: 'tailoring',
                     outputContent: block.bullets,
                     userCorrection: tailoredBullets,
                     metadata: { blockId: block.id, job_id: job.id }
-                }, [job.company, analysis.distilledJob?.canonicalTitle, block.organization]);
+                }, [job.company, analysis?.distilledJob?.canonicalTitle, block.organization]);
 
                 // Phase 2: Professional Latent Space
                 // Silently vectorize this tailored block to build the user's trajectory map
@@ -75,7 +75,7 @@ export const useResumeTailoring = (
 
     const handleBulkTailor = useCallback(async (blocks: ExperienceBlock[]) => {
         const analysis = job.analysis;
-        if (!analysis || tailoringBlockId || bulkTailoringProgress) return;
+        if (tailoringBlockId || bulkTailoringProgress) return;
 
         const untailored = blocks.filter(b => {
             const counts = job.tailorCounts?.[b.id] || 0;
@@ -96,7 +96,7 @@ export const useResumeTailoring = (
                 setBulkTailoringProgress({ current: i + 1, total: untailored.length });
                 setTailoringBlockId(block.id);
 
-                const instructions = analysis.resumeTailoringInstructions || analysis.tailoringInstructions || [];
+                const instructions = analysis?.resumeTailoringInstructions || analysis?.tailoringInstructions || [];
                 tailored[block.id] = await tailorExperienceBlock(block, getJobAiContext(job), instructions, job.id);
             }
         } catch (err) {

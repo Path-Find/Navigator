@@ -17,8 +17,7 @@ export const useSummaryGeneration = (
     const [generatingSummary, setGeneratingSummary] = useState(false);
 
     const handleGenerateSummary = useCallback(async () => {
-        const analysis = job.analysis;
-        if (!analysis || generatingSummary) return;
+        if (generatingSummary) return;
         if (!hasResumeEvidence(resumes)) {
             showError('Please upload a resume first.');
             return;
@@ -26,7 +25,7 @@ export const useSummaryGeneration = (
 
         setGeneratingSummary(true);
         try {
-            const relevantResume = getJobRelevantResume(resumes, analysis);
+            const relevantResume = getJobRelevantResume(resumes, job.analysis);
             const summary = await generateTailoredSummary(
                 getJobAiContext(job),
                 relevantResume ? [relevantResume] : [],
