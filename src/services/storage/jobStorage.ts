@@ -1,6 +1,7 @@
 import { dataClient } from '../../lib/data-client';
 import { Vault, getUserId } from './storageCore';
 import { STORAGE_KEYS } from '../../constants';
+import { requireUserId } from './session';
 import { OperationQueue, withTimeout } from '../../utils/promiseUtils';
 import { mergeJob, sameValue } from './jobMerge';
 import { fromCloudAnalysis, toCloudAnalysis } from './tailoredText';
@@ -406,14 +407,18 @@ export const JobStorage = {
     },
 
     async deleteJob(id: string) {
-        const userId = await getUserId();
+        const session = await requireUserId().then(userId => ({ userId, error: null }), (error: unknown) => ({ userId: null, error }));
 
         // After anything still being sent or loaded, or a job that is still being added would come back.
         return cloudQueue.enqueue(async () => {
             // Server first: a job removed only here would come back on the next load.
-            if (userId) {
-                const { error } = await withTimeout(dataClient.from('jobs').delete().eq('id', id).eq('user_id', userId));
+            if (session.userId) {
+                const { error } = await withTimeout(dataClient.from('jobs').delete().eq('id', id).eq('user_id', session.userId));
                 if (error) throw error;
+            } else {
+                // Without a session, only a job that never reached the account can go.
+                const local = (await readLocal()).find(job => job.id === id);
+                if (!local || local._synced) throw session.error;
             }
             deleted.add(id);
 

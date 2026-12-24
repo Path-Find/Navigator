@@ -1,4 +1,4 @@
-import { getUserFriendlyError } from '../../../utils/errorMessages';
+import { getUserFriendlyError, saveErrorMessage } from '../../../utils/errorMessages';
 import { useState, useEffect, useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import { useNavigate } from 'react-router';
 import type { SavedJob, AppState } from '../../../types';
@@ -270,7 +270,7 @@ export const useJobManager = (): UseJobManagerReturn => {
         Storage.deleteJob(id).catch(err => {
             console.error('Failed to delete job:', err);
             if (removed) setJobs(prev => prev.some(j => j.id === id) ? prev : [...prev, removed].sort((a, b) => b.dateAdded - a.dateAdded));
-            showError("Couldn't delete that job. Please try again.");
+            showError(saveErrorMessage(err, "Couldn't delete that job. Please try again."));
         });
         setActiveJobId(prev => prev === id ? null : prev);
         navigate(ROUTES.HISTORY);

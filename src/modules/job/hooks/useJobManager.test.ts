@@ -16,6 +16,7 @@ vi.mock('./useApplicationNudge', () => ({ useApplicationNudge: () => ({}) }));
 vi.mock('./useUsageLimits', () => ({ useUsageLimits: () => ({ setUsageStats: vi.fn() }) }));
 vi.mock('./useJobManagerHelpers', () => ({ loadInitialJobsAndUsage: s.load }));
 import { useJobManager } from './useJobManager';
+import { ERROR_MESSAGES } from '../../../utils/errorMessages';
 import { fromCloudAnalysis, toCloudAnalysis } from '../../../services/storage/tailoredText';
 
 const scored = { id: '1', position: 'Planner', company: 'City', description: 'Plan', dateAdded: 1, status: 'saved', analysis: { compatibilityScore: 80 } } as unknown as SavedJob;
@@ -51,6 +52,15 @@ it('puts a job back and says so when it cannot be deleted', async () => {
     await act(async () => { result.current.handleDeleteJob('1'); });
     expect(result.current.jobs).toHaveLength(1);
     expect(s.toast.showError).toHaveBeenCalledOnce();
+});
+
+it('says why a job was not deleted when the session ended', async () => {
+    s.remove.mockRejectedValue(new Error(ERROR_MESSAGES.SESSION_UNCONFIRMED));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await open(scored);
+    await act(async () => { result.current.handleDeleteJob('1'); });
+    expect(result.current.jobs).toHaveLength(1);
+    expect(s.toast.showError).toHaveBeenCalledWith(ERROR_MESSAGES.SESSION_UNCONFIRMED);
 });
 
 it('keeps a status changed while the job was being scored again', async () => {

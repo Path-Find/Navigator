@@ -342,3 +342,36 @@ it('keeps a newer edit saved by an older version of the app when sending what is
     await settle();
     expect(db.rows.find(r => r.id === '1')).toMatchObject({ cover_letter: 'Newer letter' });
 });
+
+it("doesn't delete a job from the account's list while the session can't be read", async () => {
+    await JobStorage.getJobs();
+    db.user = undefined;
+    await reopen();
+    await expect(JobStorage.deleteJob('1')).rejects.toThrow(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+    expect((await JobStorage.getJobs()).map(job => job.id)).toContain('1');
+    db.user = 'me';
+    await JobStorage.deleteJob('1');
+    expect(db.rows.map(job => job.id)).toEqual(['2']);
+});
+
+it('deletes a job that never reached the account without a session', async () => {
+    db.user = undefined;
+    await reopen();
+    await JobStorage.addJob(newJob('3'));
+    await JobStorage.deleteJob('3');
+    expect((await JobStorage.getJobs()).map(job => job.id)).not.toContain('3');
+});
+
+it('keeps a job that reached the account while its delete was waiting', async () => {
+    let finishAdding = () => {};
+    db.before = request => request === 'insert' ? new Promise<void>(resolve => { finishAdding = resolve; }) : undefined;
+    await JobStorage.addJob(newJob('3'));
+    await settle();
+    db.user = undefined;
+    (await import('./storageCore')).invalidateUserIdCache();
+    const deleting = expect(JobStorage.deleteJob('3')).rejects.toThrow(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+    await settle();
+    finishAdding();
+    await deleting;
+    expect((await JobStorage.getJobs()).map(job => job.id)).toContain('3');
+});
