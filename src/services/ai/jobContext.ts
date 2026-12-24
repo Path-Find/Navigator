@@ -372,28 +372,77 @@ export const formatParsedJobContext = (
 };
 
 // Deterministic AI-ban check — runs before any AI call so it can't be missed.
-// Add patterns here as new employer policies are discovered.
-const AI_BAN_PATTERNS: RegExp[] = [
-    /\bchatgpt\b/i,
-    /\bllm\b/i,
-    /generative[\s-]?ai\b/i,
-    /ai[\s-]?(assisted|generated|written|tools)\b/i,
-    /\bno\b.{0,25}\b(ai|artificial intelligence)\b/i,
-    /artificial intelligence.{0,25}\b(prohibited|not permitted|not allowed|banned)\b/i,
-    /original work.{0,30}\b(without|no)\b.{0,20}\b(ai|assistance)\b/i,
-    /applications?.{0,30}(must|should).{0,20}(be|remain).{0,20}original/i,
-    /do not (use|utilize).{0,20}(ai|artificial intelligence)/i,
-    /use of (ai|artificial intelligence|chatgpt|generative).{0,30}(prohibited|not permitted|not allowed)/i,
-];
+// Mentioning AI isn't a ban: plenty of jobs work with it. It takes wording that keeps it out of applying.
+// Missing a real ban is worse than a false warning, so when in doubt these match.
+// An LLM is also a law degree, so on its own it only counts as AI when something is done with it.
+const AI = String.raw`\b(?:ai|artificial intelligence|chat ?gpt|gen(?:erative)?[- ]?ai|copilot|(?:large )?language models?|llms|llm[- ](?:generated|written|assisted|tools?)|(?:us(?:e|ing) (?:of )?|by |with )(?:an? |another |any )?llm|or (?:an? |another |any (?:other )?)?llm)\b`;
+const NOT = String.raw`(?:(?:do|does|must|may|should|can|shall|will)(?: not|n['’]t)|cannot|can['’]t|not to|never)`;
+const REFUSED = String.raw`(?:prohibited|forbidden|banned|barred|disallowed|unacceptable|(?:not|never|n['’]t)(?: be)? (?:permitted|allowed|accepted|acceptable|tolerated))`;
 
-// Employers also say how they use AI themselves ("we do not use AI to screen applicants").
-const EMPLOYER_AI_USE = /\b(we|our (team|system|recruiters?)|the (city|region|company|employer|university))\b[^.\n]{0,80}\b(use|uses|using|utilize)\b[^.\n]{0,60}\b(ai|artificial intelligence)\b[^.\n]{0,40}\b(to|in|for|when)\b[^.\n]{0,20}\b(screen|assess|select|review|evaluat|shortlist|hir|recruit)\w*[^.\n]*/gi;
+/** Bans whatever they are about. */
+const AI_BAN_PATTERNS: RegExp[] = [
+    `(?:(?:the )?use of )?(?:any )?${AI}.{0,60}?\\b(?:is|are|be) (?:\\w+ly )?${REFUSED}\\b(?! (?:uses?|practices)\\b)`,
+    `(?:${NOT}|\\bnot (?:permitted|allowed) to|\\bplease don['’]t|\\brefrain from|\\bavoid|\\bprohibits?|\\bforbids?|\\bbans?) (?!just\\b|only\\b).{0,20}?\\b(?:us(?:e|ing)|have used|utili[sz](?:e|ing)|rely(?:ing)?|submit(?:ting)?|copy|paste|accept)\\b.{0,30}?${AI}`,
+    `${AI}.{0,40}?\\b(?:(?:must|may|should|can|shall)(?: not|n['’]t)|cannot|not to) be (?:used|utili[sz]ed|relied)`,
+    `\\bno (?:use of )?(?:any )?${AI}[- ]?(?:(?:generated|written|assisted|assistance|help)\\b|(?:tools?|content)?.{0,20}?\\b(?:allowed|permitted|please)\\b)`,
+    `^no ${AI}\\W*$`,
+].map(pattern => new RegExp(pattern, 'i'));
+const ORIGINAL_ONLY = /\bapplications? (?:must|should) (?:be|remain) (?:\w+ ){0,3}?original\b(?! (?:cop|doc|transcript|certificat))/i;
+
+/** Together with AI and a word about applying, these make a sentence a ban. */
+const MENTIONS_AI = new RegExp(AI, 'i');
+const APPLYING = /\b(?:applications?|apply(?:ing)?|applicants?|candidates?|r[eé]sum[eé]s?|cvs?|cover letters?|interviews?|assessments?|submissions?|responses?|answers?|screening questions?|exercises?|take-home|(?:hiring|recruitment|selection) process)\b/i;
+const RESTRICTS = new RegExp([
+    `\\b${REFUSED}\\b(?! (?:uses?|practices)\\b)`,
+    String.raw`\b(?:not|never|n['’]t)(?: be)? (?:considered|reviewed|read|scored|marked|progressed)\b`,
+    String.raw`\bdisqualif|\bdiscourag|\bgrounds for\b|\bunaided\b|\bunassisted\b|\bown (?:work|words)\b|\boriginal work\b`,
+    String.raw`\b(?:be|are|is) (?:\w+ly )?(?:rejected|removed|declined|excluded|eliminated|withdrawn|discarded|screened out)\b`,
+    `\\b(?:without|not|no|instead of|rather than|free (?:of|from)) (?:(?:the )?(?:use|help|assistance|aid) of |by |with |from |using |any |an? )*${AI}`,
+    `\\b(?:check|screen|scan|test)(?:ed|s)? for (?:any )?${AI}`,
+    `\\b(?:not|never|n['’]t|no part)\\b.{0,30}?\\b(?:generated|written|created|produced|prepared|drafted)\\b.{0,20}?${AI}`,
+    `\\b(?:skip|(?:turn|switch) off) (?:the |any |your )?${AI}`,
+    `${AI}[- ](?:generated|written|assisted|created) (?:applications?|r[eé]sum[eé]s?|cvs?|cover letters?)`,
+    String.raw`\bnot (?:to |for )(?:writ|draft|generat|complet|creat|answer)`,
+].join('|'), 'i');
+const ALLOWS = new RegExp(`\\b(?:may|can|welcome to|encouraged to|free to|allowed to|permitted to) (?:also )?use\\b.{0,30}?${AI}`, 'i');
+const TAKES_IT_BACK = /\bnot (?:to |for )/i;
+
+const HIRING = String.raw`(?:screen|assess|select|review|evaluat|shortlist|hir|recruit|rank)\w*`;
+/** Everything up to a change of subject: "we use AI to screen applicants, but applicants may not use it". */
+const REST = String.raw`(?:(?!\bbut\b|\bhowever\b)[^.;\n])*`;
+/** AI that isn't the applicant's: how the employer uses it, experience with it, and software built with it. */
+const NOT_THE_APPLICANTS: RegExp[] = [
+    `\\b(?:we|our (?:team|system|recruiters?)|the (?:city|region|company|employer|university))\\b(?:(?!\\b(?:you|your|applicants?|candidates?|ask|require|expect|permit|allow|accept)\\b)[^.\\n]){0,80}\\b(?:use|uses|using|utilize)\\b[^.\\n]{0,60}${AI}[^.\\n]{0,40}\\b(?:to|in|for|when|at|during|throughout)\\b[^.\\n]{0,20}\\b${HIRING}${REST}`,
+    `(?:\\bno )?${AI}(?: \\w+){0,2} (?:is|are|was)(?: not| never|n['’]t)? (?:being )?used\\b[^.\\n]{0,30}\\b${HIRING}${REST}`,
+    `\\b(?:reviewed|screened|assessed|evaluated|ranked|scored|sorted|filtered|processed|rejected|selected) (?:by|using|with|through) (?:\\w+ ){0,2}?${AI}`,
+    `\\bwe (?:\\w+ )?${NOT} (?:use|utili[sz]e|rely on)\\b`,
+    `${AI}(?: \\w+)? (?:experience|skills?|knowledge|expertise|background|exposure|proficiency|literacy)\\b`,
+    `${AI}[- ](?:(?:powered|based|driven|enabled) )?applications?\\b(?! (?:will|are|is|may|must))`,
+].map(pattern => new RegExp(pattern, 'gi'));
+
+/** One per sentence, with one that starts "Such applications..." joined to what it is about. */
+const toSentences = (text: string): string[] => text
+    .replace(/\b([ei])\.([eg])\./gi, '$1$2').replace(/\betc\./gi, 'etc').replace(/\ba\.i\./gi, 'AI')
+    .replace(/([a-z,])[ \t]*\n[ \t]*(?=[a-z])/g, '$1 ')
+    .replace(/([.!?;])[ \t]+(?=\S)/g, '$1\n')
+    .split('\n').map(sentence => sentence.trim()).filter(Boolean)
+    .map((sentence, index, all) => index > 0 && /^(?:any )?(?:such|these|those|this|they|doing so)\b/i.test(sentence) ? `${all[index - 1]} ${sentence}` : sentence);
+
+const MAX_QUOTE = 200;
 
 export const detectAiBan = (text: string): { isBanned: boolean; reason: string | null } => {
-    const aboutApplicants = text.replace(EMPLOYER_AI_USE, '');
-    for (const pattern of AI_BAN_PATTERNS) {
-        const match = aboutApplicants.match(pattern);
-        if (match) return { isBanned: true, reason: match[0] };
+    for (const sentence of toSentences(text)) {
+        const original = sentence.match(ORIGINAL_ONLY);
+        if (original) return { isBanned: true, reason: original[0] };
+        if (!MENTIONS_AI.test(sentence)) continue;
+        const aboutApplicants = NOT_THE_APPLICANTS.reduce((rest, pattern) => rest.replace(pattern, ' '), sentence);
+        for (const pattern of AI_BAN_PATTERNS) {
+            const match = aboutApplicants.match(pattern);
+            if (match) return { isBanned: true, reason: match[0].trim() };
+        }
+        if (!MENTIONS_AI.test(aboutApplicants) || !APPLYING.test(aboutApplicants) || !RESTRICTS.test(aboutApplicants)) continue;
+        if (ALLOWS.test(aboutApplicants) && !TAKES_IT_BACK.test(aboutApplicants)) continue;
+        return { isBanned: true, reason: sentence.length > MAX_QUOTE ? `${sentence.slice(0, MAX_QUOTE - 1)}…` : sentence };
     }
     return { isBanned: false, reason: null };
 };
