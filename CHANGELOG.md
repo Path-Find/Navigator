@@ -17,6 +17,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Had Claude ask about a job's gaps right after scoring it**: a missing must-have no longer comes up after the letter is written, and anything a saved form answer settles isn't asked again.
 - **Let Claude keep your form answers and exact job dates**: it can fill in application forms without asking the same questions each time. Neither is printed on your resume.
 - **Let Claude save your stories**: real examples of things you did, which cover letters and interview practice use as evidence. Each one gets the stories that fit the job best.
+- **Let stories say what came of them**: a story can now hold its result, the skills it proves and the resume entry or course it comes from, and Claude can correct one part without retyping the rest.
 - **Let your writing preferences shape the whole letter**: they now decide its length, paragraphs, opening, closing and wording, and Claude can update them for you.
 - **Told Claude when you've applied somewhere before**: opening a job or starting a letter lists your other applications to that employer and how they went.
 - **Let Claude tailor your resume to a job**: it picks and rewords entries for that posting, and your main resume stays as it is.

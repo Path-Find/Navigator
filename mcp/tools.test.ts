@@ -486,6 +486,104 @@ it('saves, corrects and forgets stories, and gives a letter the ones that fit', 
     expect(await stories()).toEqual(['Mapped 40 missing bus stops for the city']);
 });
 
+describe('story details', () => {
+    const terms = [
+        { term: 'Fall', year: 2024, courses: [{ code: 'PLAN 101', title: 'Transit Planning', credits: 3, grade: 'A-' }, { code: 'PLAN 199', title: 'Transit History', credits: 3, grade: 'W' }] },
+        { term: 'Winter', year: 2025, courses: [{ code: 'PLAN 150', title: 'Transit Mapping', credits: 3 }] },
+    ];
+    const add = async (story: object) => (await call('save_stories', { stories: [story] })).saved[0];
+    const stories = async () => (await call('get_profile')).resumes[0].candidateProfile.stories;
+    const full = {
+        text: 'Mapped missing bus stops', tags: ['transit'], result: 'The city fixed 40 stops', skills: ['ms excel', 'GIS', 'Excel'],
+        from: { type: 'entry', id: 'work-1' },
+    };
+
+    it('saves them with canonical skill names, once each', async () => {
+        const saved = await add(full);
+        expect(saved).toMatchObject({ ...full, skills: ['Microsoft Excel', 'GIS'] });
+        expect(await stories()).toEqual([saved]);
+        const plain = await add({ text: 'Served coffee', result: '', skills: [], from: null });
+        expect(Object.keys(plain).sort()).toEqual(['approvedAt', 'id', 'source', 'tags', 'text']);
+    });
+
+    it.each([
+        ['text', 'Mapped bus stops'], ['tags', ['maps']], ['result', 'Nothing changed'], ['skills', ['GIS']], ['from', { type: 'course', code: 'PLAN 101', term: 'Fall 2024' }],
+    ])('changes only the %s and keeps the rest', async (field, value) => {
+        await call('save_courses', { terms });
+        const before = await add(full);
+        const other = await add({ text: 'Served coffee' });
+        const after = await add({ id: before.id, [field]: value });
+        expect(after).toEqual({ ...before, [field]: value, approvedAt: expect.any(Number) });
+        expect(await stories()).toEqual([after, other]);
+    });
+
+    it('clears a detail, and leaves a story saved by the app with its question and source', async () => {
+        const { id } = await add(full);
+        const cleared = await add({ id, result: '', skills: [], from: null });
+        expect(cleared).toEqual({ id, text: full.text, tags: ['transit'], source: 'profile_interview', approvedAt: expect.any(Number) });
+        const old = { id: 'old', text: 'Led a shift', tags: ['retail'], source: 'general_interview', question: 'A time you led?', approvedAt: 1 };
+        await query('UPDATE resumes SET content = $1', [JSON.stringify({ ...resume, candidateProfile: { signals: [], stories: [old] } })]);
+        expect(await stories()).toEqual([old]);
+        expect(await add({ id: 'old', result: 'Sales rose' })).toEqual({ ...old, result: 'Sales rose', approvedAt: expect.any(Number) });
+    });
+
+    it('saves nothing when a link or story is wrong', async () => {
+        await call('save_courses', { terms });
+        const { id } = await add(full);
+        const before = await stories();
+        for (const [bad, message] of [
+            [{ text: 'x', from: { type: 'entry', id: 'made-up' } }, 'No resume entry'],
+            [{ text: 'x', from: { type: 'entry', id: 'sum' } }, 'No resume entry'],
+            [{ text: 'x', from: { type: 'course', code: 'PLAN 999' } }, 'No course PLAN 999'],
+            [{ text: 'x', from: { type: 'course', code: 'PLAN 101', term: 'Winter 2024' } }, 'No course PLAN 101 in Winter 2024'],
+            [{ text: 'x', from: { type: 'course', code: 'PLAN 199' } }, 'withdrawn'],
+            [{ result: 'No text' }, 'needs text'],
+            [{ id }, 'Nothing to change'],
+            [{ id: 'made-up', result: 'x' }, 'No story'],
+        ] as const) {
+            await expect(call('save_stories', { stories: [{ text: 'Fine' }, bad] })).rejects.toThrow(message);
+        }
+        expect(await stories()).toEqual(before);
+    });
+
+    it('asks which term when a course was taken twice', async () => {
+        const again = { code: 'PLAN 101', title: 'Transit Planning', credits: 3 };
+        await call('save_courses', { terms: [{ term: 'Fall', year: 2024, courses: [again] }, { term: 'Fall', year: 2025, courses: [again] }] });
+        await expect(add({ text: 'x', from: { type: 'course', code: 'plan101' } })).rejects.toThrow(/more than once.*Fall 202\d, Fall 202\d/);
+        expect((await add({ text: 'x', from: { type: 'course', code: 'plan101', term: 'fall term 2025' } })).from).toEqual({ type: 'course', code: 'PLAN 101', term: 'Fall 2025' });
+    });
+
+    it('says when what a story came from is gone, and still lets it be corrected and used', async () => {
+        await call('save_courses', { terms });
+        const fromEntry = await add(full);
+        const fromCourse = await add({ text: 'Drew a transit map', from: { type: 'course', code: 'PLAN 150' } });
+        expect(await stories()).toEqual([fromEntry, fromCourse]);
+        await query('UPDATE resumes SET content = jsonb_set(content, $1, $2)', ['{blocks}', JSON.stringify([resume.blocks[2]])]);
+        await query('DELETE FROM transcripts');
+        expect(await stories()).toEqual([{ ...fromEntry, originMissing: true }, { ...fromCourse, originMissing: true }]);
+        expect((await add({ id: fromEntry.id, result: 'Fixed 41 stops' })).from).toEqual(full.from);
+        const { job } = await save();
+        await call('save_score', { id: job.id, job: parsed, result, questions: [] });
+        for (const name of ['prepare_resume', 'prepare_cover_letter'] as const) {
+            const brief = await call(name, { id: job.id });
+            expect(brief).toContain('- Mapped missing bus stops Result: Fixed 41 stops [skills: Microsoft Excel, GIS] [tags: transit]\n');
+            expect(brief).not.toContain('PLAN 150');
+        }
+    });
+
+    it('reaches Claude with the course or entry it came from', async () => {
+        await call('save_courses', { terms });
+        await add(full);
+        await add({ text: 'Drew a transit map', from: { type: 'course', code: 'PLAN 150' } });
+        const { job } = await save();
+        await call('save_score', { id: job.id, job: parsed, result, questions: [] });
+        for (const brief of [await call('prepare_resume', { id: job.id }), await call('prepare_cover_letter', { id: job.id }), await call('start_interview')]) {
+            expect(brief).toContain('[from: Planning Assistant at City]');
+            expect(brief).toContain('Drew a transit map [from: course Transit Mapping (PLAN 150, Winter 2025, not yet completed)]');
+        }
+    });
+});
+
 describe('saving jobs', () => {
     it('stores a job the app will not score by itself', async () => {
         const { job } = await save({ url: 'https://example.com/1' });

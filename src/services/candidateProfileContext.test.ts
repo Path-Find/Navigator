@@ -27,6 +27,38 @@ describe('candidate profile prompt context', () => {
         expect(context).not.toContain('Led a retail team');
     });
 
+    it('adds what came of a story, its skills and where it happened, and leaves older ones as they were', () => {
+        const story = { tags: ['planning'], source: 'profile_interview' as const, approvedAt: 1 };
+        const course = { id: 'c', code: 'PLAN 101', title: 'Transit Planning', term: 'Fall 2024', status: 'completed' as const, source: 'transcript' as const, sourceVersion: '1' };
+        const from = { type: 'course' as const, code: 'PLAN 101', term: 'Fall 2024' };
+        const profile = (status?: 'completed' | 'withdrawn') => ({
+            id: 'r', name: 'Primary',
+            blocks: [
+                { id: 'b1', type: 'work' as const, title: 'Planner', organization: 'Metro', dateRange: '', bullets: [], isVisible: true },
+                { id: 'b2', type: 'work' as const, title: 'Secret role', organization: '', dateRange: '', bullets: [], isVisible: false },
+            ],
+            candidateProfile: {
+                signals: [],
+                stories: [
+                    { ...story, id: '1', text: 'Old planning story' },
+                    { ...story, id: '2', text: 'Mapped stops', tags: [], result: 'Fixed 40', skills: ['Planning'], from: { type: 'entry' as const, id: 'b1' } },
+                    { ...story, id: '3', text: 'Drew a map', from },
+                    { ...story, id: '4', text: 'Hid it', from: { type: 'entry' as const, id: 'b2' } },
+                ],
+                ...(status && { education: { university: 'Example', courses: [{ ...course, status }], source: 'transcript' as const, sourceVersion: '1', capturedAt: 1 } }),
+            },
+        });
+        const lines = (status?: 'completed' | 'withdrawn') => formatCandidateProfileContext(profile(status), 'planning', 9).split('\n').filter(line => /story|Mapped|Drew|Hid/.test(line));
+        expect(lines('completed')).toEqual([
+            '- Old planning story [tags: planning]',
+            '- Mapped stops Result: Fixed 40 [skills: Planning] [from: Planner at Metro]',
+            '- Drew a map [tags: planning] [from: course Transit Planning (PLAN 101, Fall 2024)]',
+            '- Hid it [tags: planning]',
+        ]);
+        expect(lines()[2]).toBe('- Drew a map [tags: planning] [from: course PLAN 101, Fall 2024]');
+        expect(lines('withdrawn')[2]).toBe('- Drew a map [tags: planning]');
+    });
+
     it('filters unrelated approved signals, insights, and current entries', () => {
         const profile = {
             id: 'resume-filtering',

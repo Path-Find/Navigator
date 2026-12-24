@@ -277,6 +277,29 @@ describe('changes made outside the open tab', () => {
         expect(written()[0].candidateProfile?.stories.map(s => s.text)).toEqual(['reworded', 'new-here', 'added']);
     });
 
+    it("keeps a story's result, skills and origin through loading and every kind of edit here", async () => {
+        const story = { id: 's1', text: 'Mapped stops', tags: ['gis'], source: 'profile_interview' as const, approvedAt: 1, result: 'Fixed 40', skills: ['GIS'], from: { type: 'course' as const, code: 'PLAN 101', term: 'Fall 2024' } };
+        const other = { id: 's2', text: 'Led a shift', tags: [], source: 'general_interview' as const, approvedAt: 1 };
+        const current = profile('p1', { candidateProfile: { signals: [], stories: [story, other], facts: [] } });
+        const context = current.candidateProfile!;
+        for (const change of [
+            { blocks: [{ ...block, title: 'Lead' }] },
+            { blocks: [] },
+            { candidateProfile: { ...context, stories: [story] } },
+            { candidateProfile: { ...context, stories: [story, other, { ...other, id: 's3' }] } },
+            { candidateProfile: { ...context, currentBlockIds: ['b1'] } },
+        ]) {
+            db.upsert.mockClear();
+            stored(current);
+            const loaded = await ResumeStorage.getResumes();
+            expect(loaded[0].candidateProfile).toEqual(context);
+            await ResumeStorage.saveResumes([{ ...loaded[0], ...change }], loaded);
+            expect(written()[0].candidateProfile?.stories[0]).toEqual(story);
+        }
+        await ResumeStorage.addResume(profile('new'));
+        expect(written().at(-1)!.candidateProfile?.stories[0]).toEqual(story);
+    });
+
     it('keeps resume entries added or changed elsewhere, and this tab\'s own edits', async () => {
         const entry = (id: string, title = id) => ({ ...block, id, title });
         const loaded = profile('p1', { blocks: [entry('same'), entry('edited-here'), entry('edited-there'), entry('removed-here'), entry('removed-there')] });

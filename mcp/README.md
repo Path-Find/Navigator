@@ -43,7 +43,7 @@ The database needs these properties: `Name` (title), `Status` (status), `URL` (u
 | `get_profile` | Reads the career profile: resume, skills, university courses, what you want, and jobs you liked or passed on |
 | `remember`, `forget` | Adds a fact about what you want, or removes a fact, story or form answer. Facts and stories also show in Settings, under Application preferences |
 | `start_interview` | Gives Claude the questions to ask and what it already knows, so you can just talk. Also a command: `/mcp__navigator__interview` |
-| `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews |
+| `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews. Each can hold what came of it, the skills it proves and the resume entry or course it comes from |
 | `save_skills` | Adds, corrects, renames or removes skills, with their level and the evidence for them. Several changes are saved together or not at all |
 | `save_resume_entries` | Adds resume entries or changes existing ones, including exact start and end dates for forms, which are never printed |
 | `save_courses` | Saves your university courses by term, or updates them when sent again. Courses still in progress and withdrawn ones are kept apart from completed ones, and a GPA is only stored if your school's document shows it |

@@ -1,16 +1,19 @@
 import type {
     CandidateEducationContext,
+    CandidateEducationCourse,
     CandidateProfileContext,
     CandidateProfileFact,
     CandidateProfileFactStatus,
     CandidateProfileInsight,
     CandidateProfileInsightSuggestion,
     CandidateStory,
+    ExperienceBlock,
     ResumeProfile,
 } from '../modules/resume/types';
 import type { CustomSkill } from '../modules/skills/types';
 import type { Transcript } from '../modules/grad/types';
 import { getCourseCompletionStatus } from '../modules/grad/types';
+import { comparable, termKey } from '../modules/grad/utils/termKey';
 import { AI_CONTEXT_BUDGETS, GENERIC_SKILL_WORDS } from './ai/contextBudgets';
 
 const STOP_WORDS = new Set([
@@ -52,10 +55,43 @@ export const getCandidateProfileSourceVersion = (profile?: ResumeProfile | null)
     return `${profile.importRevision || 0}:${hashContext(source)}`;
 };
 
-/** How many different words of the story the job also uses; tags count double. */
+const courseTermKey = (term: string): string => termKey(term, term.match(/\d{4}/)?.[0]);
+
+/** Courses with this code, in this term if given. Withdrawn ones prove nothing, so they don't count. */
+export const findCourses = (courses: CandidateEducationCourse[], code: string, term?: string): CandidateEducationCourse[] => courses.filter(course =>
+    course.status !== 'withdrawn' && comparable(course.code) === comparable(code) && (!term || courseTermKey(course.term) === courseTermKey(term)));
+
+export const formatCourse = ({ title, code, term, status }: CandidateEducationCourse): string =>
+    `${title} (${code}, ${term}${status === 'upcoming' ? ', not yet completed' : ''})`;
+
+/** Where a story happened, or an empty string if that is hidden or gone. Without a course list, only the code is known. */
+const formatStoryOrigin = ({ from }: CandidateStory, blocks: ExperienceBlock[], courses?: CandidateEducationCourse[]): string => {
+    if (from?.type === 'entry') {
+        const entry = blocks.find(block => block.id === from.id && block.isVisible !== false);
+        return entry ? [entry.title, entry.organization].filter(Boolean).join(' at ') : '';
+    }
+    if (from?.type !== 'course') return '';
+    if (!courses) return `course ${from.code}, ${from.term}`;
+    const [course] = findCourses(courses, from.code, from.term);
+    return course ? `course ${formatCourse(course)}` : '';
+};
+
+/** A story as an AI reads it. */
+export const formatStory = (story: CandidateStory, blocks: ExperienceBlock[], courses?: CandidateEducationCourse[]): string => {
+    const origin = formatStoryOrigin(story, blocks, courses);
+    return [
+        story.text,
+        story.result ? `Result: ${story.result}` : '',
+        story.skills?.length ? `[skills: ${story.skills.join(', ')}]` : '',
+        story.tags.length ? `[tags: ${story.tags.join(', ')}]` : '',
+        origin ? `[from: ${origin}]` : '',
+    ].filter(Boolean).join(' ');
+};
+
+/** How many different words of the story the job also uses; tags and skills count double. */
 const storyRelevance = (story: CandidateStory, jobTerms: Set<string>): number => {
     const matches = (value: string) => new Set(normalize(value).filter(term => jobTerms.has(term))).size;
-    return matches(story.text) + 2 * matches(story.tags.join(' '));
+    return matches(`${story.text} ${story.result ?? ''}`) + 2 * matches([...story.tags, ...(story.skills ?? [])].join(' '));
 };
 
 const profileFactMatchesJob = (fact: CandidateProfileFact, jobContext: string): boolean => {
@@ -171,7 +207,8 @@ const formatConfirmedInsight = (insight: CandidateProfileInsight): string => {
 export const formatCandidateProfileContext = (
     profile?: ResumeProfile | null,
     jobContext = '',
-    maxStories: number = AI_CONTEXT_BUDGETS.profileStories
+    maxStories: number = AI_CONTEXT_BUDGETS.profileStories,
+    courses: CandidateEducationCourse[] | undefined = profile?.candidateProfile?.education?.courses,
 ): string => {
     const context = getCandidateProfileContext(profile);
     if (!context) return '';
@@ -226,7 +263,7 @@ export const formatCandidateProfileContext = (
         .filter(({ relevance }) => !jobContext.trim() || relevance > 0)
         .sort((a, b) => b.relevance - a.relevance)
         .slice(0, maxStories)
-        .map(({ story }) => `- ${story.text}${story.tags.length ? ` [tags: ${story.tags.join(', ')}]` : ''}`)
+        .map(({ story }) => `- ${formatStory(story, profile?.blocks ?? [], courses)}`)
         .join('\n');
 
     return [

@@ -37,6 +37,10 @@ export interface ResumeSuggestion {
 
 export type CandidateStorySource = 'resume_interview' | 'general_interview' | 'profile_interview';
 
+export interface EntryLink { type: 'entry'; id: string }
+/** A transcript course. The term includes its year: "Fall 2024". */
+export interface CourseLink { type: 'course'; code: string; term: string }
+
 export interface CandidateStory {
     id: string;
     text: string;
@@ -44,6 +48,10 @@ export interface CandidateStory {
     source: CandidateStorySource;
     question?: string;
     approvedAt: number;
+    // Set through the MCP; the app only keeps them. Older stories have none.
+    result?: string; // What came of it, with any real number the user gave
+    skills?: string[]; // Skills it proves, by canonical name
+    from?: EntryLink | CourseLink; // Where it happened. What it points to may have been deleted since
 }
 
 export interface CandidateProfileSignal {

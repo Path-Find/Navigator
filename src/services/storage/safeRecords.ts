@@ -93,7 +93,13 @@ const entries = (value: unknown, fields: readonly string[]): Fields[] => !Array.
 const toSafeContext = (context: Fields): CandidateProfileContext => ({
     ...context,
     signals: entries(context.signals, ['value']),
-    stories: entries(context.stories, ['text']).map(story => ({ ...story, tags: texts(story.tags) })),
+    stories: entries(context.stories, ['text']).map(story => ({
+        ...story,
+        tags: texts(story.tags),
+        ...present(story, ['result'], text),
+        ...present(story, ['skills'], texts),
+        ...present(story, ['from'], from => isObject(from) ? { ...from, ...present(from, ['id', 'code', 'term'], text) } : undefined),
+    })),
     ...present(context, ['facts'], facts => entries(facts, ['value']).map(fact => ({ ...fact, tags: texts(fact.tags) }))),
     ...present(context, ['insights'], insights => entries(insights, ['value'])),
     ...present(context, ['currentBlockIds'], texts),

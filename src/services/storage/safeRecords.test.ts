@@ -73,6 +73,11 @@ describe('damaged records', () => {
     });
 
     it('never have the status, source or category of a fact changed', () => {
+        const story = { id: 'y', text: 'Led', tags: [], result: 40, skills: 'GIS', from: { type: 'course', code: null, term: 2024 } };
+        expect(toSafeProfile({ ...profile, candidateProfile: { stories: [story, { ...story, from: 'work' }] } } as unknown as ResumeProfile).candidateProfile?.stories).toEqual([
+            { ...story, result: '40', skills: ['GIS'], from: { type: 'course', code: '', term: '2024' } },
+            { ...story, result: '40', skills: ['GIS'], from: undefined },
+        ]);
         const damaged = { ...profile, candidateProfile: { facts: [null, { id: 'k', value: 'Hybrid' }] } } as unknown as ResumeProfile;
         expect(toSafeProfile(damaged).candidateProfile?.facts).toEqual([{ id: 'k', value: 'Hybrid', tags: [] }]);
     });
