@@ -289,7 +289,8 @@ export const createCandidateEducationContext = (
             id: `${semester.year}-${course.code}-${course.title}`,
             code: course.code,
             title: course.title,
-            term: course.term || `${semester.term} ${semester.year}`,
+            // Some imports write the year in the term as well.
+            term: course.term || (/\d{4}/.test(semester.term) ? semester.term : `${semester.term} ${semester.year}`),
             status: getCourseCompletionStatus(course),
             source,
             sourceVersion,

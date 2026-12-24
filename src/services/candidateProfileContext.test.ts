@@ -59,6 +59,14 @@ describe('candidate profile prompt context', () => {
         expect(lines('withdrawn')[2]).toBe('- Drew a map [tags: planning]');
     });
 
+    it('writes the year of a term once', () => {
+        const course = { code: 'PLAN 101', title: 'Transit Planning', grade: 'A', credits: 3 };
+        const { courses } = createCandidateEducationContext({ id: 't', dateUploaded: 1, semesters: [
+            { term: 'Fall 2024', year: 2024, courses: [course] }, { term: 'Winter', year: 2025, courses: [course] },
+        ] });
+        expect(courses.map(item => item.term)).toEqual(['Fall 2024', 'Winter 2025']);
+    });
+
     it('filters unrelated approved signals, insights, and current entries', () => {
         const profile = {
             id: 'resume-filtering',

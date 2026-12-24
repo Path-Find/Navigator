@@ -12,7 +12,7 @@ it('keeps everything a story holds when an entry is edited or marked as current'
         id: 'primary', name: 'Resume', candidateProfile: { signals: [], stories: [story] },
         blocks: [{ id: 'b1', type: 'work', title: 'Planner', organization: 'Metro', dateRange: '2024', bullets: [], isVisible: true }],
     };
-    const save = vi.fn(async (_resumes: ResumeProfile[]) => true);
+    const save = vi.fn<(resumes: ResumeProfile[]) => Promise<boolean>>().mockResolvedValue(true);
     const { result } = renderHook(() => useResumeEditor(resume, [resume], save));
     act(() => { result.current.toggleCurrentBlock('b1'); });
     act(() => { result.current.updateBlock('b1', 'title', 'Lead'); });
