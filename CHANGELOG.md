@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept what you save while Claude is scoring the same job**: a note, reaction, tailored resume or answered question saved at that moment was lost.
 - **Kept the name you give when creating an account during setup**: the sign-in service didn't store it, so it was only kept if you finished setup in the same tab.
 - **Printed your own bullets in Claude's resume PDFs when the tailored ones are damaged**: the app already did.
 - **Kept the Resume tab working when a tailored summary comes back wrong**: a reply with no usable text is refused with a message, and a job that already stored one shows your original summary.

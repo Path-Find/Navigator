@@ -1174,8 +1174,8 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
             input: z.object({ id: jobId, job: parsedJob, result: scoreResult, questions: z.array(jobQuestion).max(60), interest: interest.optional() }),
             run: async ({ id, job: parsed, result, questions: listed, interest: wanted }: { id: string; job: z.infer<typeof parsedJob>; result: z.infer<typeof scoreResult>; questions: JobQuestion[]; interest?: z.infer<typeof interest> }) => {
                 const me = await owner();
-                const [row, resumes, skills, transcript, answers] = await Promise.all([
-                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id), getAnswersById(me.id),
+                const [row, resumes, skills, transcript] = await Promise.all([
+                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id),
                 ]);
                 const cleaned = preCleanJobText(posting(row));
                 // The whole posting, since a ban is often at the end.
@@ -1193,10 +1193,8 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                 const blockOwner = new Map(resumes.flatMap(resume => resume.blocks.map(block => [block.id, resume.id] as const)));
                 const recommendedBlockIds = result.recommendedBlockIds.filter(blockId => blockOwner.has(blockId));
                 const resumeId = blockOwner.get(recommendedBlockIds[0]) ?? resumes[0]?.id ?? null;
-                const questions = mergeQuestions(listed, row.analysis?.questions ?? [], distilledJob, answers);
                 const analysis: JobAnalysis = {
                     ...result,
-                    questions,
                     recommendedBlockIds,
                     analysisVersion: CURRENT_JOB_ANALYSIS_VERSION,
                     distilledJob,
@@ -1204,23 +1202,35 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     selectedAcademicEvidence: buildJobCandidateContext(resumes, skills, transcript, distilledJob).academicEvidence,
                     bestResumeProfileId: resumeId ?? undefined,
                     interest: wanted,
-                    reaction: row.analysis?.reaction,
-                    tailored: row.analysis?.tailored,
-                    contextNotes: row.analysis?.contextNotes,
                 };
-                const rows = await query(
-                    `UPDATE jobs SET analysis = $3::jsonb, fit_score = $4, job_title = $5, company = $6,
-                        location = COALESCE($7, location), canonical_role = $8, resume_id = $9,
-                        status = CASE WHEN status IN ('new', 'analyzing', 'error') THEN 'saved' ELSE status END,
-                        updated_at = now()
-                     WHERE id = $1 AND user_id = $2 RETURNING *`,
-                    [id, me.id, JSON.stringify(analysis), result.compatibilityScore, parsed.roleTitle, parsed.companyName,
-                        parsed.location ?? null, parsed.canonicalTitle, resumeId],
-                );
-                const open = openQuestions(questions, answers);
+                // Replaces the analysis except for what a score can't produce, taken as it is by then. Questions are
+                // merged here, so if they were answered since they were read, this reads them again.
+                const write = async (attempts = 3): Promise<{ saved: JobRow; open: ReturnType<typeof openQuestions> }> => {
+                    const { analysis: stored } = await getJob(me.id, id);
+                    // After the job, so every answer its questions point to is here.
+                    const answers = await getAnswersById(me.id);
+                    const questions = mergeQuestions(listed, stored?.questions ?? [], distilledJob, answers);
+                    const rows = await query(
+                        `UPDATE jobs SET analysis = $3::jsonb || (
+                            SELECT coalesce(jsonb_object_agg(key, value), '{}')
+                            FROM jsonb_each(CASE WHEN jsonb_typeof(analysis) = 'object' THEN analysis ELSE '{}' END)
+                            WHERE key IN ('reaction', 'tailored', 'contextNotes')),
+                            fit_score = $4, job_title = $5, company = $6,
+                            location = COALESCE($7, location), canonical_role = $8, resume_id = $9,
+                            status = CASE WHEN status IN ('new', 'analyzing', 'error') THEN 'saved' ELSE status END,
+                            updated_at = now()
+                         WHERE id = $1 AND user_id = $2 AND analysis->'questions' IS NOT DISTINCT FROM $10::jsonb RETURNING *`,
+                        [id, me.id, JSON.stringify({ ...analysis, questions }), result.compatibilityScore, parsed.roleTitle, parsed.companyName,
+                            parsed.location ?? null, parsed.canonicalTitle, resumeId, stored?.questions === undefined ? null : JSON.stringify(stored.questions)],
+                    );
+                    if (rows[0]) return { saved: rows[0] as unknown as JobRow, open: openQuestions(questions, answers) };
+                    if (attempts > 1) return write(attempts - 1);
+                    throw new Error("The score wasn't saved, because this job's questions kept changing. Call save_score again.");
+                };
+                const { saved, open } = await write();
                 const notion = await getNotion(me.id);
                 return {
-                    job: summary(rows[0] as unknown as JobRow, notion),
+                    job: summary(saved, notion),
                     ...notion.note,
                     openQuestions: open,
                     ...(open.length ? { next: `Ask the user these now, one at a time, before prepare_resume or prepare_cover_letter. ${howToAnswer(id)}` } : {}),

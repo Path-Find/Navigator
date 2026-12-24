@@ -13,7 +13,19 @@ const OTHER = '22222222-2222-4222-8222-222222222222';
 const POSTING = 'Transit Planner\nPlan bus routes with GIS.\nMust hold a valid G licence.\nYou will write reports for council.';
 
 let db: PGlite;
-const query: Query = async (text, params) => (await db.query<Record<string, unknown>>(text, params as unknown[])).rows;
+/** Runs before the next write of a score, as something saved from another window would. */
+let beforeScore: (() => Promise<unknown>) | null = null;
+/** The same, between reading a job and reading anything asked for alongside it. */
+let beforeJobRead: (() => Promise<unknown>) | null = null;
+const query: Query = async (text, params) => {
+    const meanwhile = text.includes('SET analysis =') && text.includes('fit_score') ? beforeScore : null;
+    if (meanwhile) {
+        beforeScore = null;
+        await meanwhile();
+    }
+    if (beforeJobRead && text.startsWith('SELECT * FROM jobs WHERE id')) await beforeJobRead();
+    return (await db.query<Record<string, unknown>>(text, params as unknown[])).rows;
+};
 // Stands in for Chrome; renderPdf.test.ts covers the real one.
 const renderPdfs = vi.fn<RenderPdfs>();
 const tools = createTools(query, renderPdfs);
@@ -633,6 +645,55 @@ describe('scoring', () => {
         const { job } = await save({ posting: `${POSTING}\nDo not use AI to write your application.` });
         expect((await call('save_score', { id: job.id, job: parsed, result, questions: [] })).warning).toContain('may not allow AI');
         expect(await call('prepare_cover_letter', { id: job.id })).toMatch(/^STOP/);
+    });
+
+    it('keeps a note, reaction, tailored text and answer saved while it was being saved', async () => {
+        const { job } = await save();
+        const ask = [{ requirement: 'Valid G licence', question: 'Do you hold a G licence?' }];
+        await call('save_score', { id: job.id, job: parsed, result, questions: ask, interest: { level: 'high', reason: 'Close by' } });
+        beforeScore = async () => {
+            await query(`UPDATE jobs SET analysis = analysis || '{"contextNotes": "Met the manager"}' WHERE id = $1`, [job.id]);
+            await call('react_to_job', { id: job.id, verdict: 'like' });
+            await call('save_tailored_resume', { id: job.id, summary: 'Route planner.' });
+            await call('save_form_answers', { jobId: job.id, answers: [{ question: 'G licence?', answer: 'Yes', settles: ['Valid G licence'] }] });
+        };
+        const { openQuestions } = await call('save_score', { id: job.id, job: parsed, result: { ...result, compatibilityScore: 80 }, questions: ask });
+        expect(openQuestions).toEqual([]);
+        const { analysis } = await call('get_job', { id: job.id });
+        expect(analysis).toMatchObject({
+            compatibilityScore: 80, contextNotes: 'Met the manager', reaction: { verdict: 'like' }, tailored: { summary: 'Route planner.' },
+            questions: [{ requirement: 'Valid G licence', answerId: expect.any(String) }],
+        });
+        // What a new score clears.
+        expect(analysis.interest).toBeUndefined();
+    });
+
+    it('keeps an answer saved while the job is read again to save its score', async () => {
+        const { job } = await save();
+        const ask = [{ requirement: 'Valid G licence', question: 'Do you hold a G licence?' }];
+        await call('save_score', { id: job.id, job: parsed, result, questions: ask });
+        let reads = 0;
+        beforeJobRead = async () => {
+            if (++reads !== 2) return;
+            beforeJobRead = null;
+            // Long enough for a read started at the same time to finish first.
+            await new Promise(resolve => setTimeout(resolve, 50));
+            await call('save_form_answers', { jobId: job.id, answers: [{ question: 'G licence?', answer: 'Yes', settles: ['Valid G licence'] }] });
+        };
+        expect((await call('save_score', { id: job.id, job: parsed, result, questions: ask })).openQuestions).toEqual([]);
+    });
+
+    it.each(['NULL', `'null'`])('scores a job whose analysis is %s', async empty => {
+        const { job } = await save();
+        await query(`UPDATE jobs SET analysis = ${empty} WHERE id = $1`, [job.id]);
+        await call('save_score', { id: job.id, job: parsed, result, questions: [] });
+        expect(await call('get_job', { id: job.id })).toMatchObject({ score: 72 });
+    });
+
+    it('says so when the job is deleted before the score is saved', async () => {
+        const { job } = await save();
+        beforeScore = () => query('DELETE FROM jobs WHERE id = $1', [job.id]);
+        await expect(call('save_score', { id: job.id, job: parsed, result, questions: [] })).rejects.toThrow('No job with that ID');
     });
 
     it('finds a ban that an older score missed', async () => {
