@@ -17,6 +17,14 @@ import type { Transcript } from '../modules/grad/types';
 /** A read that fails, or never answers, comes back as an error, so nothing waits for it forever. */
 const settled = <T>(read: PromiseLike<T>) => withTimeout(read).catch((error: unknown) => ({ data: null, error }));
 
+/** Marks these skills as the account's, so that removing one later isn't undone by this browser's copy. */
+const markSkills = async (userId: string, local: CustomSkill[], keys: Set<string>) => {
+    const isUnmarked = (skill: CustomSkill) => skill.user_id !== userId && keys.has(canonicalSkillKey(skill.name));
+    if (!local.some(isUnmarked)) return;
+    await Vault.modifySecure<CustomSkill[]>(STORAGE_KEYS.SKILLS, current =>
+        (current || []).map(skill => isUnmarked(skill) ? { ...skill, user_id: userId } : skill));
+};
+
 /** Marks what the account has now, so that removing it elsewhere later isn't undone by this copy. */
 const markSynced = async <T extends { id: string }>(key: string, local: LocalCopy<T>[], ids: Set<string>) => {
     if (!local.some(item => ids.has(item.id) && !item._synced)) return;
@@ -70,6 +78,7 @@ export const Storage = {
             const cloudKeys = new Set(cloudSkills?.map(s => canonicalSkillKey(s.name)) || []);
             // A copy that came from this account and is gone from it was removed elsewhere, so it isn't sent back.
             const missingFromCloud = mergeSkillRecords(localSkills.filter(s => !cloudKeys.has(canonicalSkillKey(s.name)) && s.user_id !== userId));
+            syncTasks.push(markSkills(userId, localSkills, cloudKeys));
 
             if (missingFromCloud.length > 0) {
                 const payload = missingFromCloud.map(skill => ({
@@ -84,10 +93,7 @@ export const Storage = {
                         console.error("Cloud Sync Error (Sync Skills):", error);
                         throw new Error(`Sync Skills failed: ${error.message}`);
                     }
-                    // Marked as this account's, so that removing one later isn't undone by this copy.
-                    const sent = new Set(missingFromCloud.map(s => canonicalSkillKey(s.name)));
-                    return Vault.modifySecure<CustomSkill[]>(STORAGE_KEYS.SKILLS, current =>
-                        (current || []).map(s => sent.has(canonicalSkillKey(s.name)) ? { ...s, user_id: userId } : s));
+                    return markSkills(userId, missingFromCloud, new Set(missingFromCloud.map(s => canonicalSkillKey(s.name))));
                 }));
             }
         }

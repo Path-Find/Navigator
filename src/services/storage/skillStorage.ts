@@ -83,9 +83,10 @@ export const SkillStorage = {
                         updated_at: row.updated_at
                     }));
 
-                    const cloudNames = new Set(cloudSkills.map((s: CustomSkill) => s.name));
-                    // A copy that came from this account and is gone from it was removed elsewhere.
-                    const unsyncedSkills = skills.filter((s: CustomSkill) => !cloudNames.has(s.name) && s.user_id !== userId);
+                    const cloudKeys = new Set(cloudSkills.map((s: CustomSkill) => canonicalSkillKey(s.name)));
+                    // A copy that came from this account and is gone from it was removed elsewhere. One the account
+                    // has under another spelling isn't kept, or it would be uploaded once the account's is removed.
+                    const unsyncedSkills = skills.filter((s: CustomSkill) => !cloudKeys.has(canonicalSkillKey(s.name)) && s.user_id !== userId);
 
                     skills = [...cloudSkills, ...unsyncedSkills].sort((a, b) => a.name.localeCompare(b.name));
                     await Vault.setSecure(STORAGE_KEYS.SKILLS, skills);

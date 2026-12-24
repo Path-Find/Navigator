@@ -136,6 +136,19 @@ it('does not upload a skill the account has under another spelling, and uploads 
     expect(account.tables.user_skills).toHaveLength(3);
 });
 
+it.each([
+    ['opening the app', () => Storage.syncLocalToCloud()],
+    ['loading the skills', () => Storage.getSkills()],
+])('does not upload its own spelling of a skill once the account\'s is removed elsewhere, after %s', async (_what, see) => {
+    account.tables.user_skills = [{ id: '1', user_id: 'me', name: 'SQL', proficiency: 'learning' }];
+    browser.set(STORAGE_KEYS.SKILLS, [{ name: 'sql', proficiency: 'expert', user_id: 'anonymous' }, { name: 'Python', proficiency: 'learning', user_id: 'anonymous' }]);
+    await see();
+    account.tables.user_skills = account.tables.user_skills.filter(row => row.name !== 'SQL');
+    await Storage.syncLocalToCloud();
+    expect(account.tables.user_skills.map(row => row.name)).toEqual(['Python']);
+    expect((await Storage.getSkills()).map(({ name }) => name)).toEqual(['Python']);
+});
+
 it('still uploads the rest when one table never answers', async () => {
     vi.useFakeTimers();
     account.hangs = 'user_skills';
