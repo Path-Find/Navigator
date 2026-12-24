@@ -416,10 +416,17 @@ describe('detectAiBan', () => {
     ])('warns for nothing: %s', text => expect(detectAiBan(text).isBanned).toBe(false));
 
     it('stays quick on a long posting with no punctuation', () => {
-        const started = performance.now();
-        for (const words of ['we use ai to ', 'ai will be used screen assess ', 'software uses system ', 'do not use the ', 'ai is not ', 'applications ai ']) detectAiBan(words.repeat(4000));
-        expect(performance.now() - started).toBeLessThan(2000);
-    });
+        const phrases = ['we use ai to ', 'ai will be used screen assess ', 'software uses system ', 'do not use the ', 'ai is not ', 'applications ai '];
+        // Processor time compared with a shorter posting's, so neither a busy nor a slow machine matters.
+        const cost = (repeats: number) => Math.min(...[1, 2, 3].map(() => {
+            const before = process.cpuUsage();
+            for (const words of phrases) detectAiBan(words.repeat(repeats));
+            return process.cpuUsage(before).user;
+        }));
+        cost(500);
+        // 8 times the text should cost about 8 times as much. Rereading it all for every word would cost 64.
+        expect(cost(4000) / cost(500)).toBeLessThan(20);
+    }, 60_000);
 
     it('quotes only the part of the posting that says so', () => {
         const { reason } = detectAiBan(`${'Plan bus routes with AI tools for the region.\n'.repeat(20)}Cover letters written by ChatGPT will be rejected. Apply by Friday.`);
