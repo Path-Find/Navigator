@@ -76,6 +76,21 @@ describe('SkillStorage.getSkills', () => {
     });
 });
 
+describe('SkillStorage.getSkills — signed in', () => {
+    it('drops a cached skill removed from the account, and keeps ones never uploaded', async () => {
+        vi.clearAllMocks();
+        vi.mocked(getUserId).mockResolvedValue('user-1');
+        const removed = makeSkill('Python');
+        const offline = { ...makeSkill('SQL'), user_id: 'anonymous' };
+        vi.mocked(Vault.getSecure).mockResolvedValue([removed, offline]);
+
+        const result = await SkillStorage.getSkills();
+
+        expect(result).toEqual([offline]);
+        expect(Vault.setSecure).toHaveBeenCalledWith(expect.any(String), [offline]);
+    });
+});
+
 describe('SkillStorage.saveSkill — anonymous user', () => {
     beforeEach(() => {
         vi.clearAllMocks();

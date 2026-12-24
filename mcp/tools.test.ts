@@ -53,7 +53,7 @@ beforeAll(async () => {
         CREATE TABLE neon_auth."user" (id uuid PRIMARY KEY, email text);
         CREATE TABLE profiles (id uuid PRIMARY KEY, full_name text, cover_letter_preferences text, journey text, is_admin boolean DEFAULT false);
         CREATE TABLE resumes (user_id uuid, profile_id text, content jsonb, UNIQUE (user_id, profile_id));
-        CREATE TABLE user_skills (user_id uuid, name text, proficiency text, evidence text);
+        CREATE TABLE user_skills (user_id uuid, name text, proficiency text, evidence text, updated_at timestamptz DEFAULT now(), UNIQUE (user_id, name));
         CREATE TABLE transcripts (
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES profiles(id) DEFERRABLE INITIALLY DEFERRED,
             university text, program text, content jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
@@ -132,6 +132,91 @@ describe('form answers', () => {
         await query('DELETE FROM resumes WHERE user_id = $1', [ME]);
         expect(await answers()).toEqual([]);
         await expect(call('save_form_answers', { answers: [licence] })).rejects.toThrow('no resume yet');
+    });
+});
+
+describe('skills', () => {
+    const list = async () => (await call('get_profile')).skills;
+    const add = (name: string, evidence: string | null = null, user = ME) =>
+        query('INSERT INTO user_skills VALUES ($1, $2, $3, $4)', [user, name, 'learning', evidence]);
+
+    it('adds them and corrects one field without losing the other', async () => {
+        const { saved } = await call('save_skills', { skills: [{ name: 'ms excel', proficiency: 'comfortable', evidence: 'Built budget sheets' }] });
+        expect(saved).toEqual([{ name: 'Microsoft Excel', proficiency: 'comfortable', evidence: 'Built budget sheets' }]);
+        expect((await call('save_skills', { skills: [{ name: 'Excel', proficiency: 'expert' }] })).saved)
+            .toEqual([{ name: 'Microsoft Excel', proficiency: 'expert', evidence: 'Built budget sheets' }]);
+        expect((await call('save_skills', { skills: [{ name: 'Microsoft Excel', evidence: 'Ran the payroll sheet' }] })).saved)
+            .toEqual([{ name: 'Microsoft Excel', proficiency: 'expert', evidence: 'Ran the payroll sheet' }]);
+        expect((await call('save_skills', { skills: [{ name: 'Microsoft Excel', evidence: '' }] })).saved[0].evidence).toBeNull();
+        expect(await list()).toHaveLength(2);
+    });
+
+    it('corrects, renames and removes names that are not stored the canonical way', async () => {
+        await add('excel', 'Sheets');
+        await add('MS Word ');
+        expect((await call('save_skills', { skills: [{ name: 'Microsoft Excel', proficiency: 'expert' }] })).saved)
+            .toEqual([{ name: 'excel', proficiency: 'expert', evidence: 'Sheets' }]);
+        await call('save_skills', { skills: [{ name: 'excel', newName: 'ms excel' }], remove: ['Microsoft Word'] });
+        expect((await list()).map((skill: { name: string }) => skill.name).sort()).toEqual(['GIS', 'Microsoft Excel']);
+        expect((await list()).find((skill: { name: string }) => skill.name === 'Microsoft Excel').evidence).toBe('Sheets');
+        await call('save_skills', { skills: [{ name: 'gis', newName: 'Gis' }] });
+        expect((await list()).map((skill: { name: string }) => skill.name).sort()).toEqual(['Gis', 'Microsoft Excel']);
+    });
+
+    it('clears up two spellings of one skill', async () => {
+        await add('excel', 'Sheets');
+        await add('Microsoft Excel');
+        await expect(call('save_skills', { remove: ['Ms Excel'] })).rejects.toThrow('could be any of');
+        await expect(call('save_skills', { skills: [{ name: 'excel', newName: 'Microsoft Excel' }] })).rejects.toThrow('already saved');
+        await call('save_skills', { skills: [{ name: 'excel', newName: 'Microsoft Excel' }], remove: ['Microsoft Excel'] });
+        expect(await list()).toContainEqual({ name: 'Microsoft Excel', proficiency: 'learning', evidence: 'Sheets' });
+        expect(await list()).toHaveLength(2);
+    });
+
+    it('saves nothing when any change is wrong', async () => {
+        await add('SQL', 'Queries');
+        await add('Tableau');
+        const before = await list();
+        const fine = { name: 'Python', proficiency: 'learning' };
+        for (const [bad, message] of [
+            [{ name: 'SQL', newName: 'tableau' }, 'already saved'],
+            [{ name: 'gis', proficiency: 'expert' }, 'listed twice'],
+            [{ name: 'Forklift' }, 'needs a proficiency'],
+            [{ name: 'Forklift', newName: 'Crane' }, 'to rename'],
+            [{ name: 'SQL' }, 'Nothing to change'],
+            [{ name: 'python', proficiency: 'expert' }, 'listed twice'],
+        ] as const) {
+            await expect(call('save_skills', { skills: [fine, bad], remove: ['GIS'] })).rejects.toThrow(message);
+        }
+        await expect(call('save_skills', { skills: [fine], remove: ['Forklift'] })).rejects.toThrow('to remove');
+        await expect(call('save_skills', {})).rejects.toThrow('at least one');
+        await expect(call('save_skills', { skills: [{ name: 'Go', proficiency: 'beginner' }] })).rejects.toThrow();
+        expect(await list()).toEqual(before);
+    });
+
+    it('rolls back every change when the database refuses one, and when a skill vanishes meanwhile', async () => {
+        await add('SQL');
+        const before = await list();
+        const changes = { skills: [{ name: 'SQL', proficiency: 'expert' }, { name: 'Python', proficiency: 'learning' }], remove: ['GIS'] };
+        const failing = (sabotage: () => Promise<unknown>) => createTools(async (text, params) => {
+            if (text.startsWith('WITH ready')) await sabotage();
+            return query(text, params);
+        }, renderPdfs).save_skills;
+        await expect(failing(() => add('Python')).run(changes)).rejects.toThrow('unique');
+        expect((await list()).filter((skill: { name: string }) => skill.name !== 'Python')).toEqual(before);
+        await query("DELETE FROM user_skills WHERE name IN ('SQL', 'Python')");
+        await add('SQL');
+        await expect(failing(() => query("DELETE FROM user_skills WHERE name = 'SQL'")).run(changes)).rejects.toThrow('changed meanwhile');
+        expect((await list()).map((skill: { name: string }) => skill.name)).toEqual(['GIS']);
+    });
+
+    it("leaves other people's alone", async () => {
+        await add('SQL', 'Theirs', OTHER);
+        await expect(call('save_skills', { remove: ['SQL'] })).rejects.toThrow('No saved skill');
+        await call('save_skills', { skills: [{ name: 'SQL', proficiency: 'expert' }] });
+        await call('save_skills', { remove: ['SQL'] });
+        expect(await query('SELECT name, proficiency, evidence FROM user_skills WHERE user_id = $1', [OTHER]))
+            .toEqual([{ name: 'SQL', proficiency: 'learning', evidence: 'Theirs' }]);
     });
 });
 

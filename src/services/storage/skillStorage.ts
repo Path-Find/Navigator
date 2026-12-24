@@ -42,7 +42,8 @@ export const SkillStorage = {
                     }));
 
                     const cloudNames = new Set(cloudSkills.map((s: CustomSkill) => s.name));
-                    const unsyncedSkills = skills.filter((s: CustomSkill) => !cloudNames.has(s.name));
+                    // A copy that came from this account and is gone from it was removed elsewhere.
+                    const unsyncedSkills = skills.filter((s: CustomSkill) => !cloudNames.has(s.name) && s.user_id !== userId);
 
                     skills = [...cloudSkills, ...unsyncedSkills].sort((a, b) => a.name.localeCompare(b.name));
                     await Vault.setSecure(STORAGE_KEYS.SKILLS, skills);

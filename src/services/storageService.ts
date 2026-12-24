@@ -91,7 +91,8 @@ export const Storage = {
         // 3. Sync Skills (Corrected N+1 by Batching)
         if (!skillsError && localSkills && localSkills.length > 0) {
             const cloudNames = new Set(cloudSkills?.map(s => s.name) || []);
-            const missingFromCloud = localSkills.filter(s => !cloudNames.has(s.name));
+            // A copy that came from this account and is gone from it was removed elsewhere, so it isn't sent back.
+            const missingFromCloud = localSkills.filter(s => !cloudNames.has(s.name) && s.user_id !== userId);
 
             if (missingFromCloud.length > 0) {
                 const payload = missingFromCloud.map(skill => ({
@@ -106,6 +107,10 @@ export const Storage = {
                         console.error("Cloud Sync Error (Sync Skills):", error);
                         throw new Error(`Sync Skills failed: ${error.message}`);
                     }
+                    // Marked as this account's, so that removing one later isn't undone by this copy.
+                    const sent = new Set(missingFromCloud.map(s => s.name));
+                    return Vault.modifySecure<CustomSkill[]>(STORAGE_KEYS.SKILLS, current =>
+                        (current || []).map(s => sent.has(s.name) ? { ...s, user_id: userId } : s));
                 }));
             }
         }

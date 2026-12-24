@@ -44,6 +44,7 @@ The database needs these properties: `Name` (title), `Status` (status), `URL` (u
 | `remember`, `forget` | Adds a fact about what you want, or removes a fact, story or form answer. Facts and stories also show in Settings, under Application preferences |
 | `start_interview` | Gives Claude the questions to ask and what it already knows, so you can just talk. Also a command: `/mcp__navigator__interview` |
 | `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews |
+| `save_skills` | Adds, corrects, renames or removes skills, with their level and the evidence for them. Several changes are saved together or not at all |
 | `save_resume_entries` | Adds resume entries or changes existing ones, including exact start and end dates for forms, which are never printed |
 | `save_courses` | Saves your university courses by term, or updates them when sent again. Courses still in progress and withdrawn ones are kept apart from completed ones, and a GPA is only stored if your school's document shows it |
 | `get_form_answers`, `save_form_answers` | Reads or saves your answers to standard application-form questions. They stay out of `get_profile`; Claude sees one in a job's resume or letter instructions only when it answers that job's question |
