@@ -33,7 +33,9 @@ const mergeBlocks = (next: ResumeProfile, loaded: ResumeProfile, stored: ResumeP
 };
 
 /** This tab's items, minus those removed elsewhere, with those added or changed elsewhere. */
-const mergeList = <T>(keyOf: (item: T) => string, tab: T[] = [], loaded: T[] = [], stored: T[] = []): T[] => {
+const mergeList = <T>(keyOf: (item: T) => string, ...lists: [tab?: T[] | null, loaded?: T[] | null, stored?: T[] | null]): T[] => {
+    // A stored list can be null, not only missing.
+    const [tab, loaded, stored] = [lists[0] ?? [], lists[1] ?? [], lists[2] ?? []];
     const loadedByKey = new Map(loaded.map(item => [keyOf(item), item]));
     const storedByKey = new Map(stored.map(item => [keyOf(item), item]));
     const tabKeys = new Set(tab.map(keyOf));
@@ -70,7 +72,7 @@ const mergeCandidateProfile = (
         insights: mergeList(byKey, tab?.insights, loaded?.insights, stored?.insights),
         currentBlockIds: mergeList(id => id, tab?.currentBlockIds, loaded?.currentBlockIds, stored?.currentBlockIds),
     };
-    const isEmpty = Object.values(merged).every(value => value === undefined || (Array.isArray(value) && value.length === 0));
+    const isEmpty = Object.values(merged).every(value => value == null || (Array.isArray(value) && value.length === 0));
     return !tab && isEmpty ? undefined : merged;
 };
 

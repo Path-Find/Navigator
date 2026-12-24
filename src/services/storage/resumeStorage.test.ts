@@ -283,6 +283,23 @@ describe('changes made outside the open tab', () => {
             expect((await save(withCandidate(cleared), withCandidate(before), withCandidate(before))).candidateProfile).toEqual({ ...before, insights: [] });
         });
 
+        it.each(['tab and loaded copy', 'stored copy'])('saves when the lists in the %s are null', async where => {
+            const empty = profile('p1', {
+                formAnswers: null, suggestedUpdates: null,
+                candidateProfile: { signals: null, stories: null, facts: null, insights: null, currentBlockIds: null, availability: null },
+            } as unknown as Partial<ResumeProfile>);
+            const full = profile('p1', { formAnswers: [answer('a1')], suggestedUpdates: [suggestion('s1')], candidateProfile: before });
+            const [loaded, current] = where === 'stored copy' ? [full, empty] : [empty, full];
+            const added = { ...loaded, candidateProfile: { ...loaded.candidateProfile!, stories: [...(loaded.candidateProfile!.stories ?? []), story('new')] } };
+            const saved = await save(added, loaded, current);
+            expect(saved.candidateProfile?.stories.map(({ id }) => id)).toContain('new');
+            expect(saved.formAnswers).toEqual(where === 'stored copy' ? undefined : full.formAnswers);
+
+            // Clearing the context still clears it when all that is stored is null.
+            db.upsert.mockClear();
+            expect((await save(withCandidate(), withCandidate({ signals: [], stories: [story('mine')] }), empty)).candidateProfile).toBeUndefined();
+        });
+
         it('follows a new name, import and suggestions, and a suggestion dismissed here', async () => {
             const loaded = profile('p1', { importRevision: 1, suggestedUpdates: [suggestion('dismissed-here'), suggestion('dismissed-there')] });
             const saved = await save(
