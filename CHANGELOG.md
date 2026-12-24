@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Told you when a career goal or role model isn't saved**: when your session had ended it looked saved or deleted, then changed back the next time you signed in.
 - **Kept a skill's level when you add it again**: adding one you already had could turn it from Expert back to Learning, or store it twice under a slightly different spelling.
 - **Told you when a skill isn't saved because your session ended**: adding or removing one looked fine, then was undone the next time you signed in.
 - **Showed your skills right after signing in**: the list looked empty until you refreshed.

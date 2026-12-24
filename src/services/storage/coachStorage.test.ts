@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CoachStorage } from './coachStorage';
 import { Vault, getUserId } from './storageCore';
 import { dataClient } from '../../lib/data-client';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { RoleModelProfile, TargetJob } from '../../types';
 
 vi.mock('./storageCore', () => ({
@@ -10,6 +11,7 @@ vi.mock('./storageCore', () => ({
         setSecure: vi.fn(),
     },
     getUserId: vi.fn(),
+    invalidateUserIdCache: vi.fn(),
 }));
 
 vi.mock('../../lib/data-client', () => {
@@ -53,10 +55,11 @@ const mockTargetJob = (id: string): TargetJob => ({
 describe('CoachStorage — Role Models', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.mocked(getUserId).mockResolvedValue(null); // logged out by default
+        vi.mocked(getUserId).mockResolvedValue('user');
     });
 
     it('returns empty array when local store is empty and no cloud user', async () => {
+        vi.mocked(getUserId).mockResolvedValue(undefined);
         vi.mocked(Vault.getSecure).mockResolvedValue(null);
 
         const result = await CoachStorage.getRoleModels();
@@ -65,6 +68,7 @@ describe('CoachStorage — Role Models', () => {
     });
 
     it('returns locally stored role models when not logged in', async () => {
+        vi.mocked(getUserId).mockResolvedValue(undefined);
         const models = [mockRoleModel('rm-1'), mockRoleModel('rm-2')];
         vi.mocked(Vault.getSecure).mockResolvedValue(models);
 
@@ -127,6 +131,13 @@ describe('CoachStorage — when the server refuses a change', () => {
         expect(Vault.setSecure).not.toHaveBeenCalled();
     });
 
+    it('reports a role model that was not saved instead of keeping it only here', async () => {
+        vi.mocked(Vault.getSecure).mockResolvedValue([]);
+        (dataClient.from('role_models') as any).insert.mockResolvedValueOnce(refused);
+        await expect(CoachStorage.addRoleModel(mockRoleModel('rm-1'))).rejects.toThrow('refused');
+        expect(Vault.setSecure).not.toHaveBeenCalled();
+    });
+
     it.each(['deleteRoleModel', 'deleteTargetJob'] as const)('%s keeps the item, so it does not vanish and come back', async (remove) => {
         vi.mocked(Vault.getSecure).mockResolvedValue([mockRoleModel('1')]);
         const chain = dataClient.from('role_models') as any;
@@ -137,13 +148,30 @@ describe('CoachStorage — when the server refuses a change', () => {
     });
 });
 
+describe('CoachStorage: when the session has ended', () => {
+    it.each([
+        ['saveTargetJob', () => CoachStorage.saveTargetJob(mockTargetJob('new'))],
+        ['patchTargetJob', () => CoachStorage.patchTargetJob(mockTargetJob('1'), () => ({ roadmap: [] }))],
+        ['deleteTargetJob', () => CoachStorage.deleteTargetJob('1')],
+        ['addRoleModel', () => CoachStorage.addRoleModel(mockRoleModel('new'))],
+        ['deleteRoleModel', () => CoachStorage.deleteRoleModel('1')],
+    ])('%s says so instead of changing only this browser', async (_name, change) => {
+        vi.clearAllMocks();
+        vi.mocked(getUserId).mockResolvedValue(undefined);
+        vi.mocked(Vault.getSecure).mockResolvedValue([mockTargetJob('1')]);
+        await expect(change()).rejects.toThrow(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+        expect(Vault.setSecure).not.toHaveBeenCalled();
+    });
+});
+
 describe('CoachStorage — Target Jobs', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.mocked(getUserId).mockResolvedValue(null);
+        vi.mocked(getUserId).mockResolvedValue('user');
     });
 
     it('returns empty array when no local target jobs', async () => {
+        vi.mocked(getUserId).mockResolvedValue(undefined);
         vi.mocked(Vault.getSecure).mockResolvedValue(null);
 
         const result = await CoachStorage.getTargetJobs();
@@ -152,6 +180,7 @@ describe('CoachStorage — Target Jobs', () => {
     });
 
     it('returns locally stored target jobs', async () => {
+        vi.mocked(getUserId).mockResolvedValue(undefined);
         const jobs = [mockTargetJob('tj-1')];
         vi.mocked(Vault.getSecure).mockResolvedValue(jobs);
 
@@ -202,7 +231,7 @@ describe('CoachStorage — Target Jobs', () => {
 describe('CoachStorage: overlapping goal saves', () => {
     it('keeps every change when several goals are saved at once', async () => {
         let stored: TargetJob[] = [mockTargetJob('a'), mockTargetJob('b')];
-        vi.mocked(getUserId).mockResolvedValue(null);
+        vi.mocked(getUserId).mockResolvedValue('user');
         vi.mocked(Vault.getSecure).mockImplementation(async () => stored as any);
         vi.mocked(Vault.setSecure).mockImplementation(async (_key, value) => { stored = value as TargetJob[]; });
         await Promise.all(stored.map(goal => CoachStorage.saveTargetJob({ ...goal, strictMode: false })));
@@ -211,7 +240,7 @@ describe('CoachStorage: overlapping goal saves', () => {
 
     it('patchTargetJob keeps edits made while slow work was running', async () => {
         const older = mockTargetJob('a');
-        vi.mocked(getUserId).mockResolvedValue(null);
+        vi.mocked(getUserId).mockResolvedValue('user');
         vi.mocked(Vault.setSecure).mockResolvedValue(undefined);
         vi.mocked(Vault.getSecure).mockResolvedValue([{ ...older, strictMode: false }]);
         const [saved] = await CoachStorage.patchTargetJob(older, () => ({ roadmap: [] }));

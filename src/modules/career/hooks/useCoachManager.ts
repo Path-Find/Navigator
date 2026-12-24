@@ -3,6 +3,7 @@ import type { AppState, RoleModelProfile, TargetJob, Transcript, GapAnalysisResu
 import { Storage } from '../../../services/storageService';
 import { parseRoleModel, analyzeGap, analyzeRoleModelGap, generateRoadmap } from '../../../services/geminiService';
 import { ScraperService } from '../../../services/scraperService';
+import { saveErrorMessage } from '../../../utils/errorMessages';
 import { useToast } from '../../../contexts/ToastContext';
 import { checkRoleModelLimit } from '../../../services/usageLimits';
 import { authClient } from '../../../lib/auth-client';
@@ -87,7 +88,7 @@ export const useCoachManager = () => {
             setRoleModels(updated);
         } catch (err) {
             console.error("Failed to delete role model:", err);
-            showError("Failed to delete role model. Please try again.");
+            showError(saveErrorMessage(err, "Failed to delete role model. Please try again."));
         }
     }, [showError]);
 
@@ -114,7 +115,7 @@ export const useCoachManager = () => {
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Gap Analysis Failed", err);
-            showError('Gap analysis failed. Please try again.');
+            showError(saveErrorMessage(err, 'Gap analysis failed. Please try again.'));
         } finally {
             setActiveAnalysisIds(prev => {
                 const next = new Set(prev);
@@ -137,7 +138,7 @@ export const useCoachManager = () => {
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Roadmap Generation Failed", err);
-            showError('Roadmap generation failed. Please try again.');
+            showError(saveErrorMessage(err, 'Roadmap generation failed. Please try again.'));
         } finally {
             setActiveAnalysisIds(prev => {
                 const next = new Set(prev);
@@ -160,7 +161,7 @@ export const useCoachManager = () => {
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Failed to save milestone:", err);
-            showError("Failed to save milestone. Please try again.");
+            showError(saveErrorMessage(err, "Failed to save milestone. Please try again."));
         }
     }, [targetJobs, showError]);
 
@@ -218,7 +219,7 @@ export const useCoachManager = () => {
             setTargetJobs(updated);
         } catch (err) {
             console.error("Failed to create emulation target:", err);
-            showError("Failed to create target. Please try again.");
+            showError(saveErrorMessage(err, "Failed to create target. Please try again."));
         }
     }, [roleModels, showError]);
 
@@ -228,7 +229,7 @@ export const useCoachManager = () => {
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Failed to update target job:", err);
-            showError("Failed to save changes. Please try again.");
+            showError(saveErrorMessage(err, "Failed to save changes. Please try again."));
         }
     }, [showError]);
 

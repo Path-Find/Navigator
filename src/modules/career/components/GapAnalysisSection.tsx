@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { RoleModelProfile, TargetJob, Transcript } from '../../../types';
 import { useToast } from '../../../contexts/ToastContext';
+import { getUserFriendlyError } from '../../../utils/errorMessages';
 
 interface GapAnalysisSectionProps {
     targetJobs: TargetJob[];
@@ -380,6 +381,8 @@ export const GapAnalysisSection: React.FC<GapAnalysisSectionProps> = ({
                                     try {
                                         await onAddTargetJob(value);
                                         input.value = '';
+                                    } catch (err) {
+                                        showError(getUserFriendlyError(err));
                                     } finally {
                                         if (btn) btn.disabled = false;
                                     }

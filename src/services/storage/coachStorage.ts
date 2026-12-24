@@ -1,5 +1,6 @@
 import { dataClient } from '../../lib/data-client';
 import { Vault, getUserId } from './storageCore';
+import { requireUserId } from './session';
 import { STORAGE_KEYS } from '../../constants';
 import { withTimeout } from '../../utils/promiseUtils';
 import type { RoleModelProfile, TargetJob } from '../../types';
@@ -44,32 +45,6 @@ export const CoachStorage = {
         return roleModels;
     },
 
-    async addRoleModels(roleModels: RoleModelProfile[]) {
-        const localResult = await Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS);
-        if (localResult === undefined) {
-             console.error("[CoachStorage] Decryption error. Aborting addRoleModels.");
-             return [];
-        }
-        if (roleModels.length === 0) return localResult || [];
-
-        const existing: RoleModelProfile[] = localResult || [];
-        const updated = [...roleModels, ...existing];
-        await Vault.setSecure(STORAGE_KEYS.ROLE_MODELS, updated);
-
-        const userId = await getUserId();
-        if (userId) {
-            const payload = roleModels.map(roleModel => ({
-                id: roleModel.id,
-                user_id: userId,
-                name: roleModel.name,
-                content: roleModel
-            }));
-            const { error } = await dataClient.from('role_models').insert(payload);
-            if (error) console.error("Failed to sync role models to cloud:", error);
-        }
-        return updated;
-    },
-
     async addRoleModel(roleModel: RoleModelProfile) {
         const localResult = await Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS);
         if (localResult === undefined) {
@@ -78,23 +53,19 @@ export const CoachStorage = {
         }
         const existing: RoleModelProfile[] = localResult || [];
         const updated = [roleModel, ...existing];
-        const userId = await getUserId();
+        const userId = await requireUserId();
 
-        await Promise.all([
-            Vault.setSecure(STORAGE_KEYS.ROLE_MODELS, updated),
-            (async () => {
-                if (!userId) return;
-                const { error } = await withTimeout(
-                    dataClient.from('role_models').insert({
-                        id: roleModel.id,
-                        user_id: userId,
-                        name: roleModel.name,
-                        content: roleModel
-                    })
-                );
-                if (error) console.error('Cloud Sync Error (Add Role Model):', error);
-            })()
-        ]);
+        // Server first: a change kept only here is lost on the next load.
+        const { error } = await withTimeout(
+            dataClient.from('role_models').insert({
+                id: roleModel.id,
+                user_id: userId,
+                name: roleModel.name,
+                content: roleModel
+            })
+        );
+        if (error) throw error;
+        await Vault.setSecure(STORAGE_KEYS.ROLE_MODELS, updated);
 
         return updated;
     },
@@ -102,15 +73,13 @@ export const CoachStorage = {
     async deleteRoleModel(id: string) {
         const existing: RoleModelProfile[] = await Vault.getSecure(STORAGE_KEYS.ROLE_MODELS) || [];
         const updated = existing.filter(rm => rm.id !== id);
-        const userId = await getUserId();
+        await requireUserId();
 
         // Server first: a change kept only here is undone by the next load.
-        if (userId) {
-            const { error } = await withTimeout(
-                dataClient.from('role_models').delete().eq('id', id)
-            );
-            if (error) throw error;
-        }
+        const { error } = await withTimeout(
+            dataClient.from('role_models').delete().eq('id', id)
+        );
+        if (error) throw error;
         await Vault.setSecure(STORAGE_KEYS.ROLE_MODELS, updated);
 
         return updated;
@@ -158,43 +127,6 @@ export const CoachStorage = {
         return targetJobs;
     },
 
-    async saveTargetJobs(targetJobs: TargetJob[]) {
-        if (targetJobs.length === 0) return await Vault.getSecure(STORAGE_KEYS.TARGET_JOBS) || [];
-
-        const existing: TargetJob[] = await Vault.getSecure(STORAGE_KEYS.TARGET_JOBS) || [];
-        let updated = [...existing];
-
-        targetJobs.forEach(targetJob => {
-            const index = updated.findIndex(tj => tj.id === targetJob.id);
-            if (index !== -1) {
-                updated[index] = targetJob;
-            } else {
-                updated = [targetJob, ...updated];
-            }
-        });
-        await Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated);
-
-        const userId = await getUserId();
-        if (userId) {
-            const payload = targetJobs.map(targetJob => ({
-                id: targetJob.id,
-                user_id: userId,
-                title: targetJob.title,
-                description: targetJob.description,
-                role_model_id: targetJob.roleModelId,
-                gap_analysis: targetJob.gapAnalysis,
-                roadmap: targetJob.roadmap,
-                type: targetJob.type || 'goal',
-                strict_mode: targetJob.strictMode ?? true,
-                date_added: new Date(targetJob.dateAdded).toISOString()
-            }));
-
-            const { error } = await dataClient.from('target_jobs').upsert(payload);
-            if (error) console.error("Failed to sync target jobs to cloud:", error);
-        }
-        return updated;
-    },
-
     saveTargetJob(targetJob: TargetJob) {
         return CoachStorage.patchTargetJob(targetJob, () => targetJob);
     },
@@ -223,26 +155,24 @@ export const CoachStorage = {
             updated = [targetJob, ...existing];
         }
 
-        const userId = await getUserId();
+        const userId = await requireUserId();
 
         // Server first: a change kept only here is undone by the next load.
-        if (userId) {
-            const { error } = await withTimeout(
-                dataClient.from('target_jobs').upsert({
-                    id: targetJob.id,
-                    user_id: userId,
-                    title: targetJob.title,
-                    description: targetJob.description,
-                    role_model_id: targetJob.roleModelId,
-                    gap_analysis: targetJob.gapAnalysis,
-                    roadmap: targetJob.roadmap,
-                    type: targetJob.type || 'goal',
-                    strict_mode: targetJob.strictMode ?? true,
-                    date_added: new Date(targetJob.dateAdded).toISOString()
-                })
-            );
-            if (error) throw error;
-        }
+        const { error } = await withTimeout(
+            dataClient.from('target_jobs').upsert({
+                id: targetJob.id,
+                user_id: userId,
+                title: targetJob.title,
+                description: targetJob.description,
+                role_model_id: targetJob.roleModelId,
+                gap_analysis: targetJob.gapAnalysis,
+                roadmap: targetJob.roadmap,
+                type: targetJob.type || 'goal',
+                strict_mode: targetJob.strictMode ?? true,
+                date_added: new Date(targetJob.dateAdded).toISOString()
+            })
+        );
+        if (error) throw error;
         await Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated);
 
         return updated;
@@ -251,15 +181,13 @@ export const CoachStorage = {
     async deleteTargetJob(id: string) {
         const existing: TargetJob[] = await Vault.getSecure(STORAGE_KEYS.TARGET_JOBS) || [];
         const updated = existing.filter(tj => tj.id !== id);
-        const userId = await getUserId();
+        await requireUserId();
 
         // Server first: a change kept only here is undone by the next load.
-        if (userId) {
-            const { error } = await withTimeout(
-                dataClient.from('target_jobs').delete().eq('id', id)
-            );
-            if (error) throw error;
-        }
+        const { error } = await withTimeout(
+            dataClient.from('target_jobs').delete().eq('id', id)
+        );
+        if (error) throw error;
         await Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated);
 
         return updated;

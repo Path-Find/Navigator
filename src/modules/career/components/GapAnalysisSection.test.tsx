@@ -2,8 +2,11 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { GapAnalysisSection } from './GapAnalysisSection';
-import { ToastProvider } from '../../../contexts/ToastContext';
+import { ToastProvider, useToast } from '../../../contexts/ToastContext';
+import { ERROR_MESSAGES } from '../../../utils/errorMessages';
 import type { TargetJob } from '../../../types';
+
+const ShownToasts = () => <>{useToast().toasts.map(({ id, message }) => <p key={id}>{message}</p>)}</>;
 
 const mockTargetJobs: TargetJob[] = [
     {
@@ -60,6 +63,26 @@ describe('GapAnalysisSection', () => {
         fireEvent.click(submitBtn);
 
         expect(mockHandlers.onAddTargetJob).toHaveBeenCalledWith('https://linkedin.com/jobs/123');
+    });
+
+    it('says when a goal could not be saved, and keeps what was typed', async () => {
+        render(
+            <ToastProvider>
+                <GapAnalysisSection
+                    targetJobs={[]}
+                    roleModels={[]}
+                    transcript={null}
+                    {...mockHandlers}
+                    onAddTargetJob={vi.fn().mockRejectedValue(new Error(ERROR_MESSAGES.SESSION_UNCONFIRMED))}
+                />
+                <ShownToasts />
+            </ToastProvider>
+        );
+        const input = screen.getByPlaceholderText('Paste a LinkedIn Job URL or type a title...');
+        fireEvent.change(input, { target: { value: 'Planner' } });
+        fireEvent.click(screen.getByText('Set Goal'));
+        expect(await screen.findByText(ERROR_MESSAGES.SESSION_UNCONFIRMED)).toBeInTheDocument();
+        expect(input).toHaveValue('Planner');
     });
 
     it('renders target job cards', () => {
