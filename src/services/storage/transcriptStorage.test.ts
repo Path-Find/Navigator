@@ -10,13 +10,14 @@ const db = vi.hoisted(() => ({
     beforeWrite: null as null | (() => void),
     beforeRead: null as null | (() => Promise<void>),
 }));
+const session = vi.hoisted(() => ({ id: 'user' as string | undefined }));
 const browser = vi.hoisted(() => ({ cache: new Map<string, string>() }));
 
 vi.mock('./storageCore', () => {
     const read = (key: string) => browser.cache.has(key) ? JSON.parse(browser.cache.get(key)!) : null;
     const write = (key: string, value: unknown) => { browser.cache.set(key, JSON.stringify(value)); };
     return {
-        getUserId: async () => 'user',
+        getUserId: async () => session.id,
         Vault: {
             getSecure: async (key: string) => read(key),
             setSecure: async (key: string, value: unknown) => write(key, value),
@@ -126,6 +127,20 @@ describe('transcript storage', () => {
         expect(list(stored())[0]).toBe('Winter 2025: GEOG 200 A');
         db.down = true;
         expect(await TranscriptStorage.sendWaitingTranscript()).toBe(true);
+    });
+
+    it("says when a signed-in person's session can't be read, unless this browser has a copy", async () => {
+        session.id = undefined;
+        try {
+            await expect(TranscriptStorage.getTranscript(true)).rejects.toThrow(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
+            expect(await TranscriptStorage.getTranscript()).toBeNull();
+            session.id = 'user';
+            await load();
+            session.id = undefined;
+            expect(list((await TranscriptStorage.getTranscript(true))!)).toEqual(list(start()));
+        } finally {
+            session.id = 'user';
+        }
     });
 
     it("says when the transcript can't be loaded, unless this browser has a copy", async () => {

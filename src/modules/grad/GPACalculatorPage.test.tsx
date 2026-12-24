@@ -18,7 +18,7 @@ it('opens outside the Coach section and uses the saved transcript', async () => 
 
 it("says when the transcript couldn't be loaded", async () => {
     vi.spyOn(console, 'error').mockImplementationOnce(() => {});
-    getTranscript.mockRejectedValue(new Error('offline'));
+    getTranscript.mockImplementation(async (signedIn?: boolean) => { if (signedIn) throw new Error('no session'); return null; });
     render(<MemoryRouter><GPACalculatorPage /></MemoryRouter>);
     await waitFor(() => expect(toast.showError).toHaveBeenCalledWith(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED));
 });

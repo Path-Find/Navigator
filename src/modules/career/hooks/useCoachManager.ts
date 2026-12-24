@@ -38,7 +38,7 @@ export const useCoachManager = () => {
             const [loadedRoleModels, loadedTargetJobs, loadedTranscript] = await Promise.all([
                 loaded(Storage.getRoleModels(true), [], ERROR_MESSAGES.COACH_NOT_LOADED),
                 loaded(Storage.getTargetJobs(true), [], ERROR_MESSAGES.COACH_NOT_LOADED),
-                loaded(Storage.getTranscript(), null, ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED),
+                loaded(Storage.getTranscript(true), null, ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED),
             ]);
             if (mounted) {
                 setRoleModels(loadedRoleModels);

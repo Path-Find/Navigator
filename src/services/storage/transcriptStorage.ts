@@ -133,12 +133,14 @@ export const TranscriptStorage = {
 
     /**
      * Throws when the account's transcript couldn't be loaded and this browser has no copy to show,
-     * so that never looks like having none.
+     * so that never looks like having none. Pass `signedIn` when someone is, in case the session can't be read.
      */
-    async getTranscript(): Promise<Transcript | null> {
+    async getTranscript(signedIn = false): Promise<Transcript | null> {
         const userId = await getUserId();
         if (!userId) {
-            return toShow(await readCache());
+            const local = toShow(await readCache());
+            if (!local && signedIn) throw new Error(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
+            return local;
         }
 
         return cloudQueue.enqueue(() => sync(userId)).then(toShow, async err => {

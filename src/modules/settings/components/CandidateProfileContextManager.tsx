@@ -112,7 +112,7 @@ export const CandidateProfileContextManager: React.FC = () => {
 
     React.useEffect(() => {
         let mounted = true;
-        void Storage.getTranscript().then(savedTranscript => {
+        void Storage.getTranscript(true).then(savedTranscript => {
             if (mounted) setTranscript(savedTranscript);
         }).catch(err => {
             console.error('Failed to load transcript:', err);

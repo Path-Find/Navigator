@@ -62,7 +62,7 @@ export const useAcademicLogic = () => {
 
     // Initial load from Storage (Local + Cloud Sync)
     useEffect(() => {
-        Storage.getTranscript()
+        Storage.getTranscript(true)
             // An upload made while this was loading is the newer one.
             .then(loaded => { if (!latest.current) { latest.current = loaded; setTranscriptState(loaded); } })
             .catch(err => {

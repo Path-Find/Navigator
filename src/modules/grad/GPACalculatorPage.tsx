@@ -15,7 +15,7 @@ export const GPACalculatorPage: React.FC = () => {
     const [transcript, setTranscript] = useState<Transcript | null>(null);
 
     useEffect(() => {
-        Storage.getTranscript().then(setTranscript).catch(err => {
+        Storage.getTranscript(true).then(setTranscript).catch(err => {
             console.error('Failed to load transcript:', err);
             showError(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
         });
