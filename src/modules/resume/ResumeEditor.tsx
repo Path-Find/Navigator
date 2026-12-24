@@ -26,6 +26,14 @@ import { ROUTES } from '../../constants';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { ExperienceBlock } from './types';
 
+export const ResumeLoading: React.FC = () => (
+    <SharedPageLayout className="theme-resume" spacing="hero" maxWidth="6xl">
+        <div className="flex flex-col items-center justify-center min-h-[60vh]">
+            <LoadingState message="Restoring history..." />
+        </div>
+    </SharedPageLayout>
+);
+
 export const ResumeEditor: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -128,13 +136,7 @@ export const ResumeEditor: React.FC = () => {
     };
 
     if (isLoading) {
-        return (
-            <SharedPageLayout className="theme-resume" spacing="hero" maxWidth="6xl">
-                 <div className="flex flex-col items-center justify-center min-h-[60vh]">
-                    <LoadingState message="Restoring history..." />
-                </div>
-            </SharedPageLayout>
-        );
+        return <ResumeLoading />;
     }
 
     const showEmptyState = blocks.length === 0 && !hasStartedManually && !isParsing;

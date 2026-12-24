@@ -161,5 +161,7 @@ it('keeps both an import and an edit made while it was being stored', async () =
     world.onCall = () => { editing ??= context.current.handleUpdateResume(edited); };
     expect(await upload(context)).toBe(true);
     await act(async () => { expect(await editing).toBe(true); });
-    expect(storedProfile().blocks.map(({ title }) => title)).toEqual(['Senior Planner', 'Analyst', 'Editor']);
+    for (const { blocks } of [storedProfile(), context.current.resumes[0]]) {
+        expect(blocks.map(({ title }) => title)).toEqual(['Senior Planner', 'Analyst', 'Editor']);
+    }
 });

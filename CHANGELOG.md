@@ -33,6 +33,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **One stuck request no longer blocks saving your resume**: after 10 seconds you're told, and later changes save as usual.
 - **An older tab no longer undoes your saved preferences**: changing something there could put back old availability, interview answers or suggestions you had already dealt with.
 - **Importing a file keeps your latest resume edits**: ones that hadn't saved yet disappeared. They are now saved first, and if that fails the import stops and they stay on screen.
+- **New and edited resumes are used right away**: scoring a job kept saying a resume was required, or used the old text, until you refreshed the page.
 - **Stopped saying resume changes were saved when they weren't**: if you had been signed out, edits, form answers and imports looked saved but were lost. Now you're told, and a resume edit stays on screen so you can sign in again and retry.
 - **Transcript edits reach your other devices**: a change made on one now shows on the others, and saving from an older tab or after being offline no longer wipes out newer courses or grades.
 - **Stopped losing parts of job postings**: any line mentioning email, LinkedIn or a word like "geological" was thrown away before scoring, along with long paragraphs that had a link.

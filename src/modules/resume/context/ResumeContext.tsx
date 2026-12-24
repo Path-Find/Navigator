@@ -22,6 +22,8 @@ interface ResumeContextType {
     handleUpdateResumes: (resumes: ResumeProfile[]) => Promise<boolean>;
     setImportError: (error: string | null) => void;
     clearImportError: () => void;
+    /** Reads the stored resumes again, for changes made outside this tab, such as by Claude. Never rejects. */
+    refreshResumes: () => Promise<void>;
 }
 
 // The formats the AI service can read. Word files are not among them.
@@ -85,28 +87,57 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const [importError, setImportError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
+    // The latest read, so one that finishes late can't replace newer resumes.
+    const loadIdRef = useRef(0);
+    const initialLoadRef = useRef<Promise<void> | null>(null);
+    const adoptStored = useCallback((stored: ResumeProfile[]) => {
+        loadIdRef.current += 1;
+        hasLoadedRef.current = true;
+        syncedRef.current = stored;
+        setResumes(stored);
+        setIsLoading(false);
+    }, [setResumes]);
+
     // Initial Load
     useEffect(() => {
-        let mounted = true;
+        const loadId = ++loadIdRef.current;
         setIsLoading(true);
         hasLoadedRef.current = false;
-        Storage.getResumes(Boolean(user)).then(loadedResumes => {
-            if (mounted) {
-                hasLoadedRef.current = true;
-                syncedRef.current = loadedResumes;
-                setResumes(loadedResumes);
-                setIsLoading(false);
-            }
+        const load: Promise<void> = Storage.getResumes(Boolean(user)).then(stored => {
+            if (loadId === loadIdRef.current) adoptStored(stored);
         }).catch(err => {
             console.error("Failed to load resumes:", err);
-            if (mounted) {
+            if (loadId === loadIdRef.current) {
                 setIsLoading(false);
                 showError("Failed to load resumes. Please refresh.");
             }
+        }).finally(() => {
+            if (initialLoadRef.current === load) initialLoadRef.current = null;
         });
-        return () => { mounted = false; };
+        initialLoadRef.current = load;
+        return () => { loadIdRef.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.id]);
+
+    const refreshResumes = useCallback(async () => {
+        setImportError(null);
+        if (!initialLoadRef.current) {
+            await enqueue(async () => {
+                const unsaved = unsavedIds();
+                if (unsaved.length > 0) await store(unsaved);
+                const loadId = ++loadIdRef.current;
+                const stored = await Storage.getResumes(true);
+                // Skipped when the account changed or something was edited meanwhile.
+                if (loadId === loadIdRef.current && unsavedIds().length === 0) adoptStored(stored);
+            }).catch(err => {
+                // What is on screen stays, including any edit that still isn't saved.
+                console.error("Failed to refresh resumes:", err);
+                showError(unsavedIds().length > 0 ? getUserFriendlyError(err) : "Failed to load resumes. Please refresh.");
+            });
+        }
+        // Also set when the account changed during the read above.
+        await initialLoadRef.current;
+    }, [adoptStored, enqueue, showError, store, unsavedIds]);
 
     const handleImportResume = useCallback(async (file: File) => {
         if (!IMPORT_TYPES.includes(file.type)) {
@@ -142,11 +173,10 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                             const unsaved = unsavedIds();
                             if (unsaved.length > 0) await store(unsaved);
                             const updatedResumes = await Storage.addResume(newResume);
-                            // Something was edited meanwhile: keep it on screen. Its own save keeps the import.
-                            if (unsavedIds().length > 0) return;
-                            hasLoadedRef.current = true;
-                            syncedRef.current = updatedResumes;
-                            setResumes(updatedResumes);
+                            // Something was edited meanwhile: keep it on screen. Its own save keeps
+                            // the import, and the refresh after that shows both.
+                            if (unsavedIds().length > 0) void refreshResumes();
+                            else adoptStored(updatedResumes);
                         });
                         resolve();
                     } catch (err) {
@@ -166,7 +196,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } finally {
             setIsParsingResume(false);
         }
-    }, [enqueue, setResumes, showError, store, unsavedIds]);
+    }, [adoptStored, enqueue, refreshResumes, showError, store, unsavedIds]);
 
     const handleUpdateResumes = useCallback(async (changed: ResumeProfile[]) => {
         if (!hasLoadedRef.current) {
@@ -211,7 +241,8 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             handleUpdateResume,
             handleUpdateResumes,
             setImportError,
-            clearImportError
+            clearImportError,
+            refreshResumes
         }}>
             {children}
         </ResumeContext.Provider>
