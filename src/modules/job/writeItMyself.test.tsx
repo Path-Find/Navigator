@@ -31,9 +31,12 @@ const open = (isAiBanned: boolean, coverLetter?: string) =>
     render(<Page start={{ id: '1', position: 'Planner', company: 'City', description: 'Plan', coverLetter, analysis: analysis(isAiBanned) } as SavedJob} />);
 const editor = () => screen.getByLabelText('Cover Letter Content');
 const write = async (text: string) => {
+    editor().textContent = text;
     // jsdom has no innerText.
     Object.defineProperty(editor(), 'innerText', { value: text, configurable: true });
     fireEvent.input(editor());
+    // Drawing the page again must not take away what was just typed.
+    expect(editor().textContent).toBe(text);
     await act(async () => { fireEvent.blur(editor()); });
 };
 

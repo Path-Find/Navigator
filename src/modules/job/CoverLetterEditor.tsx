@@ -172,7 +172,7 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                             aria-label="Cover Letter Content"
                             spellCheck={false}
                         >
-                            {shownLetter}
+                            {shownLetter || ''}
                         </div>
                     ) : isAiBanned ? (
                         <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6 py-20 animate-in fade-in duration-700">
