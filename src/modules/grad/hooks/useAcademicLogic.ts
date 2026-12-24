@@ -90,8 +90,14 @@ export const useAcademicLogic = () => {
         if (files.length === 0) return;
         const file = files[0];
 
+        const fail = (message: string) => {
+            setParseError(message);
+            // Only the first upload has a place on the page for it.
+            if (latest.current) showError(message);
+        };
+
         if (!file.type.includes('pdf')) {
-            setParseError('Please upload a PDF transcript.');
+            fail('Please upload a PDF transcript.');
             return;
         }
 
@@ -122,7 +128,7 @@ export const useAcademicLogic = () => {
                 reader.readAsDataURL(file);
             });
         } catch (e: unknown) {
-            setParseError(getUserFriendlyError(e));
+            fail(getUserFriendlyError(e));
         } finally {
             setIsParsing(false);
         }
@@ -166,11 +172,13 @@ export const useAcademicLogic = () => {
             return;
         }
 
+        // An open course is found by its position in the old transcript.
+        setEditingCourse(null);
         setTranscript(cleaned, { replace: true });
 
         setTempTranscript(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [setTranscript]);
+    }, [setEditingCourse, setTranscript]);
 
     const handleCourseUpdate = useCallback((updated: Course, targetSemIndex?: number) => {
         const transcript = latest.current;

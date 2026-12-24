@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Dropping a new transcript over a saved one now opens the review**: it was read by AI and then nothing appeared. If the file can't be read, it says so.
 - **Let credits be cleared and retyped when you review a transcript**: the box could hold something that isn't a number. Left empty, it now counts as no credits.
 - **Left 0-credit courses out of the GPA calculator**: each one counted as half a credit.
 - **Stopped printing "User" on a cover letter when your account has no name**: it was in the header, and signed the letter if you hadn't.

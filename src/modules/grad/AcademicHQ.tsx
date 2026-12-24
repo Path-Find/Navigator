@@ -3,6 +3,7 @@ import { GraduationCap, Zap } from 'lucide-react';
 
 import { SharedPageLayout } from '../../components/common/SharedPageLayout';
 import { CourseEditModal } from '../../components/edu/CourseEditModal';
+import { CourseVerificationModal } from '../../components/edu/CourseVerificationModal';
 import { useAcademicLogic } from './hooks/useAcademicLogic';
 
 // Refactored Components
@@ -68,6 +69,14 @@ export const AcademicHQ: React.FC = () => {
                     />
                 ) : (
                     <div className="space-y-12">
+                        {showVerification && tempTranscript && (
+                            <CourseVerificationModal
+                                isOpen
+                                onClose={() => setShowVerification(false)}
+                                transcript={tempTranscript}
+                                onSave={handleVerificationSave}
+                            />
+                        )}
                         <AcademicProfileSummary
                             transcript={transcript}
                             targetCredits={targetCredits}
