@@ -31,6 +31,9 @@ export const useAcademicLogic = () => {
     const stored = useRef<Transcript | null>(null);
     const editing = useRef(false);
     const loadFailed = useRef(false);
+    const lastUpload = useRef(0);
+    const reviewing = useRef(false);
+    useEffect(() => { reviewing.current = showVerification; }, [showVerification]);
 
     const show = useCallback((next: Transcript | null) => {
         const previous = latest.current;
@@ -92,8 +95,8 @@ export const useAcademicLogic = () => {
 
         const fail = (message: string) => {
             setParseError(message);
-            // Only the first upload has a place on the page for it.
-            if (latest.current) showError(message);
+            // Only the first upload has a place on the page for it, and an open review covers that.
+            if (latest.current || reviewing.current) showError(message);
         };
 
         if (!file.type.includes('pdf')) {
@@ -107,6 +110,9 @@ export const useAcademicLogic = () => {
             return;
         }
 
+        // Files can finish out of order. Only the last one counts.
+        const upload = ++lastUpload.current;
+        const isLast = () => upload === lastUpload.current;
         setIsParsing(true);
         setParseError(null);
 
@@ -117,8 +123,10 @@ export const useAcademicLogic = () => {
                     const base64 = (reader.result as string).split(',')[1];
                     try {
                         const parsed = await parseTranscript(base64, file.type);
-                        setTempTranscript(parsed);
-                        setShowVerification(true);
+                        if (isLast()) {
+                            setTempTranscript(parsed);
+                            setShowVerification(true);
+                        }
                         resolve();
                     } catch (err: unknown) {
                         reject(err);
@@ -128,9 +136,9 @@ export const useAcademicLogic = () => {
                 reader.readAsDataURL(file);
             });
         } catch (e: unknown) {
-            fail(getUserFriendlyError(e));
+            if (isLast()) fail(getUserFriendlyError(e));
         } finally {
-            setIsParsing(false);
+            if (isLast()) setIsParsing(false);
         }
     }, [setTempTranscript, setShowVerification, showError]);
 

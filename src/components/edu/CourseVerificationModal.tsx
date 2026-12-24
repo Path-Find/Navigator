@@ -11,8 +11,14 @@ interface CourseVerificationModalProps {
     onSave: (updatedTranscript: Transcript) => void;
 }
 
-export const CourseVerificationModal: React.FC<CourseVerificationModalProps> = ({
-    isOpen,
+/** Starts over for each transcript, so one file's courses never show, or get saved, for another. */
+export const CourseVerificationModal: React.FC<CourseVerificationModalProps> = ({ isOpen, ...review }) => {
+    const [shown, setShown] = useState({ transcript: review.transcript, number: 0 });
+    if (shown.transcript !== review.transcript) setShown({ transcript: review.transcript, number: shown.number + 1 });
+    return isOpen ? <CourseReview key={shown.number} {...review} /> : null;
+};
+
+const CourseReview: React.FC<Omit<CourseVerificationModalProps, 'isOpen'>> = ({
     onClose,
     transcript,
     onSave
@@ -20,8 +26,6 @@ export const CourseVerificationModal: React.FC<CourseVerificationModalProps> = (
     const [editableTranscript, setEditableTranscript] = useState<Transcript>({ ...transcript });
     // The credits box being typed in, as typed, so it can be empty or half-finished.
     const [typedCredits, setTypedCredits] = useState<{ semIndex: number; courseIndex: number; text: string } | null>(null);
-
-    if (!isOpen) return null;
 
     const handleCourseChange = (semIndex: number, courseIndex: number, field: keyof Course, value: string | number) => {
         const newSemesters = [...editableTranscript.semesters];
