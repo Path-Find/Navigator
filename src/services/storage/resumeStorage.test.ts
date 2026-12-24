@@ -52,7 +52,7 @@ describe('getResumes', () => {
     });
 
     it('makes malformed entries safe to show, and still keeps the others when one is edited', async () => {
-        const { bullets: _bullets, ...noBullets } = { ...block, id: 'b2', title: 'Chef' };
+        const noBullets = { ...block, id: 'b2', title: 'Chef', bullets: undefined };
         stored(profile('primary', { blocks: [null, noBullets, block] as unknown as ResumeProfile['blocks'] }));
         const loaded = await ResumeStorage.getResumes();
         expect(loaded[0].blocks).toEqual([{ ...noBullets, bullets: [] }, block]);
@@ -279,7 +279,7 @@ describe('changes made outside the open tab', () => {
             const only: Candidate = { signals: [], stories: [story('mine')], facts: [] };
             expect((await save(withCandidate(), withCandidate(only), withCandidate(only))).candidateProfile).toBeUndefined();
             db.upsert.mockClear();
-            const { insights: _insights, ...cleared } = before;
+            const cleared = { ...before, insights: undefined };
             expect((await save(withCandidate(cleared), withCandidate(before), withCandidate(before))).candidateProfile).toEqual({ ...before, insights: [] });
         });
 
