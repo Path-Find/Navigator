@@ -3,6 +3,7 @@ import type { CustomSkill } from '../../../types';
 import { TRACKING_EVENTS } from '../../../constants';
 import { Storage } from '../../../services/storageService';
 import { EventService } from '../../../services/eventService';
+import { saveErrorMessage } from '../../../utils/errorMessages';
 import { withSkill } from '../skillUtils';
 import { useToast } from '../../../contexts/ToastContext';
 import { useUser } from '../../../contexts/UserContext';
@@ -14,7 +15,8 @@ interface SkillContextType {
 
     // Actions
     setInterviewSkill: (skill: string | null) => void;
-    handleInterviewComplete: (proficiency: CustomSkill['proficiency'], evidence: string, skillNameOverride?: string) => Promise<void>;
+    /** Resolves to false when the skill could not be saved; the error is already shown. */
+    handleInterviewComplete: (proficiency: CustomSkill['proficiency'], evidence: string, skillNameOverride?: string) => Promise<boolean>;
     /** Changes the list on screen, once the change is saved. */
     updateSkills: (change: (current: CustomSkill[]) => CustomSkill[]) => void;
 }
@@ -71,7 +73,7 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const handleInterviewComplete = useCallback(async (proficiency: CustomSkill['proficiency'], evidence: string, skillNameOverride?: string) => {
         const skillToUpdate = skillNameOverride || interviewSkill;
 
-        if (!skillToUpdate) return;
+        if (!skillToUpdate) return false;
 
         try {
             const updatedSkill = await Storage.saveSkill({ name: skillToUpdate, proficiency, evidence });
@@ -81,9 +83,11 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             if (!skillNameOverride) {
                 setInterviewSkill(null);
             }
+            return true;
         } catch (err) {
             console.error("Failed to save skill:", err);
-            showError("Failed to save skill. Please try again.");
+            showError(saveErrorMessage(err, "Failed to save skill. Please try again."));
+            return false;
         }
     }, [interviewSkill, showError, updateSkills]);
 

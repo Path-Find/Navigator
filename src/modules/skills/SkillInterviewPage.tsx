@@ -241,7 +241,8 @@ export const SkillInterviewPage: React.FC = () => {
             const evidence = `Verified via unified AI interview. Demonstrated in ${score.demonstrated}/${score.total} questions.`;
             const skill = skills.find(s => s.name === skillName);
             const proficiency = (skill?.proficiency || 'learning') as CustomSkill['proficiency'];
-            await handleInterviewComplete(proficiency, evidence, skillName);
+            // Leaving would clear the error and lose the result, so it stays here to try again.
+            if (!await handleInterviewComplete(proficiency, evidence, skillName)) return;
         }
 
         navigate('/career/skills');

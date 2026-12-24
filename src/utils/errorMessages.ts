@@ -151,6 +151,10 @@ export function getUserFriendlyError(error: unknown): string {
   return originalMessage;
 }
 
+/** The usual message for a failed save, unless it failed because the session ended. */
+export const saveErrorMessage = (error: unknown, usual: string): string =>
+  getUserFriendlyError(error) === ERROR_MESSAGES.SESSION_UNCONFIRMED ? ERROR_MESSAGES.SESSION_UNCONFIRMED : usual;
+
 /**
  * Format retry message for display
  */

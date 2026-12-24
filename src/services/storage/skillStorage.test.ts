@@ -1,188 +1,141 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { SkillStorage } from './skillStorage';
-import { Vault, getUserId } from './storageCore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CustomSkill } from '../../types';
 
+type Row = Record<string, unknown> & { name: string };
+const world = vi.hoisted(() => ({
+    session: 'user-1' as string | undefined,
+    cache: null as unknown,
+    rows: [] as unknown[],
+    /** The account can't be read. */
+    unreadable: false,
+    /** Runs once, just before the next write. */
+    beforeWrite: null as (() => void) | null,
+}));
 vi.mock('./storageCore', () => ({
     Vault: {
-        getSecure: vi.fn(),
-        setSecure: vi.fn(),
+        getSecure: async () => world.cache,
+        setSecure: async (_key: string, value: unknown) => { world.cache = value; },
     },
-    getUserId: vi.fn(),
+    getUserId: async () => world.session,
+    invalidateUserIdCache: vi.fn(),
 }));
-
 vi.mock('../../lib/data-client', () => {
-    const chain: any = {
-        select: vi.fn(),
-        insert: vi.fn(),
-        upsert: vi.fn(),
-        delete: vi.fn(),
-        eq: vi.fn(),
-        order: vi.fn(),
-        single: vi.fn(),
+    const rows = () => world.rows as Row[];
+    const from = () => {
+        const wanted: [string, unknown][] = [];
+        let act = (): { data: unknown; error: unknown } => world.unreadable
+            ? { data: null, error: { message: 'offline' } }
+            : { data: rows().map(row => ({ ...row })), error: null };
+        const matches = (row: Row) => wanted.every(([column, value]) => row[column] === value);
+        const write = (change: () => { data: unknown; error: unknown }) => {
+            act = () => { world.beforeWrite?.(); world.beforeWrite = null; return change(); };
+            return query;
+        };
+        const add = (row: Row) => {
+            const added = { id: `id-${row.name}`, evidence: null, ...row };
+            world.rows = [...rows(), added];
+            return { data: added, error: null };
+        };
+        const query = {
+            select: () => query, order: () => query, single: () => query,
+            eq: (column: string, value: unknown) => { wanted.push([column, value]); return query; },
+            insert: (row: Row) => write(() => rows().some(({ name }) => name === row.name)
+                ? { data: null, error: { code: '23505', message: 'duplicate key' } } : add(row)),
+            upsert: (row: Row) => write(() => {
+                const existing = rows().find(({ name }) => name === row.name);
+                return existing ? { data: Object.assign(existing, JSON.parse(JSON.stringify(row))), error: null } : add(row);
+            }),
+            update: (changes: Partial<Row>) => write(() => {
+                const existing = rows().find(matches);
+                return existing ? { data: { ...Object.assign(existing, JSON.parse(JSON.stringify(changes))) }, error: null } : { data: null, error: { code: 'PGRST116', message: 'no rows' } };
+            }),
+            delete: () => write(() => { world.rows = rows().filter(row => !matches(row)); return { data: null, error: null }; }),
+            then: (done: (answer: unknown) => unknown, failed: (error: unknown) => unknown) => Promise.resolve().then(() => act()).then(done, failed),
+        };
+        return query;
     };
-    Object.values(chain).forEach(fn => (fn as any).mockReturnValue(chain));
-    chain.order.mockResolvedValue({ data: [], error: null });
-    chain.upsert.mockResolvedValue({ data: [], error: null });
-    chain.delete.mockResolvedValue({ error: null });
-    chain.single.mockResolvedValue({ data: null, error: null });
-
-    return { dataClient: { from: vi.fn(() => chain) } };
+    return { dataClient: { from } };
 });
 
-vi.mock('../../utils/promiseUtils', () => ({
-    withTimeout: vi.fn((p: Promise<any>) => p),
-}));
+import { SkillStorage } from './skillStorage';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 
-const makeSkill = (name: string): CustomSkill => ({
-    id: 'skill-' + name,
-    name,
-    proficiency: 'Intermediate',
-    evidence: 'Used at work',
-    user_id: 'user-1',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
+const makeSkill = (name: string, changes: Partial<CustomSkill> = {}): CustomSkill => ({
+    id: `id-${name}`, name, proficiency: 'expert', evidence: 'Used at work', user_id: 'user-1',
+    created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', ...changes,
+});
+const stored = () => world.rows as CustomSkill[];
+const storedNames = () => stored().map(({ name }) => name);
+
+beforeEach(() => {
+    world.session = 'user-1';
+    world.cache = null;
+    world.rows = [];
+    world.unreadable = false;
+    world.beforeWrite = null;
 });
 
-describe('SkillStorage.getSkills', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        vi.mocked(getUserId).mockResolvedValue(undefined);
+describe('getSkills', () => {
+    it('shows only what this browser has when signed out', async () => {
+        world.session = undefined;
+        expect(await SkillStorage.getSkills()).toEqual([]);
+        world.cache = [makeSkill('SQL')];
+        expect(await SkillStorage.getSkills()).toEqual([makeSkill('SQL')]);
     });
 
-    it('returns empty array when vault is null', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue(null);
-
-        const result = await SkillStorage.getSkills();
-
-        expect(result).toEqual([]);
+    it('returns nothing when this browser\'s copy cannot be read', async () => {
+        world.session = undefined;
+        world.cache = undefined;
+        expect(await SkillStorage.getSkills()).toEqual([]);
     });
 
-    it('returns empty array when decryption fails', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue(undefined as any);
-
-        const result = await SkillStorage.getSkills();
-
-        expect(result).toEqual([]);
-    });
-
-    it('returns local skills when not logged in', async () => {
-        const skills = [makeSkill('TypeScript'), makeSkill('React')];
-        vi.mocked(Vault.getSecure).mockResolvedValue(skills);
-
-        const result = await SkillStorage.getSkills();
-
-        expect(result).toEqual(skills);
-    });
-});
-
-describe('SkillStorage.getSkills — signed in', () => {
     it('drops a cached skill removed from the account, and keeps ones never uploaded', async () => {
-        vi.clearAllMocks();
-        vi.mocked(getUserId).mockResolvedValue('user-1');
-        const removed = makeSkill('Python');
-        const offline = { ...makeSkill('SQL'), user_id: 'anonymous' };
-        vi.mocked(Vault.getSecure).mockResolvedValue([removed, offline]);
-
-        const result = await SkillStorage.getSkills();
-
-        expect(result).toEqual([offline]);
-        expect(Vault.setSecure).toHaveBeenCalledWith(expect.any(String), [offline]);
+        const offline = makeSkill('SQL', { user_id: 'anonymous' });
+        world.cache = [makeSkill('Python'), offline];
+        expect(await SkillStorage.getSkills()).toEqual([offline]);
+        expect(world.cache).toEqual([offline]);
     });
 });
 
-describe('SkillStorage.saveSkill — anonymous user', () => {
+describe('when the session has ended', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
-        vi.mocked(getUserId).mockResolvedValue(undefined);
+        world.session = undefined;
+        world.rows = [makeSkill('SQL')];
+        world.cache = [makeSkill('SQL')];
     });
 
-    it('throws when decryption fails', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue(undefined as any);
-
-        await expect(SkillStorage.saveSkill({ name: 'Python' })).rejects.toThrow(
-            'Secure storage is temporarily unavailable.'
-        );
+    it('refuses to save, instead of keeping the change only in this browser', async () => {
+        await expect(SkillStorage.saveSkill({ name: 'Python', proficiency: 'learning' })).rejects.toThrow(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+        expect(world.cache).toEqual([makeSkill('SQL')]);
     });
 
-    it('inserts a new skill into an empty vault', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue([]);
-
-        const result = await SkillStorage.saveSkill({ name: 'Python', proficiency: 'Beginner' });
-
-        expect(result.name).toBe('Python');
-        expect(result.user_id).toBe('anonymous');
-        expect(Vault.setSecure).toHaveBeenCalledOnce();
+    it('refuses to remove a skill, which would come back', async () => {
+        await expect(SkillStorage.deleteSkill('SQL')).rejects.toThrow(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+        expect(world.cache).toEqual([makeSkill('SQL')]);
     });
+});
 
-    it('updates an existing skill in-place', async () => {
-        const existing = makeSkill('Python');
-        vi.mocked(Vault.getSecure).mockResolvedValue([existing]);
-
-        const result = await SkillStorage.saveSkill({ name: 'Python', proficiency: 'Advanced' });
-
-        expect(result.proficiency).toBe('Advanced');
-        expect(result.id).toBe(existing.id); // preserves original id
-        const saved = vi.mocked(Vault.setSecure).mock.calls[0][1] as CustomSkill[];
-        expect(saved).toHaveLength(1);
-    });
-
+describe('saveSkill', () => {
     it('stores known aliases under their canonical name', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue([]);
-
-        const result = await SkillStorage.saveSkill({ name: 'Communications Skills', proficiency: 'learning' });
-
-        expect(result.name).toBe('Communication');
+        const saved = await SkillStorage.saveSkill({ name: 'Communications Skills', proficiency: 'learning' });
+        expect(saved.name).toBe('Communication');
+        expect(storedNames()).toEqual(['Communication']);
+        expect(world.cache).toEqual([saved]);
     });
 });
 
-describe('SkillStorage.saveSkills — anonymous user', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        vi.mocked(getUserId).mockResolvedValue(undefined);
-    });
-
-    it('returns empty array for empty input', async () => {
-        const result = await SkillStorage.saveSkills([]);
-        expect(result).toEqual([]);
-    });
-
-    it('saves multiple new skills', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue([]);
-
-        const result = await SkillStorage.saveSkills([
-            { name: 'SQL', proficiency: 'Intermediate' },
-            { name: 'Excel', proficiency: 'Advanced' },
-        ]);
-
-        expect(result).toHaveLength(2);
-        expect(Vault.setSecure).toHaveBeenCalledOnce();
-    });
-});
-
-describe('SkillStorage.deleteSkill', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        vi.mocked(getUserId).mockResolvedValue(undefined);
-    });
-
-    it('removes the skill from local storage', async () => {
-        const skills = [makeSkill('Python'), makeSkill('SQL')];
-        vi.mocked(Vault.getSecure).mockResolvedValue(skills);
-
+describe('deleteSkill', () => {
+    it('removes the skill from the account and this browser', async () => {
+        world.rows = [makeSkill('Python'), makeSkill('SQL')];
+        world.cache = [makeSkill('Python'), makeSkill('SQL')];
         await SkillStorage.deleteSkill('Python');
-
-        const saved = vi.mocked(Vault.setSecure).mock.calls[0][1] as CustomSkill[];
-        expect(saved).toHaveLength(1);
-        expect(saved[0].name).toBe('SQL');
+        expect(storedNames()).toEqual(['SQL']);
+        expect(world.cache).toEqual([makeSkill('SQL')]);
     });
 
-    it('handles deleting a skill that does not exist gracefully', async () => {
-        vi.mocked(Vault.getSecure).mockResolvedValue([makeSkill('SQL')]);
-
-        await expect(SkillStorage.deleteSkill('NonExistent')).resolves.not.toThrow();
-
-        const saved = vi.mocked(Vault.setSecure).mock.calls[0][1] as CustomSkill[];
-        expect(saved).toHaveLength(1);
+    it('does nothing for a skill that is not there', async () => {
+        world.rows = [makeSkill('SQL')];
+        await SkillStorage.deleteSkill('Python');
+        expect(storedNames()).toEqual(['SQL']);
     });
 });

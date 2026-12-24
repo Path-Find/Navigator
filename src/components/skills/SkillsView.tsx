@@ -6,7 +6,7 @@ import { Zap } from 'lucide-react';
 import { StandardSearchBar } from '../common/StandardSearchBar';
 import { StandardFilterGroup } from '../common/StandardFilterGroup';
 import { suggestSkillsFromResumes } from '../../services/geminiService';
-import { getUserFriendlyError } from '../../utils/errorMessages';
+import { getUserFriendlyError, saveErrorMessage } from '../../utils/errorMessages';
 import { useToast } from '../../contexts/ToastContext';
 import { SkillCard } from './SkillCard';
 import { SkillsStats } from './SkillsStats';
@@ -66,7 +66,7 @@ export const SkillsView: React.FC = () => {
             setIsAdding(false);
         } catch (err) {
             console.error("Add Skill Failed", err);
-            showError(`Failed to add ${newSkillName.trim()}. Please try again.`);
+            showError(saveErrorMessage(err, `Failed to add ${newSkillName.trim()}. Please try again.`));
         }
     };
 
@@ -76,7 +76,7 @@ export const SkillsView: React.FC = () => {
             for (const skillName of matchingNames) await Storage.deleteSkill(skillName);
         } catch (err) {
             console.error("Delete Skill Failed", err);
-            showError(`Failed to remove ${name}. Please try again.`);
+            showError(saveErrorMessage(err, `Failed to remove ${name}. Please try again.`));
             return;
         }
         onSkillsUpdated(current => current.filter(s => !matchingNames.includes(s.name)));
@@ -130,7 +130,7 @@ export const SkillsView: React.FC = () => {
             onSkillsUpdated(current => withSkill(current, newSkill));
         } catch (err) {
             console.error("Add Suggested Skill Failed", err);
-            showError(`Failed to add ${name}. Please try again.`);
+            showError(saveErrorMessage(err, `Failed to add ${name}. Please try again.`));
         }
     };
 

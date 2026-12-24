@@ -3,13 +3,14 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { CustomSkill } from '../../../types';
 
 const world = vi.hoisted(() => ({ user: null as { id: string } | null }));
-const getSkills = vi.hoisted(() => vi.fn());
-vi.mock('../../../services/storageService', () => ({ Storage: { getSkills } }));
+const { getSkills, saveSkill } = vi.hoisted(() => ({ getSkills: vi.fn(), saveSkill: vi.fn() }));
+vi.mock('../../../services/storageService', () => ({ Storage: { getSkills, saveSkill } }));
 vi.mock('../../../services/eventService', () => ({ EventService: { trackUsage: vi.fn() } }));
 const toast = vi.hoisted(() => ({ showError: vi.fn() }));
 vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => toast }));
 vi.mock('../../../contexts/UserContext', () => ({ useUser: () => ({ user: world.user }) }));
 
+import { ERROR_MESSAGES } from '../../../utils/errorMessages';
 import { SkillProvider, useSkillContext } from './SkillContext';
 
 const skill = (name: string): CustomSkill => ({ id: name, name, proficiency: 'expert', user_id: 'user', created_at: '', updated_at: '' });
@@ -73,4 +74,15 @@ it('keeps a skill added while the list was loading', async () => {
     expect(names(view)).toEqual(['Knitting']);
     await answer(1, 'Knitting', 'SQL');
     expect(names(view)).toEqual(['Knitting', 'SQL']);
+});
+
+it('says when a verified skill did not reach the account, and does not show it', async () => {
+    world.user = { id: 'sam' };
+    const view = open();
+    await answer(0);
+    saveSkill.mockRejectedValue(new Error(ERROR_MESSAGES.SESSION_UNCONFIRMED));
+    const saved = await act(async () => view.result.current.handleInterviewComplete('expert', 'Verified', 'SQL'));
+    expect(saved).toBe(false);
+    expect(toast.showError).toHaveBeenCalledWith(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+    expect(names(view)).toEqual([]);
 });

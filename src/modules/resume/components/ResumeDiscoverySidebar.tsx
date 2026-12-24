@@ -6,6 +6,7 @@ import type { CustomSkill } from '../../skills/types';
 import { Card } from '../../../components/ui/Card';
 import { ROUTES } from '../../../constants';
 import { Storage } from '../../../services/storageService';
+import { saveErrorMessage } from '../../../utils/errorMessages';
 import { useToast } from '../../../contexts/ToastContext';
 import { withSkill } from '../../skills/skillUtils';
 import { useSkillDiscovery } from '../hooks/useSkillDiscovery';
@@ -146,7 +147,7 @@ export const ResumeDiscoverySidebar: React.FC<ResumeDiscoverySidebarProps> = ({
                                         onSkillsUpdated(current => withSkill(current, newSkill));
                                     } catch (err) {
                                         console.error('Failed to add keyword as a skill:', err);
-                                        showError(`Failed to add ${s}. Please try again.`);
+                                        showError(saveErrorMessage(err, `Failed to add ${s}. Please try again.`));
                                     }
                                 }}
                                 className="group flex items-center gap-2 px-3 py-1 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl hover:border-neutral-500 hover:ring-1 hover:ring-neutral-500/20 transition-all shadow-sm"
