@@ -97,6 +97,16 @@ describe('saving while typing', () => {
         expect(saves()).toHaveLength(1);
     });
 
+    it('asks before leaving the page only while typed text is unsaved', async () => {
+        const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+        const { result } = open();
+        expect(asks()).toBe(false);
+        act(() => result.current.handleUpdateContext('Note'));
+        expect(asks()).toBe(true);
+        await wait(1000);
+        expect(asks()).toBe(false);
+    });
+
     it('does not put an old letter back when nothing was typed', async () => {
         const { result, rerender } = open();
         rerender({ ...written, coverLetter: 'Letter from elsewhere' });

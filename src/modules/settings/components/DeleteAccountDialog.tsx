@@ -2,6 +2,7 @@ import React from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useToast } from '../../../contexts/ToastContext';
 import { deleteMyAccount } from '../../../services/accountService';
+import { leaveWithoutAsking } from '../../../services/storage/unsavedEdits';
 import { getUserFriendlyError } from '../../../utils/errorMessages';
 
 interface DeleteAccountDialogProps {
@@ -27,6 +28,7 @@ export const DeleteAccountDialog: React.FC<DeleteAccountDialogProps> = ({ trigge
         setIsDeleting(true);
         try {
             await deleteMyAccount();
+            leaveWithoutAsking();
             window.location.href = '/';
         } catch (error) {
             // Closed first: the overlay would otherwise cover the error message.

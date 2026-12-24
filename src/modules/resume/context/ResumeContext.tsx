@@ -85,10 +85,12 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         .filter(resume => !sameValue(resume, syncedRef.current.find(({ id }) => id === resume.id)))
         .map(({ id }) => id), []);
     useEffect(() => watchEdits({
-        what: 'your resume',
         isUnsaved: () => unsavedIds().length > 0,
-        // A save already going may be enough.
-        save: () => saveQueueRef.current ?? enqueue(() => store(unsavedIds())).catch(err => { console.error('Failed to save resumes:', err); }),
+        beforeSignOut: {
+            what: 'your resume',
+            // A save already going may be enough.
+            save: () => saveQueueRef.current ?? enqueue(() => store(unsavedIds())).catch(err => { console.error('Failed to save resumes:', err); }),
+        },
     }), [enqueue, store, unsavedIds]);
     const [isParsingResume, setIsParsingResume] = useState(false);
     const [importError, setImportError] = useState<string | null>(null);

@@ -73,9 +73,8 @@ export function useResumeEditor(
 
     // Only until the edit is passed on: ResumeContext watches it from there, also when saving fails.
     useEffect(() => watchEdits({
-        what: 'your resume',
         isUnsaved: () => blocksRef.current !== savedBlocksRef.current && blocksRef.current !== passedOnRef.current,
-        save: saveIfChanged,
+        beforeSignOut: { save: saveIfChanged, what: 'your resume' },
     }), [saveIfChanged]);
 
     const addBlock = useCallback((type: SectionType, initial?: { title?: string; organization?: string; dateRange?: string; credentialType?: ExperienceBlock['credentialType'] }) => {

@@ -5,6 +5,7 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useUser } from '../../../contexts/UserContext';
 import { useResumeContext } from '../../resume/context/ResumeContext';
 import { Storage } from '../../../services/storageService';
+import { watchEdits } from '../../../services/storage/unsavedEdits';
 import { createCandidateEducationContext, deriveCandidateProfileInsights, getCandidateProfileSourceVersion } from '../../../services/candidateProfileContext';
 import type { CandidateAvailability, CandidateEmploymentType, CandidateProfileSignal, CandidateRelocationPreference, CandidateStartTiming, CandidateStory, CandidateWorkArrangement, CandidateProfileFact } from '../../resume/types';
 import type { Transcript } from '../../grad/types';
@@ -81,6 +82,8 @@ export const CandidateProfileContextManager: React.FC = () => {
     const [employmentTypes, setEmploymentTypes] = React.useState<CandidateEmploymentType[]>([]);
     const [startTiming, setStartTiming] = React.useState<CandidateStartTiming>('flexible');
     const [startDate, setStartDate] = React.useState('');
+    const availabilityEditedRef = React.useRef(false);
+    const handleEditAvailability = React.useCallback(() => { availabilityEditedRef.current = true; }, []);
     const primaryResume = resumes[0];
     const signals = primaryResume?.candidateProfile?.signals || [];
     const stories = primaryResume?.candidateProfile?.stories || [];
@@ -123,6 +126,7 @@ export const CandidateProfileContextManager: React.FC = () => {
             setEmploymentTypes(saved.employmentTypes);
             setStartTiming(saved.startTiming);
             setStartDate(saved.startDate || '');
+            availabilityEditedRef.current = false;
         }
     }, [primaryResume?.id, primaryResume?.candidateProfile?.availability]);
 
@@ -146,7 +150,7 @@ export const CandidateProfileContextManager: React.FC = () => {
     }, [currentBlockIds, handleUpdateResume, primaryResume, storedFacts]);
 
     // One at a time: a save that fails puts the old value back, which must not undo a later one.
-    const handleSaveCoverLetterPreferences = () => {
+    const handleSaveCoverLetterPreferences = React.useCallback(() => {
         preferencesQueue.current = preferencesQueue.current.then(async () => {
             const { draft, saved, updateProfile: update } = preferencesRef.current;
             if (draft === null) return;
@@ -154,11 +158,20 @@ export const CandidateProfileContextManager: React.FC = () => {
             try {
                 if (trimmed !== (saved || '')) await update({ cover_letter_preferences: trimmed || null });
                 setPreferencesDraft(current => current === draft ? null : current);
+                if (preferencesRef.current.draft === draft) preferencesRef.current.draft = null;
             } catch {
                 showError('Failed to save cover-letter preferences.');
             }
         });
-    };
+        return preferencesQueue.current;
+    }, [showError]);
+
+    React.useEffect(() => watchEdits({
+        isUnsaved: () => preferencesRef.current.draft !== null,
+        beforeSignOut: { save: handleSaveCoverLetterPreferences, what: 'your cover-letter style' },
+    }), [handleSaveCoverLetterPreferences]);
+
+    React.useEffect(() => watchEdits({ isUnsaved: () => availabilityEditedRef.current }), []);
 
     const handleSaveAvailability = async () => {
         if (!primaryResume) return;
@@ -279,7 +292,7 @@ export const CandidateProfileContextManager: React.FC = () => {
                         Save availability
                     </Button>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4" onChange={handleEditAvailability}>
                     <label className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
                         Current city
                         <input
@@ -403,7 +416,7 @@ export const CandidateProfileContextManager: React.FC = () => {
                     <textarea
                         value={preferencesDraft ?? coverLetterPreferences ?? ''}
                         onChange={(event) => setPreferencesDraft(event.target.value)}
-                        onBlur={handleSaveCoverLetterPreferences}
+                        onBlur={() => { void handleSaveCoverLetterPreferences(); }}
                         maxLength={1000}
                         rows={3}
                         placeholder="e.g. Keep letters concise, confident, and warm. Use Canadian spelling."

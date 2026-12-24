@@ -32,6 +32,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Kept a skill's level when you add it again**: adding one you already had could turn it from Expert back to Learning, or store it twice under a slightly different spelling.
 - **Told you when a skill isn't saved because your session ended**: adding or removing one looked fine, then was undone the next time you signed in.
 - **Showed your skills right after signing in**: the list looked empty until you refreshed.
+- **Asked before closing or refreshing the page while something isn't saved**: resume edits, letters, notes and application preferences could be lost without a word. Your browser only asks while a change is still unsaved.
 - **Signing out no longer loses resume edits that failed to save**: they're saved first, or you stay signed in and are told why.
 - **Cover letters and notes save as you type**: letter edits were saved only when you clicked out of the letter, so a refresh lost them.
 - **Kept your cover-letter style when saving it fails**: the box went back to empty, or to the old text. What you typed stays, and saves when you try again.

@@ -5,6 +5,7 @@ import { OperationQueue, withTimeout } from '../../utils/promiseUtils';
 import { mergeJob, sameValue } from './jobMerge';
 import { fromCloudAnalysis, toCloudAnalysis } from './tailoredText';
 import { jobSaved, jobSaveFailed } from './saveFailures';
+import { watchEdits } from './unsavedEdits';
 import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { JobAnalysis, SavedJob } from '../../types';
 
@@ -40,6 +41,8 @@ const localQueue = new OperationQueue();
 const deleted = new Set<string>();
 
 const isUnsaved = (job: LocalJob) => Boolean(job._unsavedFrom) || !job._synced;
+// Signing out sends these itself.
+watchEdits({ isUnsaved: () => [...leftOut.values()].some(isUnsaved) });
 
 const withLeftOut = (stored?: LocalJob[] | null): LocalJob[] => {
     const jobs = (stored || []).map(job => {

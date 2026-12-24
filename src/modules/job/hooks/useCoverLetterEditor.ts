@@ -4,6 +4,7 @@ import type { SavedJob, ResumeProfile, JobAnalysis, TargetJob, CoverLetterCritiq
 import { Logger } from '../../../utils/logger';
 import { Storage } from '../../../services/storageService';
 import { JobStorage } from '../../../services/storage/jobStorage';
+import { watchEdits } from '../../../services/storage/unsavedEdits';
 import type { UserTier } from '../../../types/app';
 import { buildJobCandidateContext, deriveCoverLetterSignals, formatParsedJobContext, generateCoverLetter, generateCoverLetterWithQuality } from '../../../services/geminiService';
 import { COVER_LETTER_PROMPTS } from '../../../prompts/coverLetter';
@@ -105,6 +106,10 @@ export const useCoverLetterEditor = ({
     const saveTypedRef = useRef(saveTyped);
     useEffect(() => { saveTypedRef.current = saveTyped; }, [saveTyped]);
     useEffect(() => () => { void saveTypedRef.current(); }, []);
+    useEffect(() => watchEdits({
+        isUnsaved: () => Object.keys(typedRef.current).length > 0,
+        beforeSignOut: { save: () => saveTypedRef.current(), what: 'your cover letter' },
+    }), []);
 
     // Sync with parent when job prop changes. Tidying the letter is for display only: saving it
     // from here would replace a newer letter without the user having edited anything.

@@ -71,3 +71,18 @@ it('saves only when something changed, and can be cleared', async () => {
     expect(profile.update).toHaveBeenCalledWith(null);
     expect(box().value).toBe('');
 });
+
+it('asks before leaving the page while a change is unsaved', async () => {
+    const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    await open();
+    expect(asks()).toBe(false);
+    profile.update.mockRejectedValueOnce(new Error('offline'));
+    type('Keep it short');
+    expect(asks()).toBe(true);
+    await leave();
+    expect(asks()).toBe(true);
+    await leave();
+    expect(asks()).toBe(false);
+    fireEvent.change(screen.getByPlaceholderText('e.g. Toronto'), { target: { value: 'Springfield' } });
+    expect(asks()).toBe(true);
+});

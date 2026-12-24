@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { authClient, getAccessToken } from '../lib/auth-client';
 import { Storage } from '../services/storageService';
 import { cancelSigningOut, clearBrowserData, isSomeoneElses, startSigningOut } from '../services/storage/browserData';
+import { leaveWithoutAsking } from '../services/storage/unsavedEdits';
 import { getDeviceFingerprint } from '../utils/fingerprint';
 import { STORAGE_KEYS } from '../constants';
 import { LocalStorage } from '../utils/localStorage';
@@ -223,6 +224,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 return;
             }
             clearBrowserData();
+            leaveWithoutAsking();
             window.location.href = '/';
         } finally {
             isSigningOut.current = false;

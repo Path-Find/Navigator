@@ -1,5 +1,6 @@
 import { STORAGE_KEYS } from '../../constants';
 import { LocalStorage } from '../../utils/localStorage';
+import { leaveWithoutAsking } from './unsavedEdits';
 
 /** Whose data this browser holds. Kept after signing out, for anything that isn't cleared then. */
 const OWNER = 'jobfit_data_owner';
@@ -54,6 +55,7 @@ export const isSomeoneElses = (userId: string): boolean => {
         // Again on the way back in, in case something was still being written.
         if (otherOwner) startSigningOut();
         reloading = true;
+        leaveWithoutAsking();
         window.location.reload();
         return true;
     }

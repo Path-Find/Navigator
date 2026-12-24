@@ -41,6 +41,8 @@ class Boundary extends React.Component<{ children: React.ReactNode }> {
     render() { return this.state.failed ? <p>failed</p> : this.props.children; }
 }
 const open = () => render(<ResumeProvider><Boundary><Editor /></Boundary></ResumeProvider>, { onRecoverableError: () => undefined });
+/** Whether the browser would ask before leaving the page. */
+const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 describe('resume autosave', () => {
@@ -97,6 +99,24 @@ describe('resume autosave', () => {
         await wait(100);
         unmount();
         expect(storage.saveResumes).toHaveBeenCalledOnce();
+    });
+
+    it('asks before leaving the page only until the edit is saved', async () => {
+        storage.getResumes.mockResolvedValue([primary]);
+        open();
+        await wait(0);
+        expect(asks()).toBe(false);
+        let finish = () => {};
+        storage.saveResumes.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+        act(() => screen.getByText('edit').click());
+        expect(asks()).toBe(true);
+        await wait(1000);
+        expect(asks()).toBe(true);
+        act(() => screen.getByText('delete').click());
+        await wait(1000);
+        expect(asks()).toBe(true);
+        await act(async () => { finish(); });
+        expect(asks()).toBe(false);
     });
 
     it('is saved before signing out, whether just typed, being saved or failed before', async () => {

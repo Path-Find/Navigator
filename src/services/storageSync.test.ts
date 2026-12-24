@@ -55,7 +55,7 @@ it('saves edits that are only on screen first, and says so when they could not b
     session.mockResolvedValue({ data: { session: null } });
     let unsaved = true;
     const save = vi.fn();
-    const stop = watchEdits({ isUnsaved: () => unsaved, save, what: 'your resume' });
+    const stop = watchEdits({ isUnsaved: () => unsaved, beforeSignOut: { save, what: 'your resume' } });
     expect(await Storage.sendUnsaved()).toEqual({ what: 'your resume', isJob: false, signedIn: false, onlyOnScreen: true });
     save.mockImplementation(async () => { unsaved = false; });
     expect(await Storage.sendUnsaved()).toMatchObject({ what: 'Planner at Example Works' });
