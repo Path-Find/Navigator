@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Printed your own bullets in Claude's resume PDFs when the tailored ones are damaged**: the app already did.
 - **Kept the Resume tab working when a tailored summary comes back wrong**: a reply with no usable text is refused with a message, and a job that already stored one shows your original summary.
 - **Kept your cover letter when its review or a rewrite fails**: the finished letter was thrown away. It's now saved, with a review only if there is one for it.
 - **Found AI bans that older scores missed**: a job scored when only the start of its posting was checked now shows the warning without scoring it again, in the app and through Claude.

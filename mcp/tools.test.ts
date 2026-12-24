@@ -943,6 +943,14 @@ describe('application PDFs', () => {
         expect(letterDocument.props).toMatchObject({ roleTitle: 'Transit Planner', companyName: 'Metro', recipientName: 'Dana Smith', content: expect.stringContaining('I plan routes.') });
     });
 
+    it("prints an entry's own bullets where the tailored ones are damaged", async () => {
+        const id = await ready();
+        await query(`UPDATE jobs SET analysis = jsonb_set(analysis, '{tailored}', $2::jsonb) WHERE id = $1`,
+            [id, JSON.stringify({ summary: { text: 'Planner' }, bullets: { 'work-1': { bullets: ['Lost'] } } })]);
+        await call('save_application_pdfs', { id, folder, files: 'resume' });
+        expect(renderPdfs.mock.calls[0][0][0]).toMatchObject({ props: { blocks: [{ id: 'sum', bullets: ['Planner'] }, { id: 'work-1', bullets: ['Mapped bus routes with GIS'] }] } });
+    });
+
     it('keeps an existing file unless told to replace it, and replaces a link instead of following it', async () => {
         const id = await ready();
         const file = path.join(folder, 'Sam-Lee-Resume-Metro-Transit-Planner.pdf');

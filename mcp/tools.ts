@@ -36,6 +36,7 @@ import {
     formatJourneyContext,
     formatVerifiedSkills,
 } from '../src/services/candidateProfileContext';
+import { toSafeJob } from '../src/services/storage/safeRecords';
 import { fromCloudAnalysis } from '../src/services/storage/tailoredText';
 import { getBestResume, getTailoredBlocks } from '../src/modules/job/utils/jobUtils';
 import { canonicalSkillKey, canonicalSkillName } from '../src/modules/skills/skillUtils';
@@ -43,7 +44,7 @@ import { getCourseCompletionStatus, type Course, type Semester } from '../src/mo
 import { newestFirst } from '../src/modules/grad/utils/gpaUtils';
 import { comparable, termKey } from '../src/modules/grad/utils/termKey';
 import { isCurrentEntry } from '../src/modules/resume/utils/currentEntry';
-import type { CustomSkill, DistilledJob, ExperienceBlock, FormAnswer, JobAnalysis, JobQuestion, ResumeProfile, SavedJob, Transcript } from '../src/types';
+import type { CustomSkill, DistilledJob, ExperienceBlock, FormAnswer, JobAnalysis, JobQuestion, ResumeProfile, Transcript } from '../src/types';
 import { pdfFileName, refuseExisting, resolveOutputFolder, writePdf } from './pdfFiles';
 import type { PdfDocument, RenderPdfs } from './renderPdf';
 
@@ -1405,10 +1406,10 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                 if (!name) throw new Error('Navigator has no name to print at the top. Add it in Settings first.');
 
                 // Everything below mirrors what ResumeTab and CoverLetterEditor print.
-                const job: SavedJob = {
+                const job = toSafeJob({
                     id: row.id, company: row.company ?? '', position: row.job_title || 'Untitled Role', description: '', resumeId: row.resume_id ?? '',
                     dateAdded: new Date(row.date_added).getTime(), ...fromCloudAnalysis(row.analysis),
-                };
+                });
                 const resume = getBestResume(resumes, job.analysis);
                 if (!resume) throw new Error('Navigator has no resume yet. Add one in the app first.');
                 const email = resume.contact?.email
