@@ -111,6 +111,8 @@ export const PlansOnboardingStep: React.FC<PlansOnboardingStepProps> = ({
                     password,
                     options: {
                         data: {
+                            // The only field the sign-in library keeps as the account's name.
+                            displayName: applicationName?.trim(),
                             full_name: applicationName?.trim(),
                             first_name: firstName,
                             last_name: lastName,

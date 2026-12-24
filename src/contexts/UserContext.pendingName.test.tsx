@@ -18,7 +18,8 @@ vi.mock('../lib/auth-client', () => ({
 }));
 
 const KEY = 'pending_user_meta';
-const session = (id: string, name?: string) => ({ user: { id, email: `${id}@example.com`, user_metadata: { full_name: name } } });
+// The sign-in library gives an account's name back as `displayName`.
+const session = (id: string, name?: string) => ({ user: { id, email: `${id}@example.com`, user_metadata: { displayName: name } } });
 const reload = vi.fn();
 let account: { full_name: string | null };
 let patches: unknown[];

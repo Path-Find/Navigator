@@ -144,9 +144,8 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 // Admins always have access to NextGen; the profile flag remains
                 // available for non-admin rollout/testing until it is retired.
                 setIsNextGenEnabled(profileData.is_admin || profileData.next_gen_enabled || false);
-                const metadataName = typeof currentUser.user_metadata?.full_name === 'string'
-                    ? currentUser.user_metadata.full_name.trim()
-                    : '';
+                const { full_name, displayName } = currentUser.user_metadata ?? {};
+                const metadataName = [full_name, displayName].find(name => typeof name === 'string' && name.trim())?.trim();
                 const resolvedFullName = profileData.full_name || metadataName || pendingName || getPendingName();
                 setFullName(resolvedFullName);
                 if (profileData.full_name) clearPendingProfile();
