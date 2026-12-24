@@ -3,6 +3,8 @@ import { Search } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useResumeContext } from '../resume/context/ResumeContext';
+import { useUser } from '../../contexts/UserContext';
+import { useToast } from '../../contexts/ToastContext';
 import { PlansOnboardingStep } from './PlansOnboardingStep';
 import type { ExperienceBlock } from '../resume/types';
 import { ROUTES, STORAGE_KEYS } from '../../constants';
@@ -58,6 +60,8 @@ export const OnboardingPage: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const { resumes, handleImportResume, isParsingResume } = useResumeContext();
+    const { updateProfile } = useUser();
+    const { showError } = useToast();
 
     const [parsingSnapshot, setParsingSnapshot] = useState<{ skills: number, roles: number, education: boolean } | null>(null);
 
@@ -180,20 +184,13 @@ export const OnboardingPage: React.FC = () => {
         LocalStorage.set(STORAGE_KEYS.USER_JOURNEY, primaryJourney);
         sessionStorage.setItem('pending_user_meta', JSON.stringify(userData));
 
-        // Try to update the profile if user exists (though they likely don't yet)
+        // Signed out, this only remembers the journey.
+        const fullName = applicationName.trim();
         try {
-            const { authClient, getAccessToken } = await import('../../lib/auth-client');
-            const { data: { user } } = await authClient.getUser();
-            const token = await getAccessToken();
-            if (user && token) {
-                await fetch('/api/profile', {
-                    method: 'PATCH',
-                    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ journey: primaryJourney }),
-                });
-            }
+            await updateProfile({ journey: primaryJourney, ...(fullName ? { full_name: fullName } : {}) });
         } catch {
-            // Ignore auth errors here
+            // Leaving the page clears messages, so this waits until the home page is up.
+            setTimeout(() => showError('Failed to save name.'), 500);
         }
 
         // Navigate to Home (clear saved onboarding state so it won't restore on next visit)

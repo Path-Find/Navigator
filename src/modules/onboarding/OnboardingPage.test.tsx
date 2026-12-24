@@ -1,43 +1,40 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const importResume = vi.hoisted(() => vi.fn());
-// The same objects on every render, as in the app: new ones would set off its effects again.
-const { resumes, searchParams } = vi.hoisted(() => ({ resumes: [], searchParams: new URLSearchParams() }));
-vi.mock('react-router', () => ({ useNavigate: () => vi.fn(), useSearchParams: () => [searchParams] }));
-vi.mock('../resume/context/ResumeContext', () => ({
-    useResumeContext: () => ({ resumes, handleImportResume: importResume, isParsingResume: false }),
-}));
+const mocks = vi.hoisted(() => ({ updateProfile: vi.fn(), navigate: vi.fn(), showError: vi.fn() }));
+vi.mock('react-router', () => ({ useNavigate: () => mocks.navigate, useSearchParams: () => [params] }));
+vi.mock('../resume/context/ResumeContext', () => ({ useResumeContext: () => ({ resumes: [] }) }));
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ updateProfile: mocks.updateProfile }) }));
+vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({ showError: mocks.showError }) }));
+vi.mock('../../lib/auth-client', () => ({ authClient: { getUser: async () => ({ data: { user: null } }) }, getAccessToken: async () => null }));
 vi.mock('./PlansOnboardingStep', () => ({ PlansOnboardingStep: () => null }));
-type StepProps = { handleNext: () => void; toggleJourney: (id: string) => void; handleFileUpload: (file: File) => void };
-vi.mock('./components/JourneyStep', () => ({ JourneyStep: ({ toggleJourney, handleNext }: StepProps) => <><button onClick={() => toggleJourney('exploring')}>choose</button><button onClick={handleNext}>next</button></> }));
-vi.mock('./components/NameStep', () => ({ NameStep: ({ handleNext }: StepProps) => <button onClick={handleNext}>next</button> }));
-vi.mock('./components/PrivacyStep', () => ({ PrivacyStep: ({ handleNext }: StepProps) => <button onClick={handleNext}>next</button> }));
-vi.mock('./components/ResumeUploadStep', () => ({ ResumeUploadStep: ({ handleFileUpload }: StepProps) => <button onClick={() => handleFileUpload(new File(['x'], 'cv.pdf'))}>upload</button> }));
-vi.mock('./components/ProfileProcessingStep', () => ({ ProfileProcessingStep: () => <p>processing</p> }));
-vi.mock('./components/FinalLaunchStep', () => ({ FinalLaunchStep: () => <p>ready</p> }));
-vi.mock('framer-motion', async original => ({ ...await original<object>(), AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock('../../utils/localStorage', () => ({
+    LocalStorage: { get: () => JSON.stringify({ applicationName: ' Sam Lee ', selectedJourneys: ['student'] }), set: vi.fn(), remove: vi.fn() },
+}));
+const params = new URLSearchParams('success=true');
 
 import { OnboardingPage } from './OnboardingPage';
 
-const reachUpload = () => {
+beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers({ shouldAdvanceTime: true }); });
+afterEach(() => { vi.useRealTimers(); });
+
+const finish = async () => {
     render(<OnboardingPage />);
-    fireEvent.click(screen.getByText('choose'));
-    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByText('next'));
-};
-const upload = (worked: boolean) => {
-    importResume.mockResolvedValue(worked);
-    return act(async () => { fireEvent.click(screen.getByText('upload')); });
+    await act(async () => { fireEvent.click(await screen.findByText('Launch Navigator')); });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
 };
 
-beforeEach(() => { localStorage.clear(); vi.useFakeTimers(); return () => { vi.useRealTimers(); }; });
+it('saves the name and journey to the account', async () => {
+    mocks.updateProfile.mockResolvedValue(undefined);
+    await finish();
+    expect(mocks.updateProfile).toHaveBeenCalledWith({ journey: 'student', full_name: 'Sam Lee' });
+    expect(mocks.navigate).toHaveBeenCalled();
+    expect(mocks.showError).not.toHaveBeenCalled();
+});
 
-it('returns to the upload step when the resume could not be imported', async () => {
-    reachUpload();
-    await upload(false);
-    expect(screen.getByText('upload')).toBeInTheDocument();
-    await upload(true);
-    expect(screen.getByText('processing')).toBeInTheDocument();
-    act(() => { vi.advanceTimersByTime(2500); });
-    expect(screen.getByText('ready')).toBeInTheDocument();
+it('says so on the home page when the name could not be saved', async () => {
+    mocks.updateProfile.mockRejectedValue(new Error('offline'));
+    await finish();
+    expect(mocks.navigate).toHaveBeenCalled();
+    expect(mocks.showError).toHaveBeenCalledWith('Failed to save name.');
 });

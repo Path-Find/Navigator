@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Saved the name you give while setting up**: if you were already signed in, it was dropped.
 - **"I'll write it myself" now gives you somewhere to write**: on a job that bans AI, it only offered to generate a letter. It opens an empty editor.
 - **Opened jobs marked applied that were never analyzed**: they stayed on the loading screen forever. They now open without starting an analysis.
 - **Wrote letters, summaries and tailored bullets from the posting itself when a job has no analysis details**: for a damaged or not yet scored job, the AI got little more than the title and company.
