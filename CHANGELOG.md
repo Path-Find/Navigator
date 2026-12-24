@@ -34,7 +34,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Opened jobs marked applied that were never analyzed**: they stayed on the loading screen forever. They now open without starting an analysis.
 - **Wrote letters, summaries and tailored bullets from the posting itself when a job has no analysis details**: for a damaged or not yet scored job, the AI got little more than the title and company.
 - **Dropping a new transcript over a saved one now opens the review**: it was read by AI and then nothing appeared. If the file can't be read, it says so.
-- **Let credits be cleared and retyped when you review a transcript**: the box could hold something that isn't a number. Left empty, it now counts as no credits.
+- **Let credits be cleared and retyped when you review a transcript**: typing ".5" turned into 5.
 - **Left 0-credit courses out of the GPA calculator**: each one counted as half a credit.
 - **Stopped printing "User" on a cover letter when your account has no name**: it was in the header, and signed the letter if you hadn't.
 - **Waited for your skills before scoring a job**: opening one while they were still loading could score it without them. If they can't load, the job is still scored.
