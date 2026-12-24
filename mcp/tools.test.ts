@@ -741,6 +741,145 @@ describe('matching requirements to proof', () => {
         }
     });
 
+    describe('adding a story to a scored job', () => {
+        const prove = (id: string, requirement: string, strength: string, extra: object = { text: 'Presented to a board' }) =>
+            call('save_stories', { jobId: id, stories: [{ ...extra, proves: [{ requirement, strength }] }] });
+        const match = async (id: string, requirement: string) => (await stored(id)).matches.find((item: { requirement: string }) => item.requirement === requirement);
+        const link = (id: string) => ({ type: 'story', id });
+        const entry = { type: 'entry', id: 'work-1' };
+        const scored = async (matches = matching({})) => {
+            const { job: { id } } = await save();
+            await score(id, matches);
+            return id;
+        };
+
+        it('uses it at once, closes the question, and reopens it when the story is forgotten', async () => {
+            const id = await scored();
+            const result = await prove(id, ` ${council.toUpperCase()} `, 'partial');
+            const [{ id: story }] = result.saved;
+            expect(result.saved[0]).not.toHaveProperty('proves');
+            expect(result.note).toContain('score has not changed');
+            expect((await call('get_job', { id })).score).toBe(72);
+            const asked = (list: { requirement: string }[]) => list.map(item => item.requirement);
+            expect(asked(result.openQuestions).sort()).toEqual([routes, gate].sort());
+            expect(await match(id, council)).toEqual({ requirement: council, strength: 'partial', proof: [link(story)] });
+            for (const brief of await briefs(id)) {
+                expect(brief).toContain(`- [required, partial] ${council}\n  - Story 1: Presented to a board`);
+                expect(brief).not.toContain(`(requirement: ${council})`);
+                expect(brief).toContain(`(requirement: ${gate})`);
+                expect(brief).toContain('`proves`');
+            }
+            expect((await call('get_form_answers')).answers).toEqual([]);
+            const { openQuestions } = await call('save_form_answers', { jobId: id, answers: [{ question: 'Licence?', answer: 'Yes', settles: [gate] }] });
+            expect(asked(openQuestions)).toEqual([routes]);
+
+            await call('forget', { id: story });
+            for (const brief of await briefs(id)) expect(brief).toContain(`(requirement: ${council})`);
+        });
+
+        it('keeps asking about a must-have, even with proof', async () => {
+            const id = await scored();
+            expect((await prove(id, gate, 'strong')).openQuestions).toContainEqual(expect.objectContaining({ requirement: gate }));
+            // Read again by the app with other wording, it can no longer be told from an ordinary one.
+            await query("UPDATE jobs SET analysis = jsonb_set(analysis, '{distilledJob,requirements}', '[]')");
+            for (const brief of await briefs(id)) expect(brief).toContain(`(requirement: ${gate})`);
+        });
+
+        it('goes first only when it is stronger, and never lowers a match', async () => {
+            const id = await scored(matching({ [council]: [entry] }, 'partial'));
+            const add = async (strength: string) => (await prove(id, council, strength, { text: strength })).saved[0].id;
+            const partial = await add('partial');
+            expect(await match(id, council)).toMatchObject({ strength: 'partial', proof: [entry, link(partial)] });
+            const strong = await add('strong');
+            expect(await match(id, council)).toMatchObject({ strength: 'strong', proof: [link(strong), entry, link(partial)] });
+            const again = await add('strong');
+            await prove(id, council, 'partial', { id: strong });
+            expect(await match(id, council)).toMatchObject({ strength: 'strong', proof: [link(strong), entry, link(partial), link(again)] });
+        });
+
+        it('takes a saved story by ID, without changing it, and moves it up when it proves more', async () => {
+            const story = await tell('Presented to a board', { result: 'They agreed' });
+            const before = (await call('get_profile')).resumes[0].candidateProfile;
+            const id = await scored(matching({ [council]: [entry, link(story)] }, 'partial'));
+            await prove(id, council, 'strong', { id: story });
+            expect(await match(id, council)).toMatchObject({ strength: 'strong', proof: [link(story), entry] });
+            expect((await call('get_profile')).resumes[0].candidateProfile).toEqual(before);
+        });
+
+        it('puts the stronger of two new stories first, and forgets the strength of deleted proof', async () => {
+            const old = await tell('Old');
+            const id = await scored(matching({ [council]: [link(old)] }));
+            await call('forget', { id: old });
+            const { saved } = await call('save_stories', { jobId: id, stories: ['partial', 'partial'].map(strength => ({ text: strength, proves: [{ requirement: council, strength }] })) });
+            expect(await match(id, council)).toEqual({ requirement: council, strength: 'partial', proof: saved.map((item: { id: string }) => link(item.id)) });
+            const next = await call('save_stories', { jobId: id, stories: ['partial', 'strong'].map(strength => ({ text: strength, proves: [{ requirement: routes, strength }] })) });
+            expect((await match(id, routes)).proof).toEqual([link(next.saved[1].id), link(next.saved[0].id)]);
+        });
+
+        it('answers a question about a required skill that had no match', async () => {
+            const { job: { id } } = await save();
+            const question = { requirement: 'Excel', question: 'Excel?' };
+            expect((await score(id, matching({}), { job: { ...job, requiredSkills: [{ name: 'Excel', level: 'expert' }] }, questions: [question] })).openQuestions).toContainEqual(question);
+            expect((await prove(id, 'excel', 'strong')).openQuestions).not.toContainEqual(question);
+            expect(await match(id, 'Excel')).toMatchObject({ strength: 'strong' });
+        });
+
+        it('saves nothing when the job or a requirement is wrong', async () => {
+            const id = await scored();
+            const { job: { id: old } } = await save({ company: 'Old Metro' });
+            await score(old);
+            const before = [await query('SELECT content FROM resumes'), await stored(id), await stored(old)];
+            await expect(prove(old, council, 'strong')).rejects.toThrow('Score it first');
+            await expect(prove('44444444-4444-4444-8444-444444444444', council, 'strong')).rejects.toThrow('No job with that ID');
+            await expect(prove(id, 'Forklift', 'strong')).rejects.toThrow('no requirement: Forklift');
+            await expect(prove(id, council, 'none')).rejects.toThrow();
+            await expect(call('save_stories', { stories: [{ text: 'x', proves: [{ requirement: council, strength: 'strong' }] }] })).rejects.toThrow('Pass jobId');
+            await expect(call('save_stories', { jobId: id, stories: [{ text: 'x' }] })).rejects.toThrow('Pass `proves`');
+            expect([await query('SELECT content FROM resumes'), await stored(id), await stored(old)]).toEqual(before);
+            for (const text of [await call('prepare_resume', { id: old }), await call('start_interview', { jobId: old })]) expect(text).not.toContain('`proves`');
+        });
+
+        it('keeps both of two stories saved at once', async () => {
+            const id = await scored();
+            const saves = await Promise.all(['One', 'Two', 'Three'].map(text => prove(id, council, 'partial', { text })));
+            const ids = saves.map(item => item.saved[0].id).sort();
+            expect((await match(id, council)).proof.map((item: { id: string }) => item.id).sort()).toEqual(ids);
+            expect((await call('get_profile')).resumes[0].candidateProfile.stories).toHaveLength(3);
+        });
+
+        /** Saves a story with this happening just before the write. */
+        const interrupted = (id: string, requirement: string, meanwhile: () => Promise<unknown>, times = 1) => {
+            let left = times;
+            const slow = createTools(async (text, params) => {
+                if (text.includes("'{matches}'") && left-- > 0) await meanwhile();
+                return query(text, params);
+            }, renderPdfs);
+            return slow.save_stories.run({ jobId: id, stories: [{ text: 'Presented to a board', proves: [{ requirement, strength: 'strong' }] }] });
+        };
+
+        it('keeps a score and note saved at the same moment', async () => {
+            const id = await scored();
+            await interrupted(id, council, async () => {
+                await query(`UPDATE jobs SET analysis = analysis || '{"contextNotes": "Met the manager"}' WHERE id = $1`, [id]);
+                await score(id, matching({ [routes]: [entry] }), { result: { ...result, compatibilityScore: 90 } });
+            });
+            expect(await stored(id)).toMatchObject({ compatibilityScore: 90, contextNotes: 'Met the manager' });
+            expect(await match(id, routes)).toMatchObject({ strength: 'strong', proof: [entry] });
+            expect(await match(id, council)).toMatchObject({ strength: 'strong', proof: [{ type: 'story' }] });
+            expect((await call('get_profile')).resumes[0].candidateProfile.stories).toHaveLength(1);
+        });
+
+        it('saves neither when the job no longer asks for it, is deleted, or keeps changing', async () => {
+            const id = await scored();
+            const stories = async () => (await call('get_profile')).resumes[0].candidateProfile?.stories ?? [];
+            await expect(interrupted(id, council, () => score(id, [none(gate)], { job: parsed }))).rejects.toThrow('no requirement');
+            let turn = 0;
+            await expect(interrupted(id, gate, () => score(id, [turn++ % 2 ? none(gate) : { requirement: gate, strength: 'partial', proof: [entry] }], { job: parsed }), 9)).rejects.toThrow('Nothing was saved');
+            await expect(interrupted(id, gate, () => query('DELETE FROM jobs WHERE id = $1', [id]))).rejects.toThrow('No job with that ID');
+            expect(await stories()).toEqual([]);
+        });
+    });
+
     it('works when saved stories are damaged', async () => {
         const stories = [null, { id: 's', text: 'Mapped stops' }];
         await query('UPDATE resumes SET content = $1', [JSON.stringify({ ...resume, candidateProfile: { stories } })]);
@@ -780,7 +919,7 @@ describe('matching requirements to proof', () => {
             { requirement: routes, strength: 'partial', proof: [{ type: 'story', id }] }, none(council), none(french), none(gate),
         ]);
         const focus = async () => (await call('start_interview', { jobId: planner })).split('FOCUS ON THIS JOB')[1].split('The posting is')[0];
-        expect(await focus()).toContain(`in this order:\n- ${routes} (partly shown by Story [${id}])\n- ${council} (no proof yet)\n- ${french} (no proof yet)\nAfter saving new stories, score the job again`);
+        expect(await focus()).toContain(`in this order:\n- ${routes} (partly shown by Story [${id}])\n- ${council} (no proof yet)\n- ${french} (no proof yet)\nWhen you save a story, pass jobId ${planner}`);
         expect(await focus()).not.toContain(gate);
         await call('save_form_answers', { jobId: planner, answers: [{ question: 'Reports?', answer: 'NOMARKER', settles: [council] }] });
         expect(await focus()).not.toContain(council);
