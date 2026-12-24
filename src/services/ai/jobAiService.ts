@@ -11,7 +11,7 @@ import type {
 import { AI_MODELS, AI_TEMPERATURE, AGENT_LOOP, CURRENT_JOB_ANALYSIS_VERSION, USER_TIERS } from "../../constants";
 import { JOB_ANALYSIS_PROMPTS, COVER_LETTER_PROMPTS, COVER_LETTER_STYLE_METADATA } from "../../prompts/index";
 import { BucketStorage } from "../storage/bucketStorage";
-import { toSafeAnalysis } from '../storage/safeRecords';
+import { toSafeAnalysis, toSafeReview } from '../storage/safeRecords';
 import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import { formatCandidateProfileContext } from '../candidateProfileContext';
 import { stringifyFocusedResume } from './coverLetterContext';
@@ -264,7 +264,7 @@ export const critiqueCoverLetter = async (
         const model = await getModel({ task: 'analysis', generationConfig: { responseMimeType: "application/json" }, feature: 'cover_letter' });
         const response = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
         metadata.token_usage = response.response.usageMetadata;
-        return JSON.parse(cleanJsonOutput(response.response.text()));
+        return toSafeReview({ feedback: [], strengths: [], hallucinationAlerts: [], ...JSON.parse(cleanJsonOutput(response.response.text())) });
     }, { event_type: 'critique', prompt, model: 'dynamic', job_id: jobId });
 };
 

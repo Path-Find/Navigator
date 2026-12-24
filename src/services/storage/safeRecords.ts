@@ -1,4 +1,4 @@
-import type { CandidateProfileContext, DistilledJob, JobAnalysis, ResumeProfile, SavedJob, Transcript } from '../../types';
+import type { CandidateProfileContext, CoverLetterCritique, DistilledJob, JobAnalysis, ResumeProfile, SavedJob, Transcript } from '../../types';
 import { text, toTextList } from './blockUtils';
 
 /**
@@ -22,9 +22,13 @@ const ANALYSIS_LISTS: readonly (keyof JobAnalysis)[] = [
     'strengths', 'weaknesses', 'tailoringInstructions', 'resumeTailoringInstructions',
     'coverLetterTailoringInstructions', 'recommendedBlockIds', 'selectedAcademicEvidence',
 ];
+const REVIEW_LISTS: readonly (keyof CoverLetterCritique)[] = ['feedback', 'strengths', 'hallucinationAlerts'];
 const POSTING_TEXTS: readonly (keyof DistilledJob)[] = [
     'location', 'salaryRange', 'referenceCode', 'canonicalTitle', 'aiBanReason', 'recipientName', 'recipientTitle',
 ];
+
+/** A letter review. One with no feedback list is still a review. */
+export const toSafeReview = <T>(review: T): T => isObject(review) ? { ...review, ...present(review, REVIEW_LISTS, texts) } : review;
 
 /** The score is left alone: a job without one is scored again as soon as it is opened. */
 export const toSafeAnalysis = (analysis: unknown, job?: Pick<SavedJob, 'position' | 'company'>): JobAnalysis => {
@@ -48,9 +52,10 @@ export const toSafeAnalysis = (analysis: unknown, job?: Pick<SavedJob, 'position
     };
 };
 
-export const toSafeJob = (job: SavedJob): SavedJob => !job.analysis && !job.tailoredResumes ? job : {
+export const toSafeJob = (job: SavedJob): SavedJob => !job.analysis && !job.tailoredResumes && !job.coverLetterCritique ? job : {
     ...job,
     ...(job.analysis && { analysis: toSafeAnalysis(job.analysis, job) }),
+    ...(job.coverLetterCritique && { coverLetterCritique: toSafeReview(job.coverLetterCritique) }),
     // Without a usable list, the entry's own bullets are shown.
     ...(job.tailoredResumes && {
         tailoredResumes: Object.fromEntries(Object.entries(job.tailoredResumes).map(([id, bullets]) => [id, toTextList(bullets)] as const).filter(([, bullets]) => bullets.length > 0)),

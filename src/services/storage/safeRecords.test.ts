@@ -43,6 +43,13 @@ describe('complete records', () => {
 });
 
 describe('damaged records', () => {
+    it('have the lists in a letter review made safe to show', () => {
+        const job = { id: '1', coverLetterCritique: { decision: 'Strong', feedback: 'Name the role' } } as unknown as SavedJob;
+        expect(toSafeJob(job).coverLetterCritique).toEqual({ decision: 'Strong', feedback: ['Name the role'] });
+        const old = { ...job, coverLetterCritique: 'Good letter' };
+        expect(toSafeJob(old)).toEqual(old);
+    });
+
     it('show the original bullets where a tailored entry is not a list', () => {
         const job = { id: '1', tailoredResumes: { b1: { bullets: ['Lost'] }, b2: 'Text', b3: [], b4: ['Planned routes', null] } } as unknown as SavedJob;
         expect(toSafeJob(job).tailoredResumes).toEqual({ b4: ['Planned routes'] });
