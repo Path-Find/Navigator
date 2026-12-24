@@ -60,7 +60,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         let mounted = true;
         setIsLoading(true);
         hasLoadedRef.current = false;
-        Storage.getResumes().then(loadedResumes => {
+        Storage.getResumes(Boolean(user)).then(loadedResumes => {
             if (mounted) {
                 hasLoadedRef.current = true;
                 syncedRef.current = loadedResumes;

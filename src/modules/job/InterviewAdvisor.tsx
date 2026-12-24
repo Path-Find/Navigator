@@ -156,24 +156,22 @@ export const InterviewAdvisor: React.FC = () => {
         if (!question || !response?.trim() || !primaryResume) return;
 
         const existingStories = primaryResume.candidateProfile?.stories || [];
-        if (!existingStories.some(story => story.text.trim().toLowerCase() === response.trim().toLowerCase())) {
-            const story = createCandidateStory(
-                response,
-                'general_interview',
-                [question.category, 'behavioral'],
-                question.question
-            );
-            const isSaved = await handleUpdateResume({
-                ...primaryResume,
-                candidateProfile: {
-                    signals: [],
-                    ...primaryResume.candidateProfile,
-                    stories: [...existingStories, story],
-                },
-            });
-            if (!isSaved) return;
-        }
-        markStorySaved(questionId);
+        // A story whose save failed is still in the list, so it being there doesn't mean it is stored.
+        const isListed = existingStories.some(story => story.text.trim().toLowerCase() === response.trim().toLowerCase());
+        const isSaved = await handleUpdateResume(isListed ? primaryResume : {
+            ...primaryResume,
+            candidateProfile: {
+                signals: [],
+                ...primaryResume.candidateProfile,
+                stories: [...existingStories, createCandidateStory(
+                    response,
+                    'general_interview',
+                    [question.category, 'behavioral'],
+                    question.question
+                )],
+            },
+        });
+        if (isSaved) markStorySaved(questionId);
     };
 
     const handleSubmit = async () => {

@@ -8,6 +8,7 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock('./storageCore', async () => ({
     getUserId: vi.fn(),
+    invalidateUserIdCache: vi.fn(),
     areBlocksEqual: (await import('./blockUtils')).areBlocksEqual,
 }));
 vi.mock('../../lib/data-client', () => ({
@@ -22,6 +23,7 @@ vi.mock('../../lib/data-client', () => ({
 
 import { ResumeStorage } from './resumeStorage';
 import { getUserId } from './storageCore';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 
 const block = { id: 'b1', type: 'work' as const, title: 'Dev', organization: 'Acme', dateRange: '2020', bullets: ['Built things'], isVisible: true };
 const profile = (id: string, extra: Partial<ResumeProfile> = {}): ResumeProfile => ({ id, name: `Profile ${id}`, blocks: [block], ...extra });
@@ -55,15 +57,40 @@ describe('saveResumes', () => {
         expect(db.delete).not.toHaveBeenCalled();
     });
 
-    it('writes nothing when signed out', async () => {
+    it('throws and writes nothing when signed out', async () => {
         vi.mocked(getUserId).mockResolvedValue(undefined);
-        await ResumeStorage.saveResumes([profile('p1')]);
+        await expect(ResumeStorage.saveResumes([profile('p1')])).rejects.toThrow(ERROR_MESSAGES.SESSION_UNCONFIRMED);
         expect(db.upsert).not.toHaveBeenCalled();
     });
 
     it('throws when the write fails', async () => {
         db.upsert.mockResolvedValue({ error: new Error('denied') });
         await expect(ResumeStorage.saveResumes([profile('p1')])).rejects.toThrow('denied');
+    });
+});
+
+describe('a blank stand-in is never taken for the stored resume', () => {
+    const loaded = profile('primary', { blocks: [block, { ...block, id: 'b2', title: 'Chef' }] });
+    const edited = { ...loaded, blocks: [{ ...block, title: 'Lead' }, loaded.blocks[1]] };
+    const savedTitles = () => written()[0].blocks.map(b => b.title);
+
+    it('when the session drops between reading and writing', async () => {
+        stored(loaded);
+        vi.mocked(getUserId).mockResolvedValueOnce('user-1').mockResolvedValue(undefined);
+        await ResumeStorage.saveResumes([edited], [loaded]);
+        expect(savedTitles()).toEqual(['Lead', 'Chef']);
+    });
+
+    it('when the database has no resume', async () => {
+        await ResumeStorage.saveResumes([edited], [loaded]);
+        expect(savedTitles()).toEqual(['Lead', 'Chef']);
+    });
+
+    it('when importing without a session', async () => {
+        stored(loaded);
+        vi.mocked(getUserId).mockResolvedValue(undefined);
+        await expect(ResumeStorage.addResume(profile('new'))).rejects.toThrow(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+        expect(db.upsert).not.toHaveBeenCalled();
     });
 });
 

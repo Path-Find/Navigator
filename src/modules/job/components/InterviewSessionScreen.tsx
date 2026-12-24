@@ -113,8 +113,10 @@ export const InterviewSessionScreen = ({
     const selectedJob = jobs.find((job) => job.id === selectedJobId);
     const [starExample] = useState(() => STAR_EXAMPLES[Math.floor(Math.random() * STAR_EXAMPLES.length)]);
 
+    const [unsavedSuggestions, setUnsavedSuggestions] = useState<string[]>([]);
     const onBankSuggestion = React.useCallback(async (suggestion: ResumeSuggestionItem) => {
-        await handleBankSuggestion(suggestion, resumes, handleUpdateResume);
+        const isSaved = await handleBankSuggestion(suggestion, resumes, handleUpdateResume);
+        setUnsavedSuggestions(current => [...current.filter(text => text !== suggestion.suggestion), ...(isSaved ? [] : [suggestion.suggestion])]);
     }, [resumes, handleUpdateResume]);
 
     const reviewQuestions = React.useCallback(async () => {
@@ -324,7 +326,7 @@ export const InterviewSessionScreen = ({
                                     </div>
                                     <div className="space-y-1.5">
                                         {resp.analysis.resumeSuggestions.map((suggestion: ResumeSuggestionItem, sIdx: number) => {
-                                            const isBanked = resumes[0]?.suggestedUpdates?.some((u) => u.suggestion === suggestion.suggestion);
+                                            const isBanked = !unsavedSuggestions.includes(suggestion.suggestion) && resumes[0]?.suggestedUpdates?.some((u) => u.suggestion === suggestion.suggestion);
 
                                             return (
                                                 <div key={sIdx} className="rounded-lg p-2 bg-neutral-50/70 dark:bg-neutral-900/30 border border-neutral-100 dark:border-neutral-800/60 group/suggest">
@@ -394,7 +396,7 @@ export const InterviewSessionScreen = ({
         }
 
         return msgs;
-    }, [questions, currentQuestionIndex, responses, mode, resumes, copiedText, resumeSnippets, onBankSuggestion, onSaveStory, sessionType, selectedJobId, jobs, onJobSelected, isSessionLoading, isLoading, isLastQuestion, helpTopics, hasStartedInterview, showContinueChoice, starExample, showError]);
+    }, [questions, currentQuestionIndex, responses, mode, resumes, copiedText, resumeSnippets, onBankSuggestion, unsavedSuggestions, onSaveStory, sessionType, selectedJobId, jobs, onJobSelected, isSessionLoading, isLoading, isLastQuestion, helpTopics, hasStartedInterview, showContinueChoice, starExample, showError]);
 
     if (mode === 'session') {
         const isInitialJobSelection = sessionType === 'tailored' && !selectedJobId;

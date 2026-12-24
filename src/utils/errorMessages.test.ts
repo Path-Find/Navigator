@@ -27,3 +27,11 @@ it('explains a timeout and copes with an unusable error', () => {
     expect(getUserFriendlyError({ code: 'x' })).toBe(ERROR_MESSAGES.UNKNOWN_ERROR);
     expect(getUserFriendlyError(undefined)).toBe(ERROR_MESSAGES.UNKNOWN_ERROR);
 });
+
+it.each([
+    'Failed to fetch resumes: AuthRequiredError: Authentication required. A valid token is needed to access the resource.',
+    'Proxy Error: Authentication required. Please sign in again.',
+    ERROR_MESSAGES.SESSION_UNCONFIRMED,
+])('asks for a sign-in when there was no session: %s', message => {
+    expect(getUserFriendlyError(message)).toBe(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+});

@@ -38,6 +38,8 @@ export const CandidateProfileInterview: React.FC<CandidateProfileInterviewProps>
     const [isBlocked, setIsBlocked] = useState(false);
     const [isAccessChecking, setIsAccessChecking] = useState(true);
     const [reviewedInsightKeys, setReviewedInsightKeys] = useState<CandidateProfileInsightSuggestion['key'][]>([]);
+    // A choice whose save failed is still in the resume on screen, so ask again.
+    const [unsavedInsightKeys, setUnsavedInsightKeys] = useState<CandidateProfileInsightSuggestion['key'][]>([]);
     const [isSavingReview, setIsSavingReview] = useState(false);
 
     const close = onClose || (() => navigate(ROUTES.INTERVIEWS));
@@ -46,9 +48,10 @@ export const CandidateProfileInterview: React.FC<CandidateProfileInterviewProps>
     const sourceVersion = getCandidateProfileSourceVersion(primaryResume);
     const reviewItems = useMemo(() => deriveCandidateProfileInsights(primaryResume).filter(insight => {
         if (reviewedInsightKeys.includes(insight.key)) return false;
+        if (unsavedInsightKeys.includes(insight.key)) return true;
         const savedInsight = primaryResume?.candidateProfile?.insights?.find(existing => existing.key === insight.key);
         return !savedInsight || savedInsight.sourceVersion !== sourceVersion;
-    }), [primaryResume, reviewedInsightKeys, sourceVersion]);
+    }), [primaryResume, reviewedInsightKeys, unsavedInsightKeys, sourceVersion]);
     const reviewItem = reviewItems[0];
     const reviewReason = reviewItem?.key === 'current_education'
         ? 'The dates look current or ongoing.'
@@ -126,7 +129,10 @@ export const CandidateProfileInterview: React.FC<CandidateProfileInterviewProps>
                         completedAt: context?.completedAt,
                     },
                 });
-                if (!isSaved) return;
+                if (!isSaved) {
+                    setUnsavedInsightKeys(current => [...current, reviewItem.key]);
+                    return;
+                }
             }
             setReviewedInsightKeys(current => [...current, reviewItem.key]);
         } catch (err: unknown) {

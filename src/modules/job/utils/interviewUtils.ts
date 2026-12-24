@@ -27,14 +27,17 @@ export const computeSnippets = (resumes: ResumeProfile[]) => {
     });
 };
 
+/** Resolves to false when the suggestion could not be saved. */
 export const handleBankSuggestion = async (
     suggestion: { type: BankSuggestionType; suggestion: string; impact: string },
     resumes: ResumeProfile[],
     handleUpdateResume: (resume: ResumeProfile) => Promise<boolean>
-) => {
-    if (resumes.length === 0) return;
+): Promise<boolean> => {
+    if (resumes.length === 0) return false;
 
     const primaryResume = resumes[0];
+    // Still listed after a failed save, so send it again instead of adding it twice.
+    if (primaryResume.suggestedUpdates?.some(item => item.suggestion === suggestion.suggestion)) return handleUpdateResume(primaryResume);
     const newSuggestion = {
         id: crypto.randomUUID(),
         type: suggestion.type,
@@ -52,5 +55,5 @@ export const handleBankSuggestion = async (
         ]
     };
 
-    await handleUpdateResume(updatedResume);
+    return handleUpdateResume(updatedResume);
 };

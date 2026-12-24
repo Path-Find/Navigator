@@ -1,6 +1,7 @@
 import { dataClient } from '../../lib/data-client';
-import { getUserId, areBlocksEqual } from './storageCore';
+import { getUserId, invalidateUserIdCache, areBlocksEqual } from './storageCore';
 import { withTimeout } from '../../utils/promiseUtils';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { ExperienceBlock, ResumeProfile } from '../../types';
 
 const DEFAULT_PROFILE: ResumeProfile = { id: 'primary', name: 'Primary Experience', blocks: [] };
@@ -68,64 +69,82 @@ const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?:
     return { ...next, candidateProfile: { signals: [], ...next.candidateProfile, facts, stories } };
 };
 
+/** Throws when there is no session, or it could not be read: a save must not look done then. */
+const requireUserId = async (): Promise<string> => {
+    let userId = await getUserId();
+    if (!userId) {
+        // A missing ID is remembered for a few seconds, which would also fail a retry right after signing in.
+        invalidateUserIdCache();
+        userId = await getUserId();
+    }
+    if (!userId) throw new Error(ERROR_MESSAGES.SESSION_UNCONFIRMED);
+    return userId;
+};
+
+/** The profiles in the database, or an empty list when there are none yet. */
+const readStored = async (userId: string): Promise<ResumeProfile[]> => {
+    const { data, error } = await dataClient
+        .from('resumes')
+        .select('profile_id, content')
+        .eq('user_id', userId)
+        .order('profile_id');
+
+    // Never answer a failed read with a blank profile: callers would save it
+    // back over the real one.
+    if (error) throw new Error(`Failed to fetch resumes: ${error.message}`);
+
+    return (data ?? []).map(row => {
+        const p = typeof row.content === 'string' ? JSON.parse(row.content) : row.content;
+        return p as ResumeProfile;
+    });
+};
+
+const write = async (userId: string, resumes: ResumeProfile[]) => {
+    const updatedAt = Date.now();
+    await Promise.all(resumes.map(resume => {
+        const profile = { ...resume, updatedAt };
+        return withTimeout(
+            dataClient.from('resumes').upsert(
+                {
+                    user_id: userId,
+                    profile_id: profile.id,
+                    name: profile.name || 'Default Profile',
+                    content: profile,
+                    updated_at: new Date().toISOString(),
+                },
+                { onConflict: 'user_id,profile_id' }
+            )
+        ).then(({ error }) => { if (error) throw error; });
+    }));
+};
+
 export const ResumeStorage = {
-    async getResumes(): Promise<ResumeProfile[]> {
-        const userId = await getUserId();
-        if (!userId) return [{ ...DEFAULT_PROFILE }];
-
-        const { data, error } = await dataClient
-            .from('resumes')
-            .select('profile_id, content')
-            .eq('user_id', userId)
-            .order('profile_id');
-
-        // Never answer a failed read with a blank profile: callers would save it
-        // back over the real one.
-        if (error) throw new Error(`Failed to fetch resumes: ${error.message}`);
-
-        if (!data || data.length === 0) return [{ ...DEFAULT_PROFILE }];
-
-        return data.map(row => {
-            const p = typeof row.content === 'string' ? JSON.parse(row.content) : row.content;
-            return p as ResumeProfile;
-        });
+    /**
+     * Signed-out visitors get a blank profile. Pass `signedIn` when someone is signed in, so a
+     * session that can't be read throws instead of passing off the blank profile as theirs.
+     */
+    async getResumes(signedIn = false): Promise<ResumeProfile[]> {
+        const userId = signedIn ? await requireUserId() : await getUserId();
+        const stored = userId ? await readStored(userId) : [];
+        return stored.length > 0 ? stored : [{ ...DEFAULT_PROFILE }];
     },
 
     /**
      * Writes the given profiles. Profiles that are not in the list are left alone.
      * Pass the profiles as this tab last loaded or saved them to keep changes made elsewhere since then.
+     * Throws when nobody is signed in.
      */
     async saveResumes(resumes: ResumeProfile[], loaded: ResumeProfile[] = []) {
-        const userId = await getUserId();
-        if (!userId) return;
-
-        const now = Date.now();
-        const stored = loaded.length > 0 ? await this.getResumes() : [];
-        const updatedResumes = resumes.map(resume => ({
-            ...keepOutsideChanges(resume, loaded.find(r => r.id === resume.id), stored.find(r => r.id === resume.id)),
-            updatedAt: now,
-        }));
-
-        const upserts = updatedResumes.map(profile =>
-            withTimeout(
-                dataClient.from('resumes').upsert(
-                    {
-                        user_id: userId,
-                        profile_id: profile.id,
-                        name: profile.name || 'Default Profile',
-                        content: profile,
-                        updated_at: new Date().toISOString(),
-                    },
-                    { onConflict: 'user_id,profile_id' }
-                )
-            ).then(({ error }) => { if (error) throw error; })
-        );
-
-        await Promise.all(upserts);
+        const userId = await requireUserId();
+        const stored = loaded.length > 0 ? await readStored(userId) : [];
+        await write(userId, resumes.map(resume =>
+            keepOutsideChanges(resume, loaded.find(r => r.id === resume.id), stored.find(r => r.id === resume.id))
+        ));
     },
 
     async addResume(profile: ResumeProfile) {
-        const existing = await this.getResumes();
+        const userId = await requireUserId();
+        const existing = await readStored(userId);
         let updated: ResumeProfile[];
 
         const masterIsEmpty = existing.length === 0 || (existing.length === 1 && existing[0].blocks.length === 0);
@@ -159,7 +178,7 @@ export const ResumeStorage = {
             updated = [{ ...master, blocks: newBlocks, importRevision: (master.importRevision || 0) + 1 }, ...existing.slice(1)];
         }
 
-        await this.saveResumes(updated);
+        await write(userId, updated);
         return updated;
     }
 };
