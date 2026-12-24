@@ -186,10 +186,9 @@ export const useCoverLetterEditor = ({
                 instructions = [...instructions, "CRITIQUE_FIX"];
             }
 
-            // Inject fit level so the prompt can calibrate framing
-            const score = analysis.compatibilityScore ?? 0;
-            const fitNote = getFitNote(score);
-            finalContext = finalContext ? `${fitNote}\n${finalContext}` : fitNote;
+            // Inject fit level so the prompt can calibrate framing. An unscored job has none: 0 would mean a poor match.
+            const score = analysis.compatibilityScore ?? undefined;
+            if (score !== undefined) finalContext = [getFitNote(score), finalContext].filter(Boolean).join('\n');
 
             // Trajectory Context
             let trajectoryContext = '';

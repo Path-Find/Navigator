@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Stopped treating an unscored job as a poor match in its cover letter**: the AI was told the fit was 0 out of 100.
 - **Kept your cover letter when its review comes back incomplete**: a review with no feedback list made the whole letter fail.
 - **Kept the Resume tab working when tailoring comes back wrong**: a reply that wasn't a list of bullets crashed the tab every time that job was opened, and the error followed you to other tabs. It now says tailoring failed, and jobs it already happened to show your original bullets.
 - **Showed the right courses when you upload another transcript**: after cancelling a review, or dropping a second file over it, the first file's courses stayed and Save would have stored them. If two files are read at once, the last one counts, and one that can't be read over an open review now says so.

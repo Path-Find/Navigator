@@ -62,6 +62,24 @@ describe('useCoverLetterEditor', () => {
         expect(generateCoverLetter.mock.calls[0][0]).toBe('Plan');
     });
 
+    it.each([
+        ['nothing about fit for a job with no score', undefined, undefined],
+        ['nothing about fit when the score is stored as empty', null, undefined],
+        ['a real score of zero', 0, expect.stringContaining('Low (0/100)')],
+    ])('tells the writer %s', async (_name, compatibilityScore, note) => {
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        const scored = { ...analysis, compatibilityScore } as JobAnalysis;
+        for (const userTier of ['free', 'pro'] as const) {
+            const { result } = renderHook(() => useCoverLetterEditor({ job, analysis: scored, bestResume: resume, userTier, targetJobs, onJobUpdate }));
+            await act(async () => { await result.current.handleGenerateCoverLetter(); });
+        }
+        const [free, pro] = generateCoverLetter.mock.calls;
+        expect([free[3], pro[4]]).toEqual([note, note]);
+        // A score of 0 also asks for a letter that admits a poor match.
+        expect(pro[11]).toBe(compatibilityScore ?? undefined);
+        vi.restoreAllMocks();
+    });
+
     it('asks for a resume instead of writing a letter from an empty one', async () => {
         const { result } = renderHook(() => useCoverLetterEditor({ job, analysis, bestResume: { ...resume, blocks: [] }, userTier: 'free', targetJobs, onJobUpdate }));
         await act(async () => { await result.current.handleGenerateCoverLetter(); });
