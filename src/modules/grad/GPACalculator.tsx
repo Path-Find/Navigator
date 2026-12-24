@@ -18,12 +18,15 @@ export const GPACalculator: React.FC<GPACalculatorProps> = ({ transcript }) => {
         let totalCredits = 0;
         const allGradedCourses: { points: number; credits: number }[] = [];
 
+        // A transcript that lists no credits at all still gets a GPA, with every course counting the same.
+        const listsCredits = transcript.semesters.some(sem => sem.courses.some(c => c.credits > 0));
+
         newestFirst(transcript.semesters).forEach(sem => {
             sem.courses.forEach(c => {
                 const points = getGradePoint(c.grade || '', selectedScale);
-                const weight = c.credits || 0.5;
+                const weight = listsCredits ? c.credits || 0 : 0.5;
 
-                if (points !== null) {
+                if (points !== null && weight > 0) {
                     totalPoints += points * weight;
                     totalCredits += weight;
                     allGradedCourses.push({ points, credits: weight });

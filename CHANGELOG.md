@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Left 0-credit courses out of the GPA calculator**: each one counted as half a credit.
 - **Stopped printing "User" on a cover letter when your account has no name**: it was in the header, and signed the letter if you hadn't.
 - **Waited for your skills before scoring a job**: opening one while they were still loading could score it without them. If they can't load, the job is still scored.
 - **Stopped using AI on a job when you have no resume**: every visit ran another analysis that only said "Resume required", and a letter or summary could be written from nothing. Now you're asked for a resume, and the job is scored when you open it after adding one.
