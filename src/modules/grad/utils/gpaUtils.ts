@@ -91,7 +91,7 @@ export const getGradePoint = (grade: string | number, scaleKey: ScaleKey = 'OMSA
 
 const TERMS = ['fall', 'fw', 'summer', 'spring', 'winter'];
 const termOrder = ({ term, year }: Semester): number => {
-    const position = TERMS.findIndex(name => term.toLowerCase().includes(name));
+    const position = TERMS.findIndex(name => String(term ?? '').toLowerCase().includes(name));
     return (Number(year) || 0) * 10 + (position < 0 ? 0 : TERMS.length - position);
 };
 

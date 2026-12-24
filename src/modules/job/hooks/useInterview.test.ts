@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { analyzeAndFollowUp, generateGeneralBehavioralQuestions } from '../../../services/geminiService';
 import type { SavedJob } from '../types';
+import { toSafeJob } from '../../../services/storage/safeRecords';
 import { getInterviewJobContext, getInterviewResumes, useInterview } from './useInterview';
 import { MAX_AI_POSTING_LENGTH } from '../../../services/ai/jobContext';
 
@@ -22,6 +23,7 @@ describe('getInterviewJobContext', () => {
                 distilledJob: {
                     roleTitle: 'Planner',
                     companyName: 'Transit Co.',
+                    keySkills: ['GIS'],
                 },
             },
         } as any);
@@ -35,6 +37,11 @@ describe('getInterviewJobContext', () => {
 
         expect(getInterviewJobContext({ description: rawDescription } as any)).toBe(rawDescription);
         expect(getInterviewJobContext({ description: 'Plan routes. '.repeat(5000) } as unknown as SavedJob)).toHaveLength(MAX_AI_POSTING_LENGTH);
+    });
+
+    it('uses the raw description when the stored analysis has no job details', () => {
+        const job = toSafeJob({ description: 'RAW', position: 'Planner', company: 'Transit Co.', analysis: { compatibilityScore: 60 } } as any);
+        expect(getInterviewJobContext(job)).toBe('RAW');
     });
 
     it('passes only the best resume and recommended visible blocks to tailored interviews', () => {

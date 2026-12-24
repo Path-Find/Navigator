@@ -61,6 +61,57 @@ describe('getResumes', () => {
     });
 });
 
+describe('damaged profile details', () => {
+    const damagedStories = [null, { id: 's' }, { text: 'Led a team', tags: 'lead' }];
+    const damaged = () => profile('primary', {
+        formAnswers: [null, { id: 'f' }],
+        candidateProfile: { signals: null, facts: [null], stories: damagedStories, availability: { city: 'Springfield' }, education: { university: 'Example' } },
+    } as unknown as Partial<ResumeProfile>);
+
+    it('are safe to show, with nothing saved', async () => {
+        stored(damaged());
+        const [loaded] = await ResumeStorage.getResumes();
+        expect(loaded.formAnswers).toEqual([{ id: 'f', question: '', answer: '' }]);
+        expect(loaded.candidateProfile).toEqual({
+            signals: [], facts: [], stories: [{ id: 's', text: '', tags: [] }, { id: 'entry-2', text: 'Led a team', tags: ['lead'] }],
+            availability: { city: 'Springfield', relocation: 'depends', startTiming: 'flexible', workArrangements: [], employmentTypes: [] },
+            education: { university: 'Example', courses: [] },
+        });
+        expect(db.upsert).not.toHaveBeenCalled();
+    });
+
+    it('stay as stored when only the resume is edited', async () => {
+        stored(damaged());
+        const loaded = await ResumeStorage.getResumes();
+        await ResumeStorage.saveResumes([{ ...loaded[0], blocks: [{ ...block, title: 'Lead' }] }], loaded);
+        expect(written()[0]).toMatchObject({ blocks: [{ title: 'Lead' }], formAnswers: damaged().formAnswers, candidateProfile: damaged().candidateProfile });
+    });
+
+    it('keep the other entries when one is removed, twice in a row', async () => {
+        stored(damaged());
+        let loaded = await ResumeStorage.getResumes();
+        const remove = async (id: string) => {
+            const { candidateProfile } = loaded[0];
+            const next = [{ ...loaded[0], candidateProfile: { ...candidateProfile!, stories: candidateProfile!.stories.filter(story => story.id !== id) } }];
+            await ResumeStorage.saveResumes(next, loaded);
+            stored(written().at(-1)!);
+            loaded = next;
+        };
+        await remove('s');
+        expect(written()[0].candidateProfile?.stories).toMatchObject([{ text: 'Led a team' }]);
+        expect(written()[0].formAnswers).toEqual(damaged().formAnswers);
+        await remove('entry-2');
+        expect(written()[1].candidateProfile?.stories).toEqual([]);
+    });
+
+    it('are safe to show after an import, and stored as they were', async () => {
+        stored(damaged());
+        const [result] = await ResumeStorage.addResume(profile('new'));
+        expect(result.formAnswers).toEqual([{ id: 'f', question: '', answer: '' }]);
+        expect(written()[0].candidateProfile).toEqual(damaged().candidateProfile);
+    });
+});
+
 describe('saveResumes', () => {
     it('stamps and writes the given profile, and never deletes others', async () => {
         await ResumeStorage.saveResumes([profile('p1')]);

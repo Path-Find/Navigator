@@ -7,10 +7,13 @@ import { sameValue } from './jobMerge';
 interface Term { term: string; key: string; semester: Semester }
 interface Placed extends Term { course: Course }
 
+/** The stored copy can be damaged: a list can be missing, or have empty entries. */
+const items = <T>(list?: T[] | null): T[] => Array.isArray(list) ? list.filter(item => item && typeof item === 'object') : [];
+
 /** Each term with a key of its own, in case a term is listed twice. */
-const keyed = (semesters: Semester[] = []) => {
+const keyed = (semesters?: Semester[]) => {
     const seen = new Map<string, number>();
-    return semesters.map(semester => {
+    return items(semesters).map(semester => {
         const term = termKey(semester.term, semester.year);
         const count = seen.get(term) ?? 0;
         seen.set(term, count + 1);
@@ -19,7 +22,7 @@ const keyed = (semesters: Semester[] = []) => {
 };
 
 const place = (transcript: Transcript): Placed[] => keyed(transcript.semesters)
-    .flatMap(({ semester, term, key }) => (semester.courses ?? []).map(course => ({ course, term, semester, key })));
+    .flatMap(({ semester, term, key }) => items(semester.courses).map(course => ({ course, term, semester, key })));
 
 const sameTerm = (a: Placed, b: Placed) => a.term === b.term;
 const sameCode = (a: Placed, b: Placed) => comparable(a.course.code) === comparable(b.course.code);
@@ -157,7 +160,9 @@ export const mergeTranscript = (stored: Transcript, base: Transcript, next: Tran
             // A term deleted here stays only if something was added to it elsewhere.
             if (was && !now && courses.length === 0) return [];
             const term = was && now ? mergeFields(fields(semester), fields(was), fields(now)) : fields(semester);
-            return [{ ...term, courses: courses.map(slot => slot.course) } as Semester];
+            // Without a list to change, it stays as it is stored.
+            const isUntouched = courses.length === 0 && !Array.isArray(semester.courses);
+            return [{ ...term, courses: isUntouched ? semester.courses : courses.map(slot => slot.course) } as Semester];
         }),
     };
     // The app expects the newest term first.

@@ -7,6 +7,7 @@ import { mergeJob, sameValue } from './jobMerge';
 import { fromCloudAnalysis, toCloudAnalysis } from './tailoredText';
 import { jobSaved, jobSaveFailed } from './saveFailures';
 import { watchEdits } from './unsavedEdits';
+import { toSafeJob } from './safeRecords';
 import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { JobAnalysis, SavedJob } from '../../types';
 
@@ -26,6 +27,7 @@ const withoutBase = (job: LocalJob): SavedJob => {
 /**
  * Each job as the screens last got or saved it, so a save can tell what this tab changed.
  * Keyed by version too: a copy loaded later must not stand in for the one on screen.
+ * These have damaged fields filled in, like the screens' copies, so that never counts as an edit.
  */
 const lastSeen = new Map<string, SavedJob>();
 const versionKey = (job: SavedJob) => `${job.id}:${job.updatedAt}`;
@@ -314,7 +316,7 @@ export const JobStorage = {
                 console.warn("Exception during cloud job fetch:", err);
             }
         }
-        const loaded = jobs.map(withoutBase);
+        const loaded = jobs.map(job => toSafeJob(withoutBase(job)));
         loaded.forEach(job => lastSeen.set(versionKey(job), job));
         return loaded;
     },
@@ -338,7 +340,7 @@ export const JobStorage = {
      * finishes, so edits made in the meantime aren't replaced by an older copy.
      */
     async patchJob(job: SavedJob, change: (current: SavedJob) => Partial<SavedJob>): Promise<SavedJob> {
-        const current = withoutBase((await readLocal()).find(j => j.id === job.id) ?? job);
+        const current = toSafeJob(withoutBase((await readLocal()).find(j => j.id === job.id) ?? job));
         const patched = { ...current, ...change(current) };
         await JobStorage.updateJob(patched, current);
         return patched;
@@ -362,7 +364,10 @@ export const JobStorage = {
         const edit = (j: LocalJob): LocalJob => {
             if (j.id !== updatedJob.id) return j;
             // Local-only. A job that is also in the database keeps track of its edits even when the session can't be read.
-            if (!userId && !j._synced) return { ...updatedJob, updatedAt: Date.now() };
+            if (!userId && !j._synced) {
+                const analysis = before && sameValue(before.analysis, updatedJob.analysis) ? j.analysis : updatedJob.analysis;
+                return { ...updatedJob, analysis, updatedAt: Date.now() };
+            }
             const local = withoutBase(j);
             const merged = mergeJob(local, before ?? local, updatedJob);
             waiting = sameValue(merged, local) ? j : {

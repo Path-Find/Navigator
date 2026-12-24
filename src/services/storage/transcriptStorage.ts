@@ -4,6 +4,7 @@ import { STORAGE_KEYS } from '../../constants';
 import { OperationQueue, withTimeout } from '../../utils/promiseUtils';
 import { sameValue } from './jobMerge';
 import { mergeTranscript } from './transcriptMerge';
+import { toSafeTranscript } from './safeRecords';
 import type { Transcript } from '../../modules/grad/types';
 
 /**
@@ -18,6 +19,9 @@ const withoutBase = (transcript: LocalTranscript): Transcript => {
     delete rest._unsavedFrom;
     return rest;
 };
+
+/** For the screens. What is stored stays as it is. */
+const toShow = (transcript: LocalTranscript | null | undefined): Transcript | null => transcript ? toSafeTranscript(withoutBase(transcript)) : null;
 
 const NOTHING: Transcript = { id: '', semesters: [], dateUploaded: 0 };
 
@@ -128,14 +132,12 @@ export const TranscriptStorage = {
     async getTranscript(): Promise<Transcript | null> {
         const userId = await getUserId();
         if (!userId) {
-            const local = await readCache();
-            return local ? withoutBase(local) : null;
+            return toShow(await readCache());
         }
 
-        return cloudQueue.enqueue(() => sync(userId)).catch(async err => {
+        return cloudQueue.enqueue(() => sync(userId)).then(toShow, async err => {
             console.error('[TranscriptStorage] Sync failed:', err);
-            const kept = await readCache();
-            return kept ? withoutBase(kept) : null;
+            return toShow(await readCache());
         });
     },
 
@@ -156,10 +158,10 @@ export const TranscriptStorage = {
                 _unsavedFrom: current?._unsavedFrom ?? cached ?? loaded ?? NOTHING,
             };
         });
-        const saved = withoutBase(local!);
+        const saved = toSafeTranscript(withoutBase(local!));
 
         const userId = await getUserId();
         if (!userId) return saved;
-        return await cloudQueue.enqueue(() => push(userId, !loaded)) ?? saved;
+        return toShow(await cloudQueue.enqueue(() => push(userId, !loaded))) ?? saved;
     }
 };

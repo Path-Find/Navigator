@@ -269,4 +269,57 @@ describe('transcript storage', () => {
         await TranscriptStorage.saveTranscript(start(), start());
         expect(list(stored())).toEqual(['Winter 2025: GEOG 200', 'Fall 2024: GEOG 100, MATH 100, PLAN 300']);
     });
+
+    describe('with damaged terms or courses', () => {
+        const damaged = () => ({
+            ...start(), id: null, extra: 'kept', semesters: [
+                null,
+                { term: 'Winter', year: 2025 },
+                { term: null, year: null, courses: null },
+                { term: 'Fall', year: 2024, courses: [null, { code: 'GEOG 100', title: null, grade: 85, credits: '3', extra: 'kept' }, course('MATH 100')] },
+            ],
+        }) as unknown as Transcript;
+
+        it('shows them without changing what is stored', async () => {
+            db.row!.content = damaged();
+            const tab = await load();
+            expect(tab.semesters).toMatchObject([
+                { term: 'Winter', year: 2025, courses: [] },
+                { term: '', courses: [] },
+                { term: 'Fall', courses: [{ code: 'GEOG 100', title: '', grade: '85', credits: 3 }, course('MATH 100')] },
+            ]);
+            await load();
+            expect(db.writes).toBe(0);
+            expect(stored()).toEqual(damaged());
+        });
+
+        it.each([null, undefined, 'text'])('shows no terms when the list is %j', async semesters => {
+            db.row!.content = { ...start(), semesters };
+            expect((await load()).semesters).toEqual([]);
+            expect(db.writes).toBe(0);
+        });
+
+        it('saves an edit to one course and leaves the rest as stored', async () => {
+            db.row!.content = damaged();
+            const tab = await load();
+            const saved = await TranscriptStorage.saveTranscript(change(tab, d => { d.semesters[2].courses[1].grade = 'A'; }), tab);
+            expect(saved.semesters[0].courses).toEqual([]);
+            const [winter, unnamed, fall] = stored().semesters;
+            expect(winter).toEqual({ term: 'Winter', year: 2025 });
+            expect(unnamed).toEqual({ term: null, year: null, courses: null });
+            expect(fall.courses).toEqual([{ code: 'GEOG 100', title: null, grade: 85, credits: '3', extra: 'kept' }, course('MATH 100', { grade: 'A' })]);
+            expect(stored()).toMatchObject({ extra: 'kept' });
+        });
+
+        it('can add a term and a course', async () => {
+            db.row!.content = damaged();
+            const tab = await load();
+            await TranscriptStorage.saveTranscript(change(tab, d => {
+                d.semesters.unshift({ term: 'Summer', year: 2025, courses: [] });
+                d.semesters[1].courses.push(course('GEOG 200'));
+            }), tab);
+            expect(stored().semesters.find(s => s.term === 'Summer')).toMatchObject({ courses: [] });
+            expect(stored().semesters.find(s => s.term === 'Winter')?.courses).toEqual([course('GEOG 200')]);
+        });
+    });
 });

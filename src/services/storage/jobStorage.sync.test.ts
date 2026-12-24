@@ -316,3 +316,41 @@ it('never writes a status from Notion to the database', async () => {
     expect(db.writes[0]).not.toHaveProperty('status');
     expect(row().status).toBe('saved');
 });
+
+const damaged = { compatibilityScore: 60, analysisVersion: 1, strengths: 'SQL', weaknesses: null, unknown: { kept: true } };
+
+it('shows a job with damaged analysis without changing what is stored', async () => {
+    db.rows[0].analysis = structuredClone(damaged);
+    const before = structuredClone(db.rows[0]);
+    const job = await load();
+    expect(job.analysis).toMatchObject({
+        compatibilityScore: 60, strengths: ['SQL'], weaknesses: [],
+        distilledJob: { roleTitle: 'Planner', companyName: 'Metro', keySkills: [], coreResponsibilities: [] },
+    });
+    await JobStorage.getJobs();
+    await settle();
+    expect(db.writes).toEqual([]);
+    expect(db.rows[0]).toEqual(before);
+});
+
+it('keeps damaged analysis as it is stored when something else is edited', async () => {
+    db.rows[0].analysis = structuredClone(damaged);
+    const job = await load();
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    // What tailoring does: the patched job goes on screen, and is saved again from there.
+    const patched = await JobStorage.patchJob(job, () => ({ coverLetter: 'My letter' }));
+    expect(patched.analysis?.strengths).toEqual(['SQL']);
+    await JobStorage.updateJob(patched);
+    await settle();
+    expect(row()).toMatchObject({ status: 'applied', cover_letter: 'My letter', analysis: damaged });
+    expect(db.writes.some(write => 'analysis' in write)).toBe(false);
+});
+
+it('keeps damaged analysis as it is stored when edited while signed out', async () => {
+    db.user = undefined;
+    db.vault = [{ id: '9', company: 'Metro', position: 'Planner', description: 'Plan', resumeId: 'r', dateAdded: 1, updatedAt: 1, status: 'saved', analysis: damaged }];
+    const job = await load();
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    expect((db.vault as SavedJob[])[0]).toMatchObject({ status: 'applied' });
+    expect((db.vault as SavedJob[])[0].analysis).toEqual(damaged);
+});

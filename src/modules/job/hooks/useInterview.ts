@@ -34,10 +34,12 @@ const stringifyForInterview = (resumes: ResumeProfile[], skills: CustomSkill[] =
 
 /** Reuse parsed job facts for interview calls; raw text is only for legacy unanalyzed jobs. */
 export const getInterviewJobContext = (job: SavedJob): string => {
-    if (job.analysis?.distilledJob) {
+    const parsed = job.analysis?.distilledJob;
+    // A damaged analysis is filled in with only the title and company, which says less than the posting.
+    if (parsed && (parsed.keySkills?.length || parsed.coreResponsibilities?.length || parsed.requirements?.length)) {
         return formatParsedJobContext(
-            job.analysis.distilledJob,
-            job.analysis.selectedAcademicEvidence || []
+            parsed,
+            job.analysis?.selectedAcademicEvidence || []
         );
     }
     return job.description.slice(0, MAX_AI_POSTING_LENGTH);

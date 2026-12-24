@@ -2,6 +2,7 @@ import { dataClient } from '../../lib/data-client';
 import { getUserId, areBlocksEqual } from './storageCore';
 import { requireUserId } from './session';
 import { toSafeBlocks } from './blockUtils';
+import { toSafeProfile } from './safeRecords';
 import { withTimeout } from '../../utils/promiseUtils';
 import { sameValue } from './jobMerge';
 import type { CandidateProfileContext, ExperienceBlock, ResumeProfile } from '../../types';
@@ -63,7 +64,6 @@ const mergeFields = <T extends object>(tab: T, loaded: T, stored: T): T => Objec
 const mergeCandidateProfile = (
     tab: ResumeProfile['candidateProfile'], loaded: ResumeProfile['candidateProfile'], stored: ResumeProfile['candidateProfile']
 ): ResumeProfile['candidateProfile'] => {
-    if (sameValue(tab, loaded)) return stored;
     const merged = {
         ...mergeFields<Partial<CandidateProfileContext>>(tab ?? {}, loaded ?? {}, stored ?? {}),
         signals: mergeList(byKey, tab?.signals, loaded?.signals, stored?.signals),
@@ -82,16 +82,22 @@ const mergeCandidateProfile = (
  */
 const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?: ResumeProfile): ResumeProfile => {
     if (!loaded || !stored) return tab;
-    const answers = mergeList(byId, tab.formAnswers, loaded.formAnswers, stored.formAnswers);
-    const suggestions = mergeList(byId, tab.suggestedUpdates, loaded.suggestedUpdates, stored.suggestedUpdates);
+    // What this tab didn't touch is written back exactly as it is stored, even if it is damaged.
+    const isUntouched = (field: keyof ResumeProfile) => sameValue(tab[field], loaded[field]);
+    const safe = toSafeProfile(stored);
+    const answers = isUntouched('formAnswers') ? stored.formAnswers
+        : mergeList(byId, tab.formAnswers, loaded.formAnswers, safe.formAnswers);
+    const suggestions = isUntouched('suggestedUpdates') ? stored.suggestedUpdates
+        : mergeList(byId, tab.suggestedUpdates, loaded.suggestedUpdates, safe.suggestedUpdates);
     return {
         ...mergeFields(tab, loaded, stored),
         // Nothing in the app edits contact details, so the stored copy is always right.
         contact: stored.contact,
-        formAnswers: answers.length > 0 ? answers : undefined,
-        suggestedUpdates: suggestions.length > 0 ? suggestions : undefined,
+        formAnswers: answers?.length ? answers : undefined,
+        suggestedUpdates: suggestions?.length ? suggestions : undefined,
         blocks: mergeBlocks(tab, loaded, stored),
-        candidateProfile: mergeCandidateProfile(tab.candidateProfile, loaded.candidateProfile, stored.candidateProfile),
+        candidateProfile: isUntouched('candidateProfile') ? stored.candidateProfile
+            : mergeCandidateProfile(tab.candidateProfile, loaded.candidateProfile, safe.candidateProfile),
     };
 };
 
@@ -140,7 +146,7 @@ export const ResumeStorage = {
     async getResumes(signedIn = false): Promise<ResumeProfile[]> {
         const userId = signedIn ? await requireUserId() : await getUserId();
         const stored = userId ? await readStored(userId) : [];
-        return stored.length > 0 ? stored : [{ ...DEFAULT_PROFILE }];
+        return stored.length > 0 ? stored.map(toSafeProfile) : [{ ...DEFAULT_PROFILE }];
     },
 
     /**
@@ -193,6 +199,6 @@ export const ResumeStorage = {
         }
 
         await write(userId, updated);
-        return updated;
+        return updated.map(toSafeProfile);
     }
 };
