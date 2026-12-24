@@ -4,12 +4,14 @@ import { SettingsPage } from './SettingsPage';
 
 const mocks = vi.hoisted(() => ({
     user: { id: 'me', email: 'me@example.com' } as { id: string; email: string } | null,
+    fullName: '',
+    updateProfile: vi.fn(),
     showError: vi.fn(),
     signOut: vi.fn(),
 }));
 
 vi.mock('../../contexts/UserContext', () => ({
-    useUser: () => ({ user: mocks.user, userTier: 'free', fullName: '', updateProfile: vi.fn() }),
+    useUser: () => ({ user: mocks.user, userTier: 'free', fullName: mocks.fullName, updateProfile: mocks.updateProfile }),
 }));
 vi.mock('../job/context/JobContext', () => ({ useJobContext: () => ({ usageStats: null }) }));
 vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({ showInfo: vi.fn(), showError: mocks.showError }) }));
@@ -33,6 +35,7 @@ const type = (value: string) => fireEvent.change(screen.getByRole('textbox', { n
 beforeEach(() => {
     vi.clearAllMocks();
     mocks.user = { id: 'me', email: 'me@example.com' };
+    mocks.fullName = '';
     mocks.signOut.mockResolvedValue({ error: null });
     vi.stubGlobal('fetch', request);
     vi.stubGlobal('location', { href: '/settings' });
@@ -51,6 +54,45 @@ beforeEach(() => {
     store.set('NAVIGATOR_TRANSCRIPT_CACHE', 'aXY=:Y2lwaGVy');
     store.set('navigator_theme', 'dark');
     store.set('jobfit_vault_seed', 'seed-secret');
+});
+
+describe('the name box', () => {
+    const box = () => screen.getByPlaceholderText('Used to sign your cover letters');
+    const typeName = (value: string) => { fireEvent.change(box(), { target: { value } }); fireEvent.blur(box()); };
+
+    it('keeps what was typed when saving fails, and saves it on the next try', async () => {
+        mocks.fullName = 'Sam Lee';
+        const page = render(<SettingsPage />);
+        // Like the real one: shows the new name right away and puts the old one back when saving fails.
+        const show = (name: string) => { mocks.fullName = name; page.rerender(<SettingsPage />); };
+        mocks.updateProfile.mockImplementationOnce(async ({ full_name }) => {
+            show(full_name);
+            await Promise.resolve();
+            show('Sam Lee');
+            throw new Error('offline');
+        });
+        typeName('Sam Park');
+        await waitFor(() => expect(mocks.showError).toHaveBeenCalledWith('Failed to save name.'));
+        expect(box()).toHaveValue('Sam Park');
+
+        mocks.updateProfile.mockImplementationOnce(async ({ full_name }) => show(full_name));
+        fireEvent.blur(box());
+        await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledTimes(2));
+        expect(mocks.updateProfile).toHaveBeenLastCalledWith({ full_name: 'Sam Park' });
+        expect(box()).toHaveValue('Sam Park');
+    });
+
+    it('asks before leaving the page while the name is unsaved', async () => {
+        const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+        mocks.updateProfile.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+        render(<SettingsPage />);
+        expect(asks()).toBe(false);
+        typeName('Sam Park');
+        await waitFor(() => expect(mocks.showError).toHaveBeenCalled());
+        expect(asks()).toBe(true);
+        fireEvent.blur(box());
+        await waitFor(() => expect(asks()).toBe(false));
+    });
 });
 
 describe('account settings', () => {

@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept your name in the box when saving it fails**: it went back to the old one. What you typed stays, and saves when you try again.
 - **Let Claude see your notes when it writes a cover letter**: what you put in "Add Personal Context" on a job was only used by the app's own letters.
 - **Kept what you type at the end of a cover letter**: a P.S., your own closing or a line under your name was removed on saving, and so was the end of a letter with a line starting "Regards". They now stay, and print.
 - **Clearing a cover letter now leaves it empty**: "Sincerely" and your name were saved as the letter.

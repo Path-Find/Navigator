@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/Button';
 import { SharedPageLayout } from '../../components/common/SharedPageLayout';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useNavigate } from 'react-router';
+import { watchEdits } from '../../services/storage/unsavedEdits';
 import { exportMyData } from '../../services/accountService';
 import { DeleteAccountDialog } from './components/DeleteAccountDialog';
 
@@ -19,16 +20,33 @@ export const SettingsPage: React.FC = () => {
     const { showInfo, showError } = useToast();
     const navigate = useNavigate();
 
-    const [nameInput, setNameInput] = React.useState(fullName || '');
+    // What was typed, until it is saved.
+    const [nameDraft, setNameDraft] = React.useState<string | null>(null);
+    const nameRef = React.useRef({ draft: nameDraft, saved: fullName, updateProfile });
+    React.useEffect(() => { nameRef.current = { draft: nameDraft, saved: fullName, updateProfile }; });
+    const nameQueue = React.useRef(Promise.resolve());
 
-    React.useEffect(() => { setNameInput(fullName || ''); }, [fullName]);
+    // One at a time: a save that fails puts the old name back, which must not undo a later one.
+    const handleSaveName = React.useCallback(() => {
+        nameQueue.current = nameQueue.current.then(async () => {
+            const { draft, saved, updateProfile: update } = nameRef.current;
+            if (draft === null) return;
+            const trimmed = draft.trim();
+            try {
+                if (trimmed !== (saved || '')) await update({ full_name: trimmed });
+                setNameDraft(current => current === draft ? null : current);
+                if (nameRef.current.draft === draft) nameRef.current.draft = null;
+            } catch {
+                showError('Failed to save name.');
+            }
+        });
+        return nameQueue.current;
+    }, [showError]);
 
-    const handleSaveName = () => {
-        const trimmed = nameInput.trim();
-        if (trimmed !== (fullName || '')) {
-            updateProfile({ full_name: trimmed }).catch(() => showError('Failed to save name.'));
-        }
-    };
+    React.useEffect(() => watchEdits({
+        isUnsaved: () => nameRef.current.draft !== null,
+        beforeSignOut: { save: handleSaveName, what: 'your name' },
+    }), [handleSaveName]);
 
     const [isExporting, setIsExporting] = React.useState(false);
 
@@ -85,8 +103,8 @@ export const SettingsPage: React.FC = () => {
                                 <label className="text-[10px] font-bold text-neutral-400 mb-1">Full Name</label>
                                 <input
                                     type="text"
-                                    value={nameInput}
-                                    onChange={(e) => setNameInput(e.target.value)}
+                                    value={nameDraft ?? fullName ?? ''}
+                                    onChange={(e) => setNameDraft(e.target.value)}
                                     onBlur={handleSaveName}
                                     placeholder="Used to sign your cover letters"
                                     className="w-full bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm font-bold text-neutral-900 dark:text-white focus:ring-2 focus:ring-neutral-500/20 focus:border-neutral-500 outline-none transition-all mb-3"
