@@ -381,6 +381,55 @@ describe('asking about gaps', () => {
     });
 });
 
+describe('unfinished resume entries', () => {
+    const entry = (id: string, type: string, extra = {}) => ({ id, type, title: `Title ${id}`, organization: 'Example Org', dateRange: '2023', bullets: ['Did a thing'], isVisible: true, ...extra });
+    const keep = (...blocks: object[]) => query('UPDATE resumes SET content = $2 WHERE user_id = $1', [ME, JSON.stringify({ ...resume, blocks: [...resume.blocks, ...blocks] })]);
+    const unfinished = async (input = {}) => ((await call('start_interview', input) as string).split('UNFINISHED RESUME ENTRIES')[1] ?? '').split('\n\n')[0];
+
+    it('says what is missing, by type, without storing it', async () => {
+        const blocks = [
+            entry('a', 'work', { bullets: ['', ' - '] }),
+            entry('b', 'volunteer', { title: ' ', organization: '', dateRange: '', bullets: [] }),
+            entry('c', 'project', { organization: '', dateRange: '' }),
+            entry('d', 'project', { title: '', bullets: null }),
+            entry('e', 'work', { dateRange: '', start: '2023-04' }),
+            entry('f', 'education', { bullets: [], dateRange: '' }), entry('g', 'skill', { bullets: [] }), entry('h', 'other', { bullets: [] }),
+        ];
+        await keep(...blocks);
+        const missing = async () => Object.fromEntries((await call('get_profile')).resumes[0].blocks.flatMap((block: { id: string; missing?: string[] }) => block.missing ? [[block.id, block.missing]] : []));
+        expect(await missing()).toEqual({ a: ['bullets'], b: ['title', 'organization', 'dates', 'bullets'], d: ['title', 'bullets'] });
+
+        await call('save_resume_entries', { entries: [{ id: 'a', title: 'Shelver', missing: ['bullets'] }, { type: 'project', title: 'Map', missing: ['bullets'] }] });
+        const [{ content }] = await query('SELECT content FROM resumes WHERE user_id = $1', [ME]);
+        expect(JSON.stringify(content)).not.toContain('missing');
+        await call('save_resume_entries', { entries: [{ id: 'a', bullets: ['Shelved books'] }] });
+        expect(await missing()).not.toHaveProperty('a');
+    });
+
+    it('come up in the interview, hidden ones too, before the stories', async () => {
+        await keep(entry('a', 'work', { bullets: [''] }), entry('b', 'volunteer', { dateRange: '', isVisible: false }), entry('c', 'work', { title: 'HIDDENMARKER', isVisible: false }));
+        const section = await unfinished();
+        expect(section).toContain('- [a] work: Title a at Example Org (2023). Missing: bullets\n- [b] volunteer: Title b at Example Org. Missing: dates. Hidden');
+        expect(section).toMatch(/before the stories below.*save_resume_entries.*ask before showing it/);
+        const interview = await call('start_interview') as string;
+        expect(interview).not.toContain('HIDDENMARKER');
+        expect(interview).toContain('after the unfinished entries, ask about the ones');
+
+        const { job } = await save();
+        const withJob = await call('start_interview', { jobId: job.id }) as string;
+        expect(withJob.indexOf('FOCUS ON THIS JOB')).toBeLessThan(withJob.indexOf('UNFINISHED RESUME ENTRIES'));
+        expect(await unfinished({ jobId: job.id })).toContain('right after what the job asks for');
+    });
+
+    it('are left out when there are none, and hiding is only mentioned when one is hidden', async () => {
+        await keep(entry('c', 'work', { isVisible: false }));
+        expect(await unfinished()).toBe('');
+        expect(await call('start_interview')).toContain('ask first about the ones');
+        await keep(entry('a', 'work', { bullets: [] }));
+        expect(await unfinished()).not.toMatch(/hidden/i);
+    });
+});
+
 describe('exact dates', () => {
     const change = (entry: object) => call('save_resume_entries', { entries: [entry] });
     const block = async (id: string) => (await call('get_profile')).resumes[0].blocks.find((item: { id: string }) => item.id === id);
@@ -1194,7 +1243,7 @@ describe('learning what the user wants', () => {
             resume.blocks[0],
             { ...resume.blocks[1], dateRange: '2024 – 2025' },
             resume.blocks[2],
-            { id: expect.any(String), type: 'volunteer', title: 'Tutor', organization: 'Library', dateRange: '', bullets: ['Helped learners'], isVisible: true },
+            { id: expect.any(String), type: 'volunteer', title: 'Tutor', organization: 'Library', dateRange: '', bullets: ['Helped learners'], isVisible: true, missing: ['dates'] },
         ]);
         expect(profile.candidateProfile.facts).toHaveLength(1);
     });

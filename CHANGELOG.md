@@ -24,6 +24,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Told Claude when you've applied somewhere before**: opening a job or starting a letter lists your other applications to that employer and how they went.
 - **Let Claude tailor your resume to a job**: it picks and rewords entries for that posting, and your main resume stays as it is.
 - **Let Claude interview you**: talk or type as messily as you like, and it asks follow-up questions, then saves the stories you confirm.
+- **Had Claude help finish resume entries you left half done**: an interview now asks about jobs, volunteering and projects with no bullets, dates or other basics, including hidden ones, which stay hidden unless you say otherwise.
 - **Put your name and contact details on the resume PDF**: it started at the summary, so it couldn't be sent as is. Claude can set the phone, email and website.
 - **Download a tailored resume**: a job's Resume tab can now save its tailored version as a PDF. Before, the only download was your full main resume.
 - **Let Claude save your application PDFs**: it can put a job's tailored resume and cover letter in a folder you choose, ready to upload, and they match the app's own downloads.
