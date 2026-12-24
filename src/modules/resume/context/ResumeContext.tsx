@@ -160,9 +160,16 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             await save;
             return true;
         } catch (err) {
-            // Keep the edit on screen so it is not lost.
+            // Keep the edit on screen so it is not lost. Form answers go back to what is stored:
+            // their editor holds its own draft, and a delete must not look done.
             console.error("Failed to save resumes:", err);
-            showError("Failed to save resume changes");
+            setResumes(resumesRef.current.map(resume => {
+                const tried = changed.find(({ id }) => id === resume.id);
+                const synced = syncedRef.current.find(({ id }) => id === resume.id);
+                const failed = tried && synced && resume.formAnswers === tried.formAnswers && tried.formAnswers !== synced.formAnswers;
+                return failed ? { ...resume, formAnswers: synced.formAnswers } : resume;
+            }));
+            showError(getUserFriendlyError(err));
             return false;
         }
     }, [setResumes, showError]);

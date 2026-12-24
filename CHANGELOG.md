@@ -7,6 +7,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 ## [Unreleased]
 ### Added
 
+- **Saved form answers**: see, edit and delete the answers Claude saved, under Application Preferences.
 - **Let Claude correct your skills list**: it can add, fix or remove skills once you agree, and a removed one isn't brought back by a browser's saved copy.
 - **Let an open Claude chat pick up updates by itself**: new tools and settings arrive without reconnecting, and calls already running are neither lost nor repeated.
 - **Show application statuses from Notion**: for one account that tracks applications there, History, the job page and the Claude connection use its status and date applied, so nothing is copied by hand. Those statuses are changed in Notion.

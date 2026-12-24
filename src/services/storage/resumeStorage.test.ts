@@ -128,6 +128,30 @@ describe('changes made outside the open tab', () => {
         expect(written()[0]).toMatchObject({ formAnswers: [answer], blocks: [{ id: 'b1', start: '2020-01' }] });
     });
 
+    const answer = (id: string, text = id) => ({ id, question: `Question ${id}?`, answer: text });
+    const withAnswers = (...formAnswers: ReturnType<typeof answer>[]) => profile('p1', { formAnswers });
+    const savedAnswers = () => written()[0].formAnswers;
+
+    it('keeps a form answer edited here, and those Claude changed, added or removed meanwhile', async () => {
+        const loaded = withAnswers(answer('mine'), answer('theirs'), answer('forgotten'));
+        stored(withAnswers(answer('mine'), answer('theirs', 'Changed by Claude'), answer('added')));
+        await ResumeStorage.saveResumes([withAnswers(answer('mine', 'Edited here'), loaded.formAnswers![1], loaded.formAnswers![2])], [loaded]);
+        expect(savedAnswers()).toEqual([answer('mine', 'Edited here'), answer('theirs', 'Changed by Claude'), answer('added')]);
+    });
+
+    it('keeps a form answer deleted here, without undoing other changes to the list', async () => {
+        const loaded = withAnswers(answer('gone'), answer('kept'));
+        stored(withAnswers(answer('gone'), answer('kept'), answer('added')));
+        await ResumeStorage.saveResumes([withAnswers(loaded.formAnswers![1])], [loaded]);
+        expect(savedAnswers()).toEqual([answer('kept'), answer('added')]);
+    });
+
+    it('can delete the last form answer', async () => {
+        stored(withAnswers(answer('gone')));
+        await ResumeStorage.saveResumes([withAnswers()], [withAnswers(answer('gone'))]);
+        expect(savedAnswers()).toBeUndefined();
+    });
+
     it('keeps facts Claude added or removed when only the resume was edited', async () => {
         stored(withFacts('kept', 'added'));
         await ResumeStorage.saveResumes([{ ...withFacts('kept', 'forgotten'), blocks: [] }], [withFacts('kept', 'forgotten')]);

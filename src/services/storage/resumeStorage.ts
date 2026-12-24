@@ -46,13 +46,19 @@ const mergeList = <T extends { id: string }>(tab: T[] = [], loaded: T[] = [], st
 };
 
 /**
- * The profile can also change outside this tab: Claude edits resume entries,
- * facts and stories through the MCP server. Keep those changes when saving what this tab changed.
+ * The profile can also change outside this tab: Claude edits resume entries, facts, stories
+ * and form answers through the MCP server. Keep those changes when saving what this tab changed.
  */
 const keepOutsideChanges = (tab: ResumeProfile, loaded?: ResumeProfile, stored?: ResumeProfile): ResumeProfile => {
     if (!loaded || !stored) return tab;
-    // Nothing in the app edits contact details or form answers, so the stored copy is always right.
-    const next = { ...tab, contact: stored.contact, formAnswers: stored.formAnswers, blocks: mergeBlocks(tab, loaded, stored) };
+    const answers = mergeList(tab.formAnswers ?? [], loaded.formAnswers ?? [], stored.formAnswers ?? []);
+    const next = {
+        ...tab,
+        // Nothing in the app edits contact details, so the stored copy is always right.
+        contact: stored.contact,
+        formAnswers: answers.length > 0 ? answers : undefined,
+        blocks: mergeBlocks(tab, loaded, stored),
+    };
     if (JSON.stringify(next.candidateProfile) === JSON.stringify(loaded.candidateProfile)) {
         return { ...next, candidateProfile: stored.candidateProfile };
     }

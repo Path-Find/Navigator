@@ -157,7 +157,7 @@ export interface ResumeProfile {
     id: string;
     name: string;
     contact?: ResumeContact; // Set through the MCP; the app only reads it
-    formAnswers?: FormAnswer[]; // Set through the MCP; the app only keeps them
+    formAnswers?: FormAnswer[]; // Added through the MCP; the app can edit and delete them
     blocks: ExperienceBlock[];
     suggestedUpdates?: ResumeSuggestion[]; // New: Persistent bank of AI suggestions
     candidateProfile?: CandidateProfileContext; // Approved reusable context from profile/general interviews

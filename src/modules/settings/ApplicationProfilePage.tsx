@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { SharedPageLayout } from '../../components/common/SharedPageLayout';
 import { ROUTES } from '../../constants';
 import { CandidateProfileContextManager } from './components/CandidateProfileContextManager';
+import { FormAnswerList } from './components/FormAnswerList';
 import { NextGenCalibration } from './components/NextGenCalibration';
 import { useUser } from '../../contexts/UserContext';
 
@@ -50,6 +51,8 @@ export const ApplicationProfilePage: React.FC = () => {
             </div>
 
             <CandidateProfileContextManager />
+
+            <FormAnswerList />
 
             {isNextGenEnabled && (
                 <div className="mt-8">
