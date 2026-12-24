@@ -164,6 +164,8 @@ export const CandidateProfileContextManager: React.FC = () => {
                 setPreferencesDraft(current => current === draft ? null : current);
                 if (preferencesRef.current.draft === draft) preferencesRef.current.draft = null;
             } catch {
+                // Once the page is left, nothing else puts these back for the next try.
+                Object.assign(preferencesRef.current, { saved, updateProfile: update });
                 showError('Failed to save cover-letter preferences.');
             }
         });
@@ -174,6 +176,9 @@ export const CandidateProfileContextManager: React.FC = () => {
         isUnsaved: () => preferencesRef.current.draft !== null,
         beforeSignOut: { save: handleSaveCoverLetterPreferences, what: 'your cover-letter style' },
     }), [handleSaveCoverLetterPreferences]);
+
+    // Leaving the page would lose a draft that isn't saved, so try once more.
+    React.useEffect(() => () => { void handleSaveCoverLetterPreferences(); }, [handleSaveCoverLetterPreferences]);
 
     React.useEffect(() => watchEdits({ isUnsaved: () => availabilityEditedRef.current }), []);
 

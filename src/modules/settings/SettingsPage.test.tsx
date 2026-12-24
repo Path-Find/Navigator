@@ -82,6 +82,26 @@ describe('the name box', () => {
         expect(box()).toHaveValue('Sam Park');
     });
 
+    it.each(['before', 'after'])('tries again when the page is left %s the save fails', async (left) => {
+        mocks.fullName = 'Sam Lee';
+        const page = render(<SettingsPage />);
+        let fail: (reason: Error) => void = () => {};
+        mocks.updateProfile.mockImplementationOnce(async ({ full_name }) => {
+            // Like the real one: the new name shows right away.
+            mocks.fullName = full_name;
+            page.rerender(<SettingsPage />);
+            await new Promise((_, reject) => { fail = reject; });
+        }).mockResolvedValue(undefined);
+        typeName('Sam Park');
+        await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledOnce());
+        if (left === 'before') page.unmount();
+        fail(new Error('offline'));
+        await waitFor(() => expect(mocks.showError).toHaveBeenCalledWith('Failed to save name.'));
+        if (left === 'after') page.unmount();
+        await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledTimes(2));
+        expect(mocks.updateProfile).toHaveBeenLastCalledWith({ full_name: 'Sam Park' });
+    });
+
     it('asks before leaving the page while the name is unsaved', async () => {
         const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
         mocks.updateProfile.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);

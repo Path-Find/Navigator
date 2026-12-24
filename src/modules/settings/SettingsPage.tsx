@@ -37,6 +37,8 @@ export const SettingsPage: React.FC = () => {
                 setNameDraft(current => current === draft ? null : current);
                 if (nameRef.current.draft === draft) nameRef.current.draft = null;
             } catch {
+                // Once the page is left, nothing else puts these back for the next try.
+                Object.assign(nameRef.current, { saved, updateProfile: update });
                 showError('Failed to save name.');
             }
         });
@@ -47,6 +49,9 @@ export const SettingsPage: React.FC = () => {
         isUnsaved: () => nameRef.current.draft !== null,
         beforeSignOut: { save: handleSaveName, what: 'your name' },
     }), [handleSaveName]);
+
+    // Leaving the page would lose a draft that isn't saved, so try once more.
+    React.useEffect(() => () => { void handleSaveName(); }, [handleSaveName]);
 
     const [isExporting, setIsExporting] = React.useState(false);
 

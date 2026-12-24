@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Tried again to save your name or cover-letter style when you leave the page**: if saving had failed, moving to another page lost what you typed.
 - **Saved the name you give while setting up**: if you were already signed in, it was dropped.
 - **"I'll write it myself" now gives you somewhere to write**: on a job that bans AI, it only offered to generate a letter. It opens an empty editor.
 - **Opened jobs marked applied that were never analyzed**: they stayed on the loading screen forever. They now open without starting an analysis.

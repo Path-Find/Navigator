@@ -37,7 +37,8 @@ beforeEach(async () => {
     getTranscript.mockResolvedValue(null);
     profile.update.mockResolvedValue(undefined);
 });
-const open = () => act(async () => { render(<CandidateProfileContextManager />); });
+const openPage = () => act(async () => render(<CandidateProfileContextManager />));
+const open = openPage;
 
 it('keeps the cover-letter style on screen when saving it fails, and tries again', async () => {
     await open();
@@ -95,4 +96,30 @@ it("says when the transcript couldn't be loaded", async () => {
     getTranscript.mockRejectedValue(new Error('offline'));
     await open();
     expect(showError).toHaveBeenCalledWith(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
+});
+
+it('tries again when the page is left after a save failed', async () => {
+    const page = await openPage();
+    profile.update.mockRejectedValueOnce(new Error('offline'));
+    type('Keep it short');
+    await leave();
+    await act(async () => { page.unmount(); });
+    expect(profile.update.mock.calls).toEqual([['Keep it short'], ['Keep it short']]);
+});
+
+it('tries again when the save fails just after the page is left', async () => {
+    const page = await openPage();
+    let fail: (reason: Error) => void = () => {};
+    profile.update.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    type('Keep it short');
+    await leave();
+    await act(async () => { page.unmount(); });
+    await act(async () => { fail(new Error('offline')); });
+    expect(profile.update.mock.calls).toEqual([['Keep it short'], ['Keep it short']]);
+});
+
+it('saves nothing on leaving when nothing was typed', async () => {
+    const page = await openPage();
+    await act(async () => { page.unmount(); });
+    expect(profile.update).not.toHaveBeenCalled();
 });
