@@ -40,6 +40,9 @@ export const ERROR_MESSAGES = {
   JOB_NOT_SAVED: "Your job changes aren't saved to your account yet. They're kept in this browser: check your connection or sign in again, then reload the page.",
   JOB_NOT_KEPT: "Your job changes aren't saved, and this browser has no room to keep them. Leave this page open, check your connection, then change the job again.",
 
+  // Loading
+  RESUMES_NOT_LOADED: "Failed to load resumes. Please refresh.",
+
   // Generic errors
   UNKNOWN_ERROR: "Unable to complete request. Please refresh or try again.",
   SERVER_ERROR: "The system is currently busy. Please try again in a few moments.",

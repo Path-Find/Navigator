@@ -47,7 +47,8 @@ export const useJobAnalysis = (
     userSkills: CustomSkill[],
     onUpdateJob: (job: SavedJob) => void,
     showError: (msg: string) => void,
-    onAnalyzeJob?: (job: SavedJob) => Promise<SavedJob>
+    onAnalyzeJob?: (job: SavedJob) => Promise<SavedJob>,
+    resumesLoaded = true
 ) => {
     const isNextGen = useNextGen();
     const { user } = useUser();
@@ -126,6 +127,9 @@ export const useJobAnalysis = (
             return;
         }
 
+        // Without them the score would say there is no resume.
+        if (!resumesLoaded) return;
+
         if ((job.status === 'analyzing' || isHollow) && !hasStartedAnalysis.current) {
             hasStartedAnalysis.current = true;
             setTimeout(() => performAnalysis(), 0);
@@ -135,7 +139,7 @@ export const useJobAnalysis = (
             if (abortControllerRef.current) abortControllerRef.current.abort();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [job?.status, job?.analysis, performAnalysis, job?.id]);
+    }, [job?.status, job?.analysis, performAnalysis, job?.id, resumesLoaded]);
 
     return {
         analysisProgress,

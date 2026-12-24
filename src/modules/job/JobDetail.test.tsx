@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ job: undefined as unknown }));
+const state = vi.hoisted(() => ({ job: undefined as unknown, resumes: { resumes: [], isLoading: false, hasLoaded: true } }));
 vi.mock('./context/JobContext', () => ({ useJobContext: () => ({ activeJob: state.job, isLoading: !state.job }) }));
 vi.mock('./hooks/useJobAnalysis', () => ({ useJobAnalysis: () => ({ analysisProgress: null }) }));
 vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ userTier: 'pro' }) }));
@@ -9,9 +9,9 @@ vi.mock('../../contexts/GlobalUIContext', () => ({ useGlobalUI: () => ({ setView
 vi.mock('../../contexts/ModalContext', () => ({ useModal: () => ({ openModal: vi.fn() }) }));
 vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({}) }));
 vi.mock('../skills/context/SkillContext', () => ({ useSkillContext: () => ({ skills: [] }) }));
-vi.mock('../resume/context/ResumeContext', () => ({ useResumeContext: () => ({ resumes: [] }) }));
+vi.mock('../resume/context/ResumeContext', () => ({ useResumeContext: () => state.resumes }));
 vi.mock('../../services/storageService', () => ({ Storage: { getTargetJobs: () => new Promise(() => {}) } }));
-vi.mock('./components/JobProcessingState', () => ({ JobProcessingState: () => null }));
+vi.mock('./components/JobProcessingState', () => ({ JobProcessingState: ({ analysisProgress }: { analysisProgress: string | null }) => <p>{analysisProgress}</p> }));
 
 import { JobDetail } from './JobDetail';
 
@@ -27,4 +27,14 @@ it('fills in a failed job that loads late, lets you clear the text, and refreshe
     state.job = failed('2', 'Second posting');
     rerender(<JobDetail />);
     expect(screen.getByDisplayValue('Second posting')).toBeInTheDocument();
+});
+
+it("says a new job can't be scored when the resumes failed to load", () => {
+    state.job = { ...failed('3', 'Third posting'), status: 'analyzing' };
+    state.resumes = { resumes: [], isLoading: true, hasLoaded: false };
+    const { rerender } = render(<JobDetail />);
+    expect(screen.queryByText(/Failed to load resumes/)).not.toBeInTheDocument();
+    state.resumes = { resumes: [], isLoading: false, hasLoaded: false };
+    rerender(<JobDetail />);
+    expect(screen.getByText('Failed to load resumes. Please refresh.')).toBeInTheDocument();
 });

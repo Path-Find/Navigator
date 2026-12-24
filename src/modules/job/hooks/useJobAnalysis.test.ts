@@ -128,6 +128,20 @@ describe('useJobAnalysis', () => {
         expect(analyzeJobFit).not.toHaveBeenCalled();
     });
 
+    it('waits for the resumes before scoring, then scores once with them', async () => {
+        const job = makeJob('analyzing');
+        const onAnalyze = vi.fn().mockResolvedValue(job);
+        const { rerender } = renderHook(({ ready }) => useJobAnalysis(job, [], [], noopUpdate, noopError, onAnalyze, ready), { initialProps: { ready: false } });
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+        expect(onAnalyze).not.toHaveBeenCalled();
+
+        rerender({ ready: true });
+        rerender({ ready: true });
+        await waitFor(() => expect(onAnalyze).toHaveBeenCalled());
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+        expect(onAnalyze).toHaveBeenCalledOnce();
+    });
+
     it('auto-triggers analysis when job status is "analyzing"', async () => {
         vi.mocked(analyzeJobFit).mockResolvedValue(mockAnalysis as any);
         const job = makeJob('analyzing');

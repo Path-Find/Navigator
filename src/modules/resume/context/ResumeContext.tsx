@@ -1,4 +1,4 @@
-import { getUserFriendlyError } from '../../../utils/errorMessages';
+import { ERROR_MESSAGES, getUserFriendlyError } from '../../../utils/errorMessages';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import type { ResumeProfile } from '../../../types';
 import { Storage } from '../../../services/storageService';
@@ -13,6 +13,8 @@ interface ResumeContextType {
     isParsingResume: boolean;
     importError: string | null;
     isLoading: boolean;
+    /** False while loading and after a failed load, when an empty `resumes` doesn't mean there are none. */
+    hasLoaded: boolean;
 
     // Actions
     /** Resolves to false when the file could not be imported; the error is already shown. */
@@ -95,6 +97,9 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const [isParsingResume, setIsParsingResume] = useState(false);
     const [importError, setImportError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    // Whose resumes these are: right after signing in, they are still the signed-out ones.
+    const accountId = user?.id ?? null;
+    const [loadedFor, setLoadedFor] = useState<string | null>();
 
     // The latest read, so one that finishes late can't replace newer resumes.
     const loadIdRef = useRef(0);
@@ -104,13 +109,15 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         hasLoadedRef.current = true;
         syncedRef.current = stored;
         setResumes(stored);
+        setLoadedFor(accountId);
         setIsLoading(false);
-    }, [setResumes]);
+    }, [accountId, setResumes]);
 
     // Initial Load
     useEffect(() => {
         const loadId = ++loadIdRef.current;
         setIsLoading(true);
+        setLoadedFor(undefined);
         hasLoadedRef.current = false;
         const load: Promise<void> = Storage.getResumes(Boolean(user)).then(stored => {
             if (loadId === loadIdRef.current) adoptStored(stored);
@@ -118,7 +125,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             console.error("Failed to load resumes:", err);
             if (loadId === loadIdRef.current) {
                 setIsLoading(false);
-                showError("Failed to load resumes. Please refresh.");
+                showError(ERROR_MESSAGES.RESUMES_NOT_LOADED);
             }
         }).finally(() => {
             if (initialLoadRef.current === load) initialLoadRef.current = null;
@@ -143,7 +150,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             }).catch(err => {
                 // What is on screen stays, including any edit that still isn't saved.
                 console.error("Failed to refresh resumes:", err);
-                showError(unsavedIds().length > 0 ? getUserFriendlyError(err) : "Failed to load resumes. Please refresh.");
+                showError(unsavedIds().length > 0 ? getUserFriendlyError(err) : ERROR_MESSAGES.RESUMES_NOT_LOADED);
             });
         }
         // Also set when the account changed during the read above.
@@ -248,6 +255,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             isParsingResume,
             importError,
             isLoading,
+            hasLoaded: loadedFor === accountId,
             handleImportResume,
             handleUpdateResume,
             handleUpdateResumes,

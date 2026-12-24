@@ -1,4 +1,4 @@
-import { getUserFriendlyError } from '../../utils/errorMessages';
+import { ERROR_MESSAGES, getUserFriendlyError } from '../../utils/errorMessages';
 import React, { useState, useEffect } from 'react';
 import { Storage } from '../../services/storageService';
 import { useJobAnalysis } from './hooks/useJobAnalysis';
@@ -52,7 +52,7 @@ export const JobDetail: React.FC = () => {
     } = useJobContext();
     const { userTier } = useUser();
     const { skills: userSkills } = useSkillContext();
-    const { resumes } = useResumeContext();
+    const { resumes, isLoading: isLoadingResumes, hasLoaded: resumesLoaded } = useResumeContext();
     const { setView } = useGlobalUI();
     const { openModal } = useModal();
 
@@ -86,7 +86,8 @@ export const JobDetail: React.FC = () => {
         userSkills,
         onUpdateJob,
         showError,
-        (j) => handleAnalyzeJob(j, { resumes, skills: userSkills })
+        (j) => handleAnalyzeJob(j, { resumes, skills: userSkills }),
+        resumesLoaded
     );
 
     // If we have an active ID but the job isn't in the list yet, we're likely still loading from storage
@@ -150,7 +151,8 @@ export const JobDetail: React.FC = () => {
     };
 
     if (!job.analysis && job.status !== 'error') {
-        return <JobProcessingState job={job} analysisProgress={analysisProgress} onBack={onBack} />;
+        const resumesFailed = !resumesLoaded && !isLoadingResumes;
+        return <JobProcessingState job={job} analysisProgress={resumesFailed ? ERROR_MESSAGES.RESUMES_NOT_LOADED : analysisProgress} onBack={onBack} />;
     }
 
     if (job.status === 'error') {

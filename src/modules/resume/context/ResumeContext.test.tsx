@@ -7,7 +7,8 @@ vi.mock('../../../services/storageService', () => ({ Storage: storage }));
 vi.mock('../../../services/geminiService', () => ({ parseResumeFile: vi.fn() }));
 const toast = vi.hoisted(() => ({ showError: vi.fn() }));
 vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => toast }));
-vi.mock('../../../contexts/UserContext', () => ({ useUser: () => ({ user: { id: 'user-1' } }) }));
+const account = vi.hoisted(() => ({ user: null as { id: string } | null }));
+vi.mock('../../../contexts/UserContext', () => ({ useUser: () => account }));
 
 import { parseResumeFile } from '../../../services/geminiService';
 import { ResumeProvider, useResumeContext } from './ResumeContext';
@@ -23,6 +24,7 @@ const open = async () => {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    account.user = { id: 'user-1' };
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     storage.getResumes.mockResolvedValue([profile('loaded')]);
 });
@@ -61,4 +63,25 @@ it('reports whether an import worked, and refuses files the AI service cannot re
     expect(result.current.resumes[0].name).toBe('imported');
     vi.mocked(parseResumeFile).mockRejectedValue(new Error('offline'));
     expect(await upload('text/plain')).toBe(false);
+});
+
+it('counts resumes as loaded only for the account they came from, and not after a failed read', async () => {
+    account.user = null;
+    storage.getResumes.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline'));
+    const seen: [string | undefined, boolean][] = [];
+    const { result, rerender } = renderHook(() => {
+        const context = useResumeContext();
+        seen.push([account.user?.id, context.hasLoaded]);
+        return context;
+    }, { wrapper: ResumeProvider });
+    await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+
+    account.user = { id: 'user-1' };
+    rerender();
+    await waitFor(() => expect(toast.showError).toHaveBeenCalled());
+    expect(seen.filter(([id]) => id)).not.toContainEqual(['user-1', true]);
+
+    await act(() => result.current.refreshResumes());
+    expect(result.current.hasLoaded).toBe(true);
+    expect(result.current.resumes[0].name).toBe('loaded');
 });
