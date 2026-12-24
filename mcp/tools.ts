@@ -1336,7 +1336,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                         jobContext,
                         stringifyFocusedResume(focused),
                         analysis.coverLetterTailoringInstructions ?? analysis.tailoringInstructions ?? [],
-                        [getFitNote(analysis.compatibilityScore), notes].filter(Boolean).join('\n'),
+                        [getFitNote(analysis.compatibilityScore), analysis.contextNotes, notes].filter(Boolean).join('\n'),
                         undefined, undefined, undefined,
                         me.cover_letter_preferences ?? undefined,
                         deriveCoverLetterSignals(resume, analysis.distilledJob),

@@ -562,6 +562,7 @@ it("keeps the user's notes on a job through every save, and doesn't take them fo
     await call('save_score', { id, job: parsed, result, questions: [] });
     await call('react_to_job', { id, verdict: 'like' });
     await call('save_tailored_resume', { id, summary: 'Planner who maps.' });
+    expect(await call('prepare_cover_letter', { id, notes: 'Keep it short' })).toMatch(/Mention the move\s+Keep it short/);
     await call('save_cover_letter', { id, text: 'I plan routes.' });
     expect(await analysis()).toMatchObject({ compatibilityScore: 72, contextNotes: 'Mention the move' });
 });
