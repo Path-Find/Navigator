@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef, type Dispatch, type SetStateA
 import { useNavigate } from 'react-router';
 import type { SavedJob, AppState } from '../../../types';
 import { Storage } from '../../../services/storageService';
+import { onJobSaveFailed } from '../../../services/storage/saveFailures';
 import { analyzeJobFit } from '../../../services/geminiService';
 import { ScraperService } from '../../../services/scraperService';
 import type { UsageStats, UsageLimitResult } from '../../../services/usageLimits';
@@ -72,6 +73,10 @@ export const useJobManager = (): UseJobManagerReturn => {
 
     // Nudge Logic. It waits for Notion, so a job tracked there doesn't flash a reminder.
     const { nudgeJob, dismissNudge } = useApplicationNudge(jobs, isLoading || !notionSettled, notionApplications);
+
+    // Before loading, which also sends anything still waiting.
+    // Opening a page clears messages, and a new job's page opens as it is saved, so this waits for that.
+    useEffect(() => onJobSaveFailed(message => { setTimeout(() => showError(message), 500); }), [showError]);
 
     // Initial Load Path
     useEffect(() => {

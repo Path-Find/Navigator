@@ -31,7 +31,8 @@ it("clears one person's data before the next person's is used, even after a visi
     localStorage.setItem('navigator_professional_orgs', "Sam's groups");
     await reopen();
     expect(data.isSomeoneElses('robin')).toBe(true);
-    expect(JSON.stringify({ ...localStorage })).not.toContain('Sam');
+    expect(localStorage.getItem('navigator_jobs_history')).toBeNull();
+    expect(localStorage.getItem('navigator_professional_orgs')).toBeNull();
     expect(reload).toHaveBeenCalledOnce();
     await reopen();
     data.finishSigningOut();

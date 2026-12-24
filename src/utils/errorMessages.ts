@@ -32,14 +32,23 @@ export const ERROR_MESSAGES = {
   AUTH_WEAK_PASSWORD: "Password should be at least 6 characters.",
   AUTH_EMAIL_UNVERIFIED: "Please verify your email address first.",
   SESSION_UNCONFIRMED: "We couldn't confirm you're signed in, so that didn't go through. Check your connection or sign in again in another tab, then retry.",
+  SESSION_ENDED_UNSAVED: "Your session ended before some changes were saved to your account. Sign in again to save them.",
   SIGN_OUT_FAILED: "You're still signed in, because signing out didn't go through. Check your connection and try again.",
   AUTH_INVALID_INVITE: "Invalid or expired invite code. If you're having trouble, please contact support.",
+
+  // Saving jobs in the background
+  JOB_NOT_SAVED: "Your job changes aren't saved to your account yet. They're kept in this browser: check your connection or sign in again, then reload the page.",
+  JOB_NOT_KEPT: "Your job changes aren't saved, and this browser has no room to keep them. Leave this page open, check your connection, then change the job again.",
 
   // Generic errors
   UNKNOWN_ERROR: "Unable to complete request. Please refresh or try again.",
   SERVER_ERROR: "The system is currently busy. Please try again in a few moments.",
   NOT_A_JOB: "This content doesn't look like a valid job description. Please check your source and try again.",
 } as const;
+
+/** Signing out would delete edits that only this browser has. */
+export const notSignedOut = ({ what, isJob }: { what: string; isJob: boolean }): string =>
+  `You're still signed in, because changes to ${what} aren't saved to your account. Check your connection and try again${isJob ? ', or delete that job' : ''}.`;
 
 /** Database, browser and stack-trace wording that means nothing to the person reading it. */
 const TECHNICAL_MESSAGE = /\n\s+at |violates .*(constraint|policy)|schema cache|does not exist|\bjwt\b|cannot read propert|is not (a function|defined|iterable|valid json)|unexpected (token|end of json)|syntax error|PGRST/i;

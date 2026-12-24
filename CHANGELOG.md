@@ -34,6 +34,8 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **An older tab no longer undoes your saved preferences**: changing something there could put back old availability, interview answers or suggestions you had already dealt with.
 - **Importing a file keeps your latest resume edits**: ones that hadn't saved yet disappeared. They are now saved first, and if that fails the import stops and they stay on screen.
 - **New and edited resumes are used right away**: scoring a job kept saying a resume was required, or used the old text, until you refreshed the page.
+- **Told you when a job change isn't saved to your account**: it looked saved, and signing out then deleted it. It's kept in the browser until it can be sent, and signing out saves it first or stops and says why.
+- **Saved a new job even when its resume isn't in your account**: the job stayed in one browser and was missing everywhere else.
 - **Kept your history when signing out fails**: jobs, skills and your transcript looked empty in that browser from then on. Browsers already stuck this way recover by themselves.
 - **Cleared the last person's data when someone else signs in on the same browser**, even if their session had ended without signing out.
 - **Showed your jobs when there are too many for the browser to store**: with a few hundred, History was empty and job links said "Job not found".

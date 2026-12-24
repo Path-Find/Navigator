@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SavedJob } from '../../types';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 
 type Row = Record<string, unknown>;
 type Request = 'read' | 'insert' | 'update' | 'delete';
@@ -64,9 +65,14 @@ const offline = () => new Error('offline');
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
 let limit = Infinity;
+let messages: string[];
 let JobStorage: typeof import('./jobStorage').JobStorage;
 /** Opens the app again in the same browser. */
-const reopen = async () => { vi.resetModules(); ({ JobStorage } = await import('./jobStorage')); };
+const reopen = async () => {
+    vi.resetModules();
+    ({ JobStorage } = await import('./jobStorage'));
+    (await import('./saveFailures')).onJobSaveFailed(text => messages.push(text));
+};
 
 beforeEach(async () => {
     vi.restoreAllMocks();
@@ -74,11 +80,12 @@ beforeEach(async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     Object.assign(db, { rows: [row('1'), row('2')], user: 'me', fail: undefined, before: undefined, requests: [] });
     limit = Infinity;
+    messages = [];
     localStorage.clear();
-    const setItem = Storage.prototype.setItem;
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+    const setItem = localStorage.setItem;
+    vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
         if (value.length > limit) throw new DOMException('exceeded the quota', 'QuotaExceededError');
-        setItem.call(this, key, value);
+        setItem(key, value);
     });
     await reopen();
 });
@@ -128,6 +135,7 @@ const fillBrowser = (count: number) => {
 it("shows every job when they don't all fit in the browser", async () => {
     fillBrowser(20);
     expect(await JobStorage.getJobs()).toHaveLength(20);
+    expect(localStorage.getItem('navigator_jobs_history')?.length).toBeGreaterThan(limit / 4);
     await reopen();
     expect(await JobStorage.getJobs()).toHaveLength(20);
 });
@@ -169,6 +177,7 @@ it('still sends an edit when the browser can store nothing at all, and earlier o
     db.fail = offline;
     await JobStorage.updateJob({ ...job, status: 'applied' });
     await settle();
+    expect(messages).toEqual([ERROR_MESSAGES.JOB_NOT_KEPT]);
     db.fail = undefined;
     await JobStorage.updateJob({ ...job, status: 'applied', coverLetter: 'My letter' });
     await settle();
@@ -236,4 +245,100 @@ it('stays readable after another tab signs out and in again', async () => {
     db.user = undefined;
     await reopen();
     expect(await JobStorage.getJobs()).toMatchObject([{ id: job.id, status: 'applied' }]);
+});
+
+it('says once per outage that changes are not saved', async () => {
+    const [first, second] = await JobStorage.getJobs();
+    const edit = async (job: SavedJob, coverLetter: string) => { await JobStorage.updateJob({ ...job, coverLetter }); await settle(); };
+    db.fail = offline;
+    await edit(first, 'One');
+    await edit(first, 'Two');
+    await edit(second, 'Three');
+    await JobStorage.addJob(newJob('3'));
+    await settle();
+    expect(messages).toEqual([ERROR_MESSAGES.JOB_NOT_SAVED]);
+    db.fail = undefined;
+    await edit(first, 'Four');
+    db.fail = offline;
+    await edit(first, 'Five');
+    expect(messages).toHaveLength(2);
+});
+
+it('says once that the database refuses a job, however often others save', async () => {
+    const [first, second] = await JobStorage.getJobs();
+    db.fail = (request, sent) => request === 'update' && sent?.cover_letter ? { code: '23514', message: 'refused' } : undefined;
+    for (const status of ['applied', 'interview'] as const) {
+        await JobStorage.updateJob({ ...first, coverLetter: 'Letter', status });
+        await JobStorage.updateJob({ ...second, status });
+        await settle();
+    }
+    expect(messages).toEqual([ERROR_MESSAGES.JOB_NOT_SAVED]);
+});
+
+it('says so when the session ended before the edit', async () => {
+    const [job] = await JobStorage.getJobs();
+    db.user = undefined;
+    (await import('./storageCore')).invalidateUserIdCache();
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    expect(messages).toEqual([ERROR_MESSAGES.JOB_NOT_SAVED]);
+    db.user = 'me';
+    await reopen();
+    await JobStorage.getJobs();
+    await settle();
+    expect(db.rows.find(r => r.id === job.id)).toMatchObject({ status: 'applied' });
+});
+
+it('sends everything waiting before signing out, including jobs that were never added', async () => {
+    const [job] = await JobStorage.getJobs();
+    db.fail = offline;
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await JobStorage.addJob(newJob('3'));
+    await settle();
+    expect(await JobStorage.sendWaitingJobs()).toBeDefined();
+    db.fail = undefined;
+    expect(await JobStorage.sendWaitingJobs()).toBeUndefined();
+    expect(db.rows.find(r => r.id === job.id)).toMatchObject({ status: 'applied' });
+    expect(db.rows.some(r => r.id === '3')).toBe(true);
+    db.requests = [];
+    expect(await JobStorage.sendWaitingJobs()).toBeUndefined();
+    expect(db.requests).toEqual([]);
+});
+
+it('reports only the job that is refused, and gives up at once when offline', async () => {
+    const [first, second] = await JobStorage.getJobs();
+    db.fail = offline;
+    await JobStorage.updateJob({ ...first, coverLetter: 'Letter' });
+    await JobStorage.updateJob({ ...second, status: 'applied' });
+    await settle();
+    db.requests = [];
+    await JobStorage.sendWaitingJobs();
+    expect(db.requests).toEqual(['read']);
+    db.fail = (request, sent) => request === 'update' && sent?.cover_letter ? { code: '23514', message: 'refused' } : undefined;
+    expect(await JobStorage.sendWaitingJobs()).toMatchObject({ id: first.id });
+    expect(db.rows.find(r => r.id === second.id)).toMatchObject({ status: 'applied' });
+});
+
+it('does not hold up signing out for a job deleted on another device', async () => {
+    const [job] = await JobStorage.getJobs();
+    db.rows = db.rows.filter(r => r.id !== job.id);
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    expect(await JobStorage.sendWaitingJobs()).toBeUndefined();
+    expect(db.rows).toHaveLength(1);
+});
+
+it("saves a new job without its resume link when that resume isn't in the database", async () => {
+    db.fail = (request, sent) => request === 'insert' && sent?.resume_id ? { code: '23503', message: 'no such resume' } : undefined;
+    await JobStorage.addJob(newJob('3'));
+    await settle();
+    expect(db.rows.find(r => r.id === '3')).toMatchObject({ job_title: 'Planner', resume_id: null });
+    expect(messages).toEqual([]);
+});
+
+it('keeps a newer edit saved by an older version of the app when sending what is waiting', async () => {
+    localStorage.setItem('navigator_jobs_history', JSON.stringify([{ ...newJob('1'), coverLetter: 'Newer letter', updatedAt: Date.now() }]));
+    await JobStorage.sendWaitingJobs();
+    await JobStorage.getJobs();
+    await settle();
+    expect(db.rows.find(r => r.id === '1')).toMatchObject({ cover_letter: 'Newer letter' });
 });

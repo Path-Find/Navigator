@@ -115,6 +115,18 @@ beforeEach(() => {
 });
 
 describe('transcript storage', () => {
+    it('sends an edit that failed earlier, and says when it still cannot', async () => {
+        const tab = await load();
+        db.down = true;
+        await expect(TranscriptStorage.saveTranscript(change(tab, d => { d.semesters[0].courses[0].grade = 'A'; }), tab)).rejects.toThrow();
+        expect(await TranscriptStorage.sendWaitingTranscript()).toBe(false);
+        db.down = false;
+        expect(await TranscriptStorage.sendWaitingTranscript()).toBe(true);
+        expect(list(stored())[0]).toBe('Winter 2025: GEOG 200 A');
+        db.down = true;
+        expect(await TranscriptStorage.sendWaitingTranscript()).toBe(true);
+    });
+
     it('brings an edit on one device to another', async () => {
         await load();
         use('b');

@@ -4,6 +4,8 @@ import { STORAGE_KEYS } from '../../constants';
 import { OperationQueue, withTimeout } from '../../utils/promiseUtils';
 import { mergeJob, sameValue } from './jobMerge';
 import { fromCloudAnalysis, toCloudAnalysis } from './tailoredText';
+import { jobSaved, jobSaveFailed } from './saveFailures';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { JobAnalysis, SavedJob } from '../../types';
 
 /**
@@ -140,24 +142,66 @@ const toRow = (job: SavedJob) => ({
     fit_score: job.analysis?.compatibilityScore ?? job.fitScore,
 });
 
+const insertJob = async (userId: string, job: SavedJob) => {
+    const row = {
+        user_id: userId,
+        id: job.id,
+        job_title: job.analysis?.distilledJob?.roleTitle || job.position || 'Untitled Role',
+        company: job.analysis?.distilledJob?.companyName || job.company || 'Unknown Company',
+        original_text: job.description,
+        location: job.analysis?.distilledJob?.location || job.location,
+        url: job.url,
+        analysis: toCloudAnalysis(job),
+        canonical_role: job.analysis?.distilledJob?.canonicalTitle,
+        status: (job.status === 'analyzing' || !job.status) ? 'saved' : job.status,
+        resume_id: job.resumeId,
+        cover_letter: job.coverLetter,
+        cover_letter_critique: job.coverLetterCritique,
+        fit_score: job.analysis?.compatibilityScore,
+        date_added: new Date(job.dateAdded || Date.now()).toISOString(),
+        updated_at: new Date(job.updatedAt || job.dateAdded || Date.now()).toISOString(),
+    };
+    const { error } = await withTimeout(dataClient.from('jobs').insert(row));
+    // The resume isn't in the database. The job matters more than the link to it.
+    if (error?.code === '23503') return withTimeout(dataClient.from('jobs').insert({ ...row, resume_id: null }));
+    return { error };
+};
+
 /**
- * Sends a job's waiting edits. Claude saves to the same row, so this reads it first, changes only
- * what was edited, and starts over if the row changed in between.
+ * Sends a job that isn't in the database yet, or its waiting edits. Claude saves to the same row,
+ * so this reads it first, changes only what was edited, and starts over if the row changed in
+ * between. Returns false if the job was deleted elsewhere.
  */
-const pushJob = async (userId: string, fallback: LocalJob): Promise<void> => {
+const pushJob = async (userId: string, fallback: LocalJob): Promise<boolean> => {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        const local = (await readLocal()).find(j => j.id === fallback.id) ?? fallback;
+        const kept = (await readLocal()).find(j => j.id === fallback.id);
+        const local = kept ?? fallback;
         const base = local._unsavedFrom;
-        if (!base) return;
+        if (!base && local._synced) return true;
 
         const { data: row, error: readError } = await withTimeout(
             dataClient.from('jobs').select('*').eq('id', local.id).eq('user_id', userId).maybeSingle()
         );
         if (readError) throw readError;
-        // Not uploaded yet, or deleted elsewhere. The edits stay here in case it is uploaded.
-        if (!row) return;
-
         const edited = withoutBase(local);
+        if (!row) {
+            if (!kept || kept._synced) return false;
+            const { error } = await insertJob(userId, edited);
+            if (error?.code === '23505') continue;
+            if (error) throw error;
+        }
+        if (!row || !base) {
+            await changeLocal(current => current.map(j => {
+                if (j.id !== local.id) return j;
+                // It was there already. Loading settles which copy is newer.
+                if (row) return { ...j, _synced: true };
+                // Edited meanwhile: only that edit is still waiting.
+                return { ...j, _synced: true, _unsavedFrom: j.updatedAt === local.updatedAt ? null : j._unsavedFrom && edited };
+            }));
+            jobSaved(local.id);
+            return true;
+        }
+
         const merged = { ...edited, ...mergeJob(fromRow(row, edited), base, edited) };
         const changes = Object.fromEntries(Object.entries(toRow(merged))
             .filter(([column, value]) => !sameValue(value, (row as Record<string, unknown>)[column]))
@@ -177,7 +221,8 @@ const pushJob = async (userId: string, fallback: LocalJob): Promise<void> => {
             // Edited again meanwhile: only the later edit is still waiting.
             return { ...mergeJob(merged, edited, withoutBase(j)), updatedAt: j.updatedAt, _unsavedFrom: merged };
         }));
-        return;
+        jobSaved(local.id);
+        return true;
     }
     throw new Error('The job kept changing elsewhere; its edits are kept in this browser until the next save or load.');
 };
@@ -206,8 +251,14 @@ const mergeLoaded = (fromCloud: SavedJob, local?: LocalJob): LocalJob => {
     return { ...healed, _unsavedFrom: sameValue(healed, cloudJob) ? null : cloudJob };
 };
 
+const saveFailed = (id: string) =>
+    jobSaveFailed(id, leftOut.has(id) ? ERROR_MESSAGES.JOB_NOT_KEPT : ERROR_MESSAGES.JOB_NOT_SAVED);
+
 const queuePush = (userId: string, job: LocalJob) => {
-    cloudQueue.enqueue(() => pushJob(userId, job)).catch(err => console.error('Cloud Sync Error (Update Job):', err));
+    cloudQueue.enqueue(() => pushJob(userId, job)).catch(err => {
+        console.error('Cloud Sync Error (Save Job):', err);
+        saveFailed(job.id);
+    });
 };
 
 export const JobStorage = {
@@ -253,7 +304,7 @@ export const JobStorage = {
                     }
                     return localJobs;
                 });
-                (jobs as LocalJob[]).filter(job => job._unsavedFrom).forEach(job => queuePush(userId, job));
+                jobs.filter(isUnsaved).forEach(job => queuePush(userId, job));
             } catch (err) {
                 console.warn("Exception during cloud job fetch:", err);
             }
@@ -261,42 +312,6 @@ export const JobStorage = {
         const loaded = jobs.map(withoutBase);
         loaded.forEach(job => lastSeen.set(versionKey(job), job));
         return loaded;
-    },
-
-    async addJobs(jobs: SavedJob[]) {
-        const localResult = await Vault.getSecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY);
-        if (localResult === undefined) {
-             console.error("[JobStorage] Decryption error. Aborting addJobs.");
-             return [];
-        }
-        if (jobs.length === 0) return localResult || [];
-
-        const localJobs: SavedJob[] = localResult || [];
-        const updated = [...jobs, ...localJobs];
-        await Vault.setSecure(STORAGE_KEYS.JOBS_HISTORY, updated);
-
-        const userId = await getUserId();
-        if (userId) {
-            const payload = jobs.map(job => ({
-                user_id: userId,
-                id: job.id,
-                job_title: job.analysis?.distilledJob?.roleTitle || job.position || 'Untitled Role',
-                company: job.analysis?.distilledJob?.companyName || job.company || 'Unknown Company',
-                original_text: job.description,
-                url: job.url,
-                analysis: toCloudAnalysis(job),
-                canonical_role: job.analysis?.distilledJob?.canonicalTitle,
-                status: job.status || 'saved',
-                resume_id: job.resumeId,
-                cover_letter: job.coverLetter,
-                cover_letter_critique: job.coverLetterCritique,
-                date_added: new Date(job.dateAdded).toISOString()
-            }));
-
-            const { error } = await dataClient.from('jobs').insert(payload);
-            if (error) console.error("Cloud Sync Error (Add Jobs):", error);
-        }
-        return updated;
     },
 
     async addJob(job: SavedJob) {
@@ -307,29 +322,8 @@ export const JobStorage = {
         const updated = await changeLocal(current => [{ ...job, updatedAt: Date.now() }, ...current]);
 
         // Cloud sync happens in background after local persistence
-        if (userId) {
-            cloudQueue.enqueue(() => withTimeout(
-                dataClient.from('jobs').insert({
-                    user_id: userId,
-                    id: job.id,
-                    job_title: job.analysis?.distilledJob?.roleTitle || job.position || 'Untitled Role',
-                    company: job.analysis?.distilledJob?.companyName || job.company || 'Unknown Company',
-                    original_text: job.description,
-                    location: job.analysis?.distilledJob?.location || job.location,
-                    url: job.url,
-                    analysis: toCloudAnalysis(job),
-                    canonical_role: job.analysis?.distilledJob?.canonicalTitle,
-                    status: (job.status === 'analyzing' || !job.status) ? 'saved' : job.status,
-                    resume_id: job.resumeId,
-                    cover_letter: job.coverLetter,
-                    cover_letter_critique: job.coverLetterCritique,
-                    fit_score: job.analysis?.compatibilityScore,
-                    date_added: new Date(job.dateAdded).toISOString(),
-                    updated_at: new Date(job.updatedAt || job.dateAdded).toISOString()
-                })
-            )).then(({ error }) => { if (error) throw error; })
-                .catch(err => console.error('Cloud Sync Error (Add Job):', err));
-        }
+        if (userId) queuePush(userId, job);
+        else if (leftOut.has(job.id)) saveFailed(job.id);
 
         return updated;
     },
@@ -381,63 +375,30 @@ export const JobStorage = {
 
         // Cloud sync happens in background after local persistence
         if (userId) queuePush(userId, waiting);
+        // The session ended, so the edit waits here until they sign in again.
+        else if (waiting._synced || leftOut.has(waiting.id)) saveFailed(waiting.id);
 
         return updated.map(withoutBase);
     },
 
-    async syncLocalToCloud() {
+    /** Sends every job still waiting, and returns the first that couldn't be sent. */
+    async sendWaitingJobs(): Promise<SavedJob | undefined> {
         const userId = await getUserId();
-        if (!userId) return;
-
-        const localJobs: SavedJob[] = await Vault.getSecure(STORAGE_KEYS.JOBS_HISTORY) || [];
-        if (localJobs.length === 0) return;
-
-        try {
-            // 1. Check cloud state
-            const { data: cloudJobs, error } = await dataClient
-                .from('jobs')
-                .select('id')
-                .eq('user_id', userId);
-
-            if (error) {
-                console.error("Sync: Failed to fetch cloud IDs", error);
-                return;
-            }
-
-            const cloudIds = new Set(cloudJobs?.map(j => j.id) || []);
-
-            // 2. Identify jobs that need to be uploaded
-            const missingFromCloud = localJobs.filter(l => !cloudIds.has(l.id));
-
-            if (missingFromCloud.length > 0) {
-                console.log(`Sync: Uploading ${missingFromCloud.length} unsynced jobs to cloud...`);
-
-                // Upload in small batches to avoid hitting limits
-                for (const job of missingFromCloud) {
-                    await dataClient.from('jobs').insert({
-                        user_id: userId,
-                        id: job.id,
-                        job_title: job.analysis?.distilledJob?.roleTitle || job.position || 'Untitled Role',
-                        company: job.analysis?.distilledJob?.companyName || job.company || 'Unknown Company',
-                        original_text: job.description,
-                        location: job.analysis?.distilledJob?.location || job.location,
-                        url: job.url,
-                        analysis: toCloudAnalysis(job),
-                        canonical_role: job.analysis?.distilledJob?.canonicalTitle,
-                        status: (job.status === 'analyzing' || !job.status) ? 'saved' : job.status,
-                        resume_id: job.resumeId,
-                        cover_letter: job.coverLetter,
-                        cover_letter_critique: job.coverLetterCritique,
-                        date_added: new Date(job.dateAdded || Date.now()).toISOString(),
-                        source_type: 'manual',
-                        fit_score: job.analysis?.compatibilityScore
-                    });
+        const deletedElsewhere = new Set<string>();
+        if (userId) {
+            await cloudQueue.enqueue(async () => {
+                for (const job of (await readLocal()).filter(isUnsaved)) {
+                    try {
+                        if (!await pushJob(userId, job)) deletedElsewhere.add(job.id);
+                    } catch (err) {
+                        console.error('Cloud Sync Error (Waiting Job):', err);
+                        // Refused by the database, so the others may still work. Otherwise it can't be reached.
+                        if (!(err as { code?: string }).code) return;
+                    }
                 }
-                console.log("Sync: Bulk upload complete.");
-            }
-        } catch (err) {
-            console.error("Sync: Fatal error during sync", err);
+            });
         }
+        return (await readLocal()).find(job => isUnsaved(job) && !deletedElsewhere.has(job.id));
     },
 
     async deleteJob(id: string) {

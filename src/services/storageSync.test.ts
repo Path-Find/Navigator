@@ -1,10 +1,13 @@
 import { expect, it, vi } from 'vitest';
+import type { SavedJob } from '../types';
 
 const writes = vi.hoisted(() => vi.fn());
+const session = vi.hoisted(() => vi.fn());
 const server = vi.hoisted(() => ({ down: true }));
 const cache = vi.hoisted(() => ({ skills: null as unknown }));
 vi.mock('./storage/storageCore', () => ({
     getUserId: async () => 'user',
+    invalidateUserIdCache: () => {},
     Vault: {
         getSecure: async (key: string) => {
             if (key === 'NAVIGATOR_TRANSCRIPT_CACHE') return null;
@@ -13,7 +16,7 @@ vi.mock('./storage/storageCore', () => ({
         modifySecure: async (_key: string, change: (current: unknown) => unknown) => { cache.skills = change(cache.skills); },
     },
 }));
-vi.mock('../lib/auth-client', () => ({ authClient: {} }));
+vi.mock('../lib/auth-client', () => ({ authClient: { getSession: session } }));
 vi.mock('../lib/data-client', () => {
     const read: Record<string, unknown> = { then: (done: (r: unknown) => unknown) => Promise.resolve({ data: null, error: server.down ? new Error('offline') : null }).then(done) };
     for (const method of ['select', 'eq', 'limit', 'maybeSingle']) read[method] = () => read;
@@ -35,4 +38,12 @@ it('uploads only skills this account never had, and marks them as its own', asyn
     const sent = writes.mock.calls.flatMap(([rows]) => rows).filter(row => 'proficiency' in row);
     expect(sent.map(row => row.name)).toEqual(['Added signed out']);
     expect(cache.skills).toEqual([{ name: 'Removed elsewhere', user_id: 'user' }, { name: 'Added signed out', user_id: 'user' }]);
+});
+
+it.each([['is still valid', { user: {} }, true], ['has ended on the server', null, false]])('says what could not be saved, and whether the session %s', async (_name, current, signedIn) => {
+    const { JobStorage } = await import('./storage/jobStorage');
+    vi.spyOn(JobStorage, 'sendWaitingJobs').mockResolvedValueOnce({ id: '1', position: 'Planner', company: 'Example Works' } as SavedJob);
+    session.mockResolvedValue({ data: { session: current } });
+    expect(await Storage.sendUnsaved()).toEqual({ what: 'Planner at Example Works', isJob: true, signedIn });
+    expect(session).toHaveBeenLastCalledWith({ forceFetch: true });
 });

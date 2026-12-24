@@ -113,6 +113,18 @@ const sync = async (userId: string): Promise<Transcript | null> => {
 };
 
 export const TranscriptStorage = {
+    /** Sends any edits still waiting. False if they couldn't be sent. */
+    async sendWaitingTranscript(): Promise<boolean> {
+        const local = await readCache().catch(() => undefined);
+        if (!local?._unsavedFrom) return true;
+        const userId = await getUserId();
+        if (!userId) return false;
+        return cloudQueue.enqueue(() => push(userId)).then(() => true, err => {
+            console.error('[TranscriptStorage] Sending waiting edits failed:', err);
+            return false;
+        });
+    },
+
     async getTranscript(): Promise<Transcript | null> {
         const userId = await getUserId();
         if (!userId) {

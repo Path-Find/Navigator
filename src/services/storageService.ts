@@ -1,15 +1,15 @@
-import { toCloudAnalysis } from './storage/tailoredText';
 import { dataClient } from '../lib/data-client';
 import { authClient } from '../lib/auth-client';
-import { Vault, getUserId } from './storage/storageCore';
+import { Vault, getUserId, invalidateUserIdCache } from './storage/storageCore';
 import { JobStorage } from './storage/jobStorage';
 import { ResumeStorage } from './storage/resumeStorage';
 import { SkillStorage } from './storage/skillStorage';
 import { CoachStorage } from './storage/coachStorage';
 import { TranscriptStorage } from './storage/transcriptStorage';
 import { STORAGE_KEYS } from '../constants';
+import { withTimeout } from '../utils/promiseUtils';
 
-import type { SavedJob, CustomSkill, RoleModelProfile, TargetJob } from '../types';
+import type { CustomSkill, RoleModelProfile, TargetJob } from '../types';
 import type { Transcript } from '../modules/grad/types';
 
 export const Storage = {
@@ -26,23 +26,19 @@ export const Storage = {
 
         // Fetch local data and cloud ID state in parallel to identify deltas
         const [
-            localJobs,
             localSkills,
             localRoleModels,
             localTargetJobs,
             localTranscript,
-            { data: cloudJobs, error: jobsError },
             { data: cloudSkills, error: skillsError },
             { data: cloudModels, error: modelsError },
             { data: cloudTargets, error: targetsError },
             { data: cloudTranscript, error: transcriptError }
         ] = await Promise.all([
-            Vault.getSecure(STORAGE_KEYS.JOBS_HISTORY) as Promise<SavedJob[]>,
             Vault.getSecure<CustomSkill[]>(STORAGE_KEYS.SKILLS),
             Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS),
             Vault.getSecure<TargetJob[]>(STORAGE_KEYS.TARGET_JOBS),
             Vault.getSecure<Transcript>(STORAGE_KEYS.TRANSCRIPT_CACHE),
-            dataClient.from('jobs').select('id').eq('user_id', userId),
             dataClient.from('user_skills').select('name').eq('user_id', userId),
             dataClient.from('role_models').select('id').eq('user_id', userId),
             dataClient.from('target_jobs').select('id').eq('user_id', userId),
@@ -54,38 +50,8 @@ export const Storage = {
         // Without the server's list, everything looks missing and older local copies
         // would overwrite newer ones, so skip any table that couldn't be read.
 
-        // 1. Sync Jobs (Corrected N+1 by Batching)
-        if (!jobsError && localJobs && localJobs.length > 0) {
-            const cloudIds = new Set(cloudJobs?.map(j => j.id) || []);
-            const missingFromCloud = localJobs.filter(j => !cloudIds.has(j.id) && !(j as typeof j & { _synced?: boolean })._synced);
-
-            if (missingFromCloud.length > 0) {
-                const payload = missingFromCloud.map(job => ({
-                    user_id: userId,
-                    id: job.id,
-                    job_title: job.analysis?.distilledJob?.roleTitle || job.position || 'Untitled Role',
-                    company: job.analysis?.distilledJob?.companyName || job.company || 'Unknown Company',
-                    original_text: job.description,
-                    location: job.analysis?.distilledJob?.location || job.location,
-                    url: job.url,
-                    analysis: toCloudAnalysis(job),
-                    canonical_role: job.analysis?.distilledJob?.canonicalTitle,
-                    status: (job.status === 'analyzing' || !job.status) ? 'saved' : job.status,
-                    resume_id: job.resumeId,
-                    cover_letter: job.coverLetter,
-                    cover_letter_critique: job.coverLetterCritique,
-                    fit_score: job.analysis?.compatibilityScore,
-                    date_added: new Date(job.dateAdded || Date.now()).toISOString(),
-                    updated_at: new Date(job.updatedAt || job.dateAdded || Date.now()).toISOString()
-                }));
-                syncTasks.push(dataClient.from('jobs').insert(payload).then(({ error }) => {
-                    if (error) {
-                        console.error("Cloud Sync Error (Sync Jobs):", error);
-                        throw new Error(`Sync Jobs failed: ${error.message}`);
-                    }
-                }));
-            }
-        }
+        // 1. Sync Jobs. One by one and in line with other saves, so a job deleted meanwhile isn't sent back.
+        syncTasks.push(JobStorage.sendWaitingJobs());
 
         // 3. Sync Skills (Corrected N+1 by Batching)
         if (!skillsError && localSkills && localSkills.length > 0) {
@@ -174,6 +140,20 @@ export const Storage = {
         if (failures.length > 0) {
             console.error(`[Sync] ${failures.length}/${syncTasks.length} sync tasks failed:`, failures.map(f => f.reason));
         }
+    },
+
+    /** Sends job and transcript edits still waiting. Says what is left, or null when all of it is saved. */
+    async sendUnsaved(): Promise<{ what: string; isJob: boolean; signedIn: boolean } | null> {
+        invalidateUserIdCache();
+        const job = await JobStorage.sendWaitingJobs();
+        const transcriptSaved = await TranscriptStorage.sendWaitingTranscript();
+        if (!job && transcriptSaved) return null;
+
+        // Asks the server: the remembered session can outlast the real one.
+        const signedIn = await withTimeout(authClient.getSession({ forceFetch: true }))
+            .then(({ data }) => Boolean(data.session), () => false);
+        if (job) return { what: [job.position, job.company].filter(Boolean).join(' at '), isJob: true, signedIn };
+        return { what: 'your transcript', isJob: false, signedIn };
     },
 
     async signOut() {

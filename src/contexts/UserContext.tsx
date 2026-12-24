@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { authClient, getAccessToken } from '../lib/auth-client';
+import { Storage } from '../services/storageService';
 import { cancelSigningOut, clearBrowserData, isSomeoneElses, startSigningOut } from '../services/storage/browserData';
 import { getDeviceFingerprint } from '../utils/fingerprint';
 import { STORAGE_KEYS } from '../constants';
@@ -8,7 +9,7 @@ import { LocalStorage } from '../utils/localStorage';
 import { invalidateUserIdCache } from '../services/storage/storageCore';
 import { useUserPreferences, type UserPreferencesContextType } from './UserPreferencesContext';
 import { useToast } from './ToastContext';
-import { ERROR_MESSAGES } from '../utils/errorMessages';
+import { ERROR_MESSAGES, notSignedOut } from '../utils/errorMessages';
 import { withTimeout } from '../utils/promiseUtils';
 
 import type { UserTier } from '../types';
@@ -199,12 +200,25 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (isSigningOut.current) return;
         isSigningOut.current = true;
         try {
-            startSigningOut();
+            const unsaved = getTestUser() ? null : await Storage.sendUnsaved();
+            if (unsaved?.signedIn) {
+                showError(notSignedOut(unsaved));
+                return;
+            }
+            // With changes left and no session to save them with, this tells an ended session from a lost connection.
+            if (!unsaved) startSigningOut();
             const error = await withTimeout(authClient.signOut({ scope: 'local' })).then(result => result.error, (err: Error) => err);
             if (error && !error.message?.includes('Auth session missing')) {
                 console.error('Sign out failed:', error);
                 cancelSigningOut();
-                showError(ERROR_MESSAGES.SIGN_OUT_FAILED);
+                showError(unsaved ? notSignedOut(unsaved) : ERROR_MESSAGES.SIGN_OUT_FAILED);
+                return;
+            }
+            if (unsaved) {
+                invalidateUserIdCache();
+                processUser(null);
+                // Leaving the page clears messages, so this waits until the home page is up.
+                setTimeout(() => showError(ERROR_MESSAGES.SESSION_ENDED_UNSAVED), 500);
                 return;
             }
             clearBrowserData();

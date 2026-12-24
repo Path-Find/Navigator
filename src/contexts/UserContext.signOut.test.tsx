@@ -14,6 +14,8 @@ vi.mock('../lib/auth-client', () => ({
     },
     getAccessToken: async () => null,
 }));
+const sendUnsaved = vi.hoisted(() => vi.fn());
+vi.mock('../services/storageService', () => ({ Storage: { sendUnsaved } }));
 vi.mock('../utils/fingerprint', () => ({ getDeviceFingerprint: async () => 'device' }));
 
 const JOBS = 'navigator_jobs_history';
@@ -36,6 +38,7 @@ beforeEach(() => {
     vi.stubGlobal('location', { href: '/jobs', reload: vi.fn() });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     auth.session = { user: { id: 'sam' } };
+    sendUnsaved.mockReset().mockResolvedValue(null);
     auth.signOut.mockReset().mockResolvedValue({ error: null });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -64,7 +67,7 @@ it.each([
 });
 
 it('leaves a note to clear the data if the page closes before signing out finishes', async () => {
-    let finish = (_answer: { error: null }) => {};
+    let finish: (answer: { error: null }) => void = () => {};
     auth.signOut.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     await open();
     await signOut();
@@ -74,4 +77,44 @@ it('leaves a note to clear the data if the page closes before signing out finish
     expect(auth.signOut).toHaveBeenCalledOnce();
     finish({ error: null });
     await settle();
+});
+
+const unsavedJob = { what: 'Planner at Example Works', isJob: true };
+
+it('does not sign out while a change cannot be saved, and names the job', async () => {
+    sendUnsaved.mockResolvedValue({ ...unsavedJob, signedIn: true });
+    await open();
+    await signOut();
+    expect(screen.getByRole('alert').textContent).toMatch(/^You're still signed in, because changes to Planner at Example Works/);
+    expect(auth.signOut).not.toHaveBeenCalled();
+    expect(localStorage.getItem(JOBS)).toBe('jobs');
+});
+
+it('keeps unsaved changes for signing in again when the session had already ended', async () => {
+    sendUnsaved.mockResolvedValue({ ...unsavedJob, signedIn: false });
+    await open();
+    await signOut();
+    expect((await screen.findByRole('alert')).textContent).toBe(ERROR_MESSAGES.SESSION_ENDED_UNSAVED);
+    screen.getByText('Signed out');
+    expect(localStorage.getItem(JOBS)).toBe('jobs');
+    expect(localStorage.getItem('jobfit_signing_out')).toBeNull();
+});
+
+it('stays signed in with unsaved changes when offline, where the session cannot be read either', async () => {
+    sendUnsaved.mockResolvedValue({ ...unsavedJob, signedIn: false });
+    auth.signOut.mockRejectedValue(new Error('Failed to fetch'));
+    await open();
+    await signOut();
+    expect(screen.getByRole('alert').textContent).toMatch(/^You're still signed in, because changes to/);
+    screen.getByText('Signed in');
+    expect(localStorage.getItem(JOBS)).toBe('jobs');
+});
+
+it('lets the made-up test user sign out without an account to save to', async () => {
+    localStorage.setItem('navigator_test_user', 'true');
+    auth.session = null;
+    await open();
+    await signOut();
+    expect(sendUnsaved).not.toHaveBeenCalled();
+    expect(localStorage.getItem('navigator_test_user')).toBeNull();
 });
