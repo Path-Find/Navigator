@@ -123,6 +123,8 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setImportError(null);
         if (!initialLoadRef.current) {
             await enqueue(async () => {
+                // The account changed while this waited, and its own load is running.
+                if (initialLoadRef.current) return;
                 const unsaved = unsavedIds();
                 if (unsaved.length > 0) await store(unsaved);
                 const loadId = ++loadIdRef.current;
