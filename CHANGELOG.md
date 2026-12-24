@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Let credits be cleared and retyped when you review a transcript**: the box could hold something that isn't a number. Left empty, it now counts as no credits.
 - **Left 0-credit courses out of the GPA calculator**: each one counted as half a credit.
 - **Stopped printing "User" on a cover letter when your account has no name**: it was in the header, and signed the letter if you hadn't.
 - **Waited for your skills before scoring a job**: opening one while they were still loading could score it without them. If they can't load, the job is still scored.

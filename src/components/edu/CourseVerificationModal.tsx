@@ -18,6 +18,8 @@ export const CourseVerificationModal: React.FC<CourseVerificationModalProps> = (
     onSave
 }) => {
     const [editableTranscript, setEditableTranscript] = useState<Transcript>({ ...transcript });
+    // The credits box being typed in, as typed, so it can be empty or half-finished.
+    const [typedCredits, setTypedCredits] = useState<{ semIndex: number; courseIndex: number; text: string } | null>(null);
 
     if (!isOpen) return null;
 
@@ -159,8 +161,12 @@ export const CourseVerificationModal: React.FC<CourseVerificationModalProps> = (
                                             <input
                                                 type="number"
                                                 step="0.1"
-                                                value={course.credits}
-                                                onChange={(e) => handleCourseChange(sIdx, cIdx, 'credits', parseFloat(e.target.value))}
+                                                value={typedCredits?.semIndex === sIdx && typedCredits.courseIndex === cIdx ? typedCredits.text : course.credits}
+                                                onChange={(e) => {
+                                                    setTypedCredits({ semIndex: sIdx, courseIndex: cIdx, text: e.target.value });
+                                                    handleCourseChange(sIdx, cIdx, 'credits', parseFloat(e.target.value) || 0);
+                                                }}
+                                                onBlur={() => setTypedCredits(null)}
                                                 className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded px-2 py-1 text-xs text-center focus:ring-1 focus:ring-neutral-500 focus:border-neutral-500"
                                             />
                                         </div>
