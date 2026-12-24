@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Stopped using an analysis on a job when you have no resume**: every visit used another one and only said "Resume required". It still says that, and the job is scored when you open it after adding a resume.
 - **Caught a "no AI" rule at the end of a long job posting**: only the first 12,000 characters were checked, so there was no warning.
 - **Kept your name in the box when saving it fails**: it went back to the old one. What you typed stays, and saves when you try again.
 - **Let Claude see your notes when it writes a cover letter**: what you put in "Add Personal Context" on a job was only used by the app's own letters.

@@ -4,7 +4,7 @@ import { callWithRetry, getModel } from './aiCore';
 import { MAX_AI_POSTING_LENGTH } from './jobContext';
 import { JOB_ANALYSIS_PROMPTS } from '../../prompts/index';
 import { ERROR_MESSAGES } from '../../utils/errorMessages';
-import type { ResumeProfile } from '../../types';
+import type { CustomSkill, ResumeProfile } from '../../types';
 
 // Heavy AI/external deps — isolate so we can test pure logic without network calls
 vi.mock('./aiCore', () => ({
@@ -542,5 +542,21 @@ describe('parse and score call boundaries', () => {
 
         expect(result.distilledJob).toMatchObject({ isAiBanned: true, aiBanReason: 'Do not use AI' });
         expect(result.cleanedDescription).toHaveLength(MAX_AI_POSTING_LENGTH);
+    });
+
+    it.each([
+        ['an account with no resume', []],
+        ['a resume with nothing shown', [{ id: 'work-1', type: 'work', title: 'Planner', organization: 'City', dateRange: '2022', bullets: [], isVisible: false }]],
+    ])('asks for a resume without using the AI for %s', async (_name, blocks) => {
+        vi.mocked(getModel).mockClear();
+        const skill = { id: 's', user_id: 'u', name: 'ArcGIS', proficiency: 'expert', created_at: '', updated_at: '' } as CustomSkill;
+
+        const result = await analyzeJobFit('Plan bus routes.\nDo not use AI to apply.', [{ id: 'primary', name: 'Primary Experience', blocks } as ResumeProfile], [skill]);
+
+        expect(getModel).not.toHaveBeenCalled();
+        expect(result.reasoning).toContain('Resume required');
+        expect(result.compatibilityScore).toBeUndefined();
+        expect(result.cleanedDescription).toBe('Plan bus routes.\nDo not use AI to apply.');
+        expect(result.distilledJob).toMatchObject({ keySkills: [], coreResponsibilities: [], isAiBanned: true });
     });
 });

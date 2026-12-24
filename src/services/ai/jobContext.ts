@@ -20,6 +20,9 @@ export const stringifyProfile = (profile: ResumeProfile, reference = '', maxBloc
 /** Student and early-career roles. Whole words, or "Internal" and "cooperation" would count; an "undergraduate degree" doesn't. */
 const EARLY_CAREER = /student|\bintern(?:s|ships?)?\b|\bco-?ops?\b|new grad|\b(?:under)?graduates?\b(?! (?:degree|diploma|program|studies))|entry[- ]level|junior/;
 
+/** False when there is nothing in any resume to score a job against. An account without one still loads an empty profile. */
+export const hasResumeEvidence = (resumes: ResumeProfile[]): boolean => resumes.some(profile => stringifyProfile(profile));
+
 export const deriveCoverLetterSignals = (profile: ResumeProfile, job?: DistilledJob): string[] => {
     const visibleBlocks = profile.blocks.filter(block => block.isVisible !== false);
     const hasWorkExperience = visibleBlocks.some(block => block.type === 'work');

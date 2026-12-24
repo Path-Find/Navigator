@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useJobAnalysis } from './useJobAnalysis';
 import type { JobAnalysis, SavedJob } from '../types';
+import type { ResumeProfile } from '../../resume/types';
 
 // --- Mocks ---
 
@@ -61,6 +62,10 @@ const makeJob = (status: SavedJob['status'], hasAnalysis = false): SavedJob => (
     ...(hasAnalysis ? { analysis: mockAnalysis as any } : {}),
 });
 
+const resume: ResumeProfile = {
+    id: 'primary', name: 'Primary Experience',
+    blocks: [{ id: 'b1', type: 'work', title: 'Planner', organization: 'City', dateRange: '2022', bullets: [], isVisible: true }],
+};
 const noopUpdate = vi.fn();
 const noopError = vi.fn();
 
@@ -108,7 +113,7 @@ describe('useJobAnalysis', () => {
         };
 
         renderHook(() =>
-            useJobAnalysis(job, [], [], noopUpdate, noopError, undefined)
+            useJobAnalysis(job, [resume], [], noopUpdate, noopError, undefined)
         );
 
         await waitFor(() => expect(analyzeJobFit).toHaveBeenCalledOnce());
@@ -142,6 +147,23 @@ describe('useJobAnalysis', () => {
         expect(onAnalyze).toHaveBeenCalledOnce();
     });
 
+    it.each([
+        ['one that needs a resume', { ...mockAnalysis, compatibilityScore: undefined }],
+        ['an outdated score', { ...mockAnalysis, analysisVersion: -1 }],
+    ])('leaves %s alone until there is a resume, then scores once', async (_name, analysis) => {
+        const job = { ...makeJob('saved'), analysis } as unknown as SavedJob;
+        const onAnalyze = vi.fn().mockResolvedValue(job);
+        const { rerender } = renderHook(({ resumes }) => useJobAnalysis(job, resumes, [], noopUpdate, noopError, onAnalyze), { initialProps: { resumes: [{ ...resume, blocks: [] }] } });
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+        expect(onAnalyze).not.toHaveBeenCalled();
+
+        rerender({ resumes: [resume] });
+        rerender({ resumes: [resume] });
+        await waitFor(() => expect(onAnalyze).toHaveBeenCalled());
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+        expect(onAnalyze).toHaveBeenCalledOnce();
+    });
+
     it('auto-triggers analysis when job status is "analyzing"', async () => {
         vi.mocked(analyzeJobFit).mockResolvedValue(mockAnalysis as any);
         const job = makeJob('analyzing');
@@ -164,7 +186,7 @@ describe('useJobAnalysis', () => {
         };
 
         renderHook(() =>
-            useJobAnalysis(job, [], [], noopUpdate, noopError, undefined)
+            useJobAnalysis(job, [resume], [], noopUpdate, noopError, undefined)
         );
 
         await waitFor(() => {

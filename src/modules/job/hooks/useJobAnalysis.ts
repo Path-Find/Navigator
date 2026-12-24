@@ -1,6 +1,7 @@
 import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { analyzeJobFit } from '../../../services/geminiService';
+import { hasResumeEvidence } from '../../../services/ai/jobContext';
 import { Storage } from '../../../services/storageService';
 
 import type { SavedJob } from '../types';
@@ -129,6 +130,12 @@ export const useJobAnalysis = (
 
         // Without them the score would say there is no resume.
         if (!resumesLoaded) return;
+
+        // Scoring would only say that a resume is required, so keep what is there until one is added.
+        if (job.status !== 'analyzing' && job.analysis && !hasResumeEvidence(resumes)) {
+            hasStartedAnalysis.current = false;
+            return;
+        }
 
         if ((job.status === 'analyzing' || isHollow) && !hasStartedAnalysis.current) {
             hasStartedAnalysis.current = true;

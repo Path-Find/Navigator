@@ -21,6 +21,7 @@ import {
     cleanJobText,
     detectAiBan,
     finalizeGeneratedCoverLetter,
+    hasResumeEvidence,
     normalizeJobRequirements,
     normalizeRecipientValue,
     preCleanJobText,
@@ -110,6 +111,26 @@ export const analyzeJobFit = async (
     trajectoryContext?: string,
     abortSignal?: AbortSignal
 ): Promise<JobAnalysis> => {
+    if (!hasResumeEvidence(resumes)) {
+        const aiBan = detectAiBan(cleanJobText(jobDescription));
+        return {
+            analysisVersion: CURRENT_JOB_ANALYSIS_VERSION,
+            distilledJob: {
+                companyName: '',
+                roleTitle: '',
+                applicationDeadline: null,
+                keySkills: [],
+                coreResponsibilities: [],
+                isAiBanned: aiBan.isBanned,
+                aiBanReason: aiBan.reason || undefined,
+            },
+            cleanedDescription: preCleanJobText(jobDescription),
+            reasoning: "Resume required for compatibility analysis. Please upload one to see strengths, weaknesses, and a match score.",
+            strengths: [],
+            weaknesses: [],
+        };
+    }
+
     if (onProgress) onProgress("Researching", 1, 6);
 
     if (onProgress) onProgress("Contextualizing", 2, 6);
@@ -125,25 +146,6 @@ export const analyzeJobFit = async (
         transcript,
         parsed.distilledJob
     );
-
-    if (!candidateContext.hasGrounding) {
-        return {
-            analysisVersion: CURRENT_JOB_ANALYSIS_VERSION,
-            distilledJob: {
-                ...parsed.distilledJob,
-                keySkills: parsed.distilledJob.keySkills || [],
-                coreResponsibilities: parsed.distilledJob.coreResponsibilities || [],
-                applicationDeadline: parsed.distilledJob.applicationDeadline || null
-            },
-            cleanedDescription: parsed.cleanedDescription,
-            compatibilityScore: undefined,
-            reasoning: "Resume required for compatibility analysis. Please upload one to see strengths, weaknesses, and a match score.",
-            strengths: [],
-            weaknesses: [],
-            bestResumeProfileId: undefined,
-            selectedAcademicEvidence: candidateContext.academicEvidence,
-        } as JobAnalysis;
-    }
 
     if (onProgress) onProgress("Mapping", 3, 6);
 
