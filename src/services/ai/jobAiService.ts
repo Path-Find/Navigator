@@ -18,6 +18,7 @@ import { stringifyFocusedResume } from './coverLetterContext';
 import {
     buildJobCandidateContext,
     checkKnownEmployerBan,
+    cleanJobText,
     detectAiBan,
     finalizeGeneratedCoverLetter,
     normalizeJobRequirements,
@@ -50,7 +51,8 @@ const parseJobInfo = async (
     const cleanedText = preCleanJobText(rawJobText);
 
     // isAiBanned is detected deterministically before this call — no need to ask the AI.
-    const aiBan = detectAiBan(cleanedText);
+    // It reads the whole posting, since a ban is often at the end.
+    const aiBan = detectAiBan(cleanJobText(rawJobText));
 
     const extractionPrompt = JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.PARSE(cleanedText);
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { analyzeJobFit, buildJobCandidateContext, cleanCoverLetterOutput, deriveCoverLetterSignals, finalizeCoverLetterOutput, finalizeGeneratedCoverLetter, formatParsedJobContext, getHardEligibilityRequirements } from './jobAiService';
 import { callWithRetry, getModel } from './aiCore';
+import { MAX_AI_POSTING_LENGTH } from './jobContext';
 import { JOB_ANALYSIS_PROMPTS } from '../../prompts/index';
 import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { ResumeProfile } from '../../types';
@@ -531,5 +532,15 @@ describe('parse and score call boundaries', () => {
         it('refuses a posting reply with nothing in it', async () => {
             await expect(score({ compatibilityScore: 72 }, {})).rejects.toThrow('NOT_A_JOB');
         });
+    });
+
+    it('finds an AI ban at the end of a posting too long to send whole', async () => {
+        const posting = `${'Plan bus routes for the region.\n'.repeat(500)}Do not use AI to write your application.`;
+        const resume = { id: 'primary', name: 'Primary', blocks: [{ id: 'work-1', type: 'work', title: 'Planner', organization: 'City', dateRange: '2022', bullets: ['Used ArcGIS.'], isVisible: true }] } as ResumeProfile;
+
+        const result = await analyzeJobFit(posting, [resume]);
+
+        expect(result.distilledJob).toMatchObject({ isAiBanned: true, aiBanReason: 'Do not use AI' });
+        expect(result.cleanedDescription).toHaveLength(MAX_AI_POSTING_LENGTH);
     });
 });

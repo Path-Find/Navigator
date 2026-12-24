@@ -13,6 +13,7 @@ import { COVER_LETTER_PROMPTS, COVER_LETTER_STYLE_METADATA, JOB_ANALYSIS_PROMPTS
 import {
     buildJobCandidateContext,
     checkKnownEmployerBan,
+    cleanJobText,
     deriveCoverLetterSignals,
     detectAiBan,
     finalizeCoverLetterOutput,
@@ -1170,7 +1171,8 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id), getAnswersById(me.id),
                 ]);
                 const cleaned = preCleanJobText(posting(row));
-                const textBan = detectAiBan(cleaned);
+                // The whole posting, since a ban is often at the end.
+                const textBan = detectAiBan(cleanJobText(posting(row)));
                 const ban = textBan.isBanned ? textBan : checkKnownEmployerBan(parsed.companyName);
                 const distilledJob: DistilledJob = {
                     ...parsed,

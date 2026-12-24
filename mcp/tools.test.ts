@@ -634,6 +634,11 @@ describe('scoring', () => {
         expect((await call('save_score', { id: job.id, job: parsed, result, questions: [] })).warning).toContain('may not allow AI');
         expect(await call('prepare_cover_letter', { id: job.id })).toMatch(/^STOP/);
     });
+
+    it('finds an AI ban at the end of a long posting', async () => {
+        const { job } = await save({ posting: `${'Plan bus routes for the region.\n'.repeat(500)}Do not use AI to write your application.` });
+        expect((await call('save_score', { id: job.id, job: parsed, result, questions: [] })).warning).toContain('may not allow AI');
+    });
 });
 
 describe('learning what the user wants', () => {
