@@ -19,6 +19,7 @@ export const clearBrowserData = () => {
     [
         STORAGE_KEYS.RESUMES,
         STORAGE_KEYS.JOBS_HISTORY,
+        STORAGE_KEYS.DELETED_JOBS,
         STORAGE_KEYS.SKILLS,
         STORAGE_KEYS.ROLE_MODELS,
         STORAGE_KEYS.TARGET_JOBS,

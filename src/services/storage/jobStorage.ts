@@ -2,6 +2,7 @@ import { dataClient } from '../../lib/data-client';
 import { Vault, getUserId } from './storageCore';
 import { STORAGE_KEYS } from '../../constants';
 import { requireUserId } from './session';
+import { LocalStorage } from '../../utils/localStorage';
 import { OperationQueue, withTimeout } from '../../utils/promiseUtils';
 import { mergeJob, sameValue } from './jobMerge';
 import { fromCloudAnalysis, toCloudAnalysis } from './tailoredText';
@@ -40,8 +41,27 @@ const MAX_ATTEMPTS = 3;
 let leftOut = new Map<string, LocalJob>();
 const localQueue = new OperationQueue();
 
-/** Deleted in this tab, so that work finishing later doesn't bring them back. */
-const deleted = new Set<string>();
+/**
+ * Jobs deleted in this browser, so nothing finishing later brings them back: a delete the page closed
+ * on, an add that lands after it stopped waiting, or an analysis. Written at once, because the page
+ * may close right after. A job that is shown is never listed, or the next load would delete it.
+ */
+const MAX_DELETED = 200;
+/** Also kept by this tab, in case the browser has no room. */
+const deletedHere = new Set<string>();
+const storedDeleted = () => LocalStorage.get(STORAGE_KEYS.DELETED_JOBS)?.split(',').filter(Boolean) ?? [];
+const isDeleted = (id: string) => deletedHere.has(id) || storedDeleted().includes(id);
+const setDeleted = (id: string, isGone: boolean) => {
+    if (isGone) deletedHere.add(id);
+    else deletedHere.delete(id);
+    const others = storedDeleted().filter(other => other !== id);
+    LocalStorage.set(STORAGE_KEYS.DELETED_JOBS, (isGone ? [id, ...others] : others).slice(0, MAX_DELETED).join(','));
+};
+
+const deleteRow = async (userId: string, id: string) => {
+    const { error } = await withTimeout(dataClient.from('jobs').delete().eq('id', id).eq('user_id', userId));
+    if (error) throw error;
+};
 
 const isUnsaved = (job: LocalJob) => Boolean(job._unsavedFrom) || !job._synced;
 // Signing out sends these itself.
@@ -176,9 +196,10 @@ const insertJob = async (userId: string, job: SavedJob) => {
 /**
  * Sends a job that isn't in the database yet, or its waiting edits. Claude saves to the same row,
  * so this reads it first, changes only what was edited, and starts over if the row changed in
- * between. Returns false if the job was deleted elsewhere.
+ * between. Returns false if the job was deleted.
  */
 const pushJob = async (userId: string, fallback: LocalJob): Promise<boolean> => {
+    if (isDeleted(fallback.id)) return false;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         const kept = (await readLocal()).find(j => j.id === fallback.id);
         const local = kept ?? fallback;
@@ -303,14 +324,21 @@ export const JobStorage = {
                     }
 
                     if (data) {
+                        for (const { id } of data.filter(row => isDeleted(row.id))) {
+                            // If it still can't be deleted, it is shown again.
+                            await deleteRow(userId, id).catch(err => {
+                                console.error('Cloud Sync Error (Delete Job):', err);
+                                setDeleted(id, false);
+                            });
+                        }
                         // Merge into the list as it is now: a job may have been edited while this was loading.
                         return await changeLocal(latest => {
-                            const cloudJobs = data.map((row): LocalJob => {
+                            const cloudJobs = data.filter(row => !isDeleted(row.id)).map((row): LocalJob => {
                                 const local = latest.find(l => l.id === row.id);
                                 return { ...mergeLoaded(row, local), _synced: true };
                             });
                             const cloudIds = new Set(cloudJobs.map(j => j.id));
-                            const unsyncedLocalJobs = latest.filter(l => !cloudIds.has(l.id) && !l._synced);
+                            const unsyncedLocalJobs = latest.filter(l => !cloudIds.has(l.id) && !l._synced && !isDeleted(l.id));
                             return [...cloudJobs, ...unsyncedLocalJobs].sort((a, b) => b.dateAdded - a.dateAdded);
                         });
                     }
@@ -323,6 +351,7 @@ export const JobStorage = {
                 failed = true;
             }
         }
+        jobs = jobs.filter(job => !isDeleted(job.id));
         if (failed && jobs.length === 0) throw new Error(ERROR_MESSAGES.JOBS_NOT_LOADED);
         const loaded = jobs.map(job => toSafeJob(withoutBase(job)));
         loaded.forEach(job => lastSeen.set(versionKey(job), job));
@@ -388,7 +417,7 @@ export const JobStorage = {
         };
         const updated = await changeLocal(current => {
             if (current.some(j => j.id === updatedJob.id)) return current.map(edit);
-            return userId && !deleted.has(updatedJob.id) ? [waiting, ...current] : current;
+            return userId && !isDeleted(updatedJob.id) ? [waiting, ...current] : current;
         });
 
         // Cloud sync happens in background after local persistence
@@ -420,23 +449,28 @@ export const JobStorage = {
     },
 
     async deleteJob(id: string) {
+        // First, in case the page closes while this waits. The next load then deletes it.
+        setDeleted(id, true);
         const session = await requireUserId().then(userId => ({ userId, error: null }), (error: unknown) => ({ userId: null, error }));
 
         // After anything still being sent or loaded, or a job that is still being added would come back.
         return cloudQueue.enqueue(async () => {
             // Server first: a job removed only here would come back on the next load.
             if (session.userId) {
-                const { error } = await withTimeout(dataClient.from('jobs').delete().eq('id', id).eq('user_id', session.userId));
-                if (error) throw error;
+                await deleteRow(session.userId, id);
             } else {
                 // Without a session, only a job that never reached the account can go.
                 const local = (await readLocal()).find(job => job.id === id);
                 if (!local || local._synced) throw session.error;
             }
-            deleted.add(id);
+            // Again, in case a load that couldn't delete it took it off the list.
+            setDeleted(id, true);
 
             // Use atomic modify to prevent race conditions during deletion
             return changeLocal(current => current.filter(j => j.id !== id));
+        }).catch(err => {
+            setDeleted(id, false);
+            throw err;
         });
     }
 };

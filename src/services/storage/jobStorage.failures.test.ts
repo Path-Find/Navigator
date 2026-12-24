@@ -395,3 +395,62 @@ it('shows an empty list when the account has no jobs', async () => {
     db.rows = [];
     expect(await JobStorage.getJobs(true)).toEqual([]);
 });
+
+it.each([['a job in the account', '1'], ['a job that was still being added', '3']])('finishes deleting %s when the page closed before that was sent', async (_name, id) => {
+    await JobStorage.getJobs();
+    db.before = request => request === 'read' ? undefined : new Promise<void>(() => {});
+    await JobStorage.addJob(newJob('3'));
+    await settle();
+    void JobStorage.deleteJob(id);
+    db.before = undefined;
+    await reopen();
+    await JobStorage.sendWaitingJobs();
+    expect((await JobStorage.getJobs()).map(job => job.id)).not.toContain(id);
+    await settle();
+    expect(db.rows.map(job => job.id)).not.toContain(id);
+});
+
+it('deletes a job again when its add landed only after the delete', async () => {
+    await JobStorage.addJob(newJob('3'));
+    await settle();
+    await JobStorage.deleteJob('3');
+    db.rows.push(row('3'));
+    await reopen();
+    expect((await JobStorage.getJobs()).map(job => job.id)).toEqual(['1', '2']);
+    expect(db.rows.map(job => job.id)).toEqual(['1', '2']);
+});
+
+it("never deletes a job later that it said it couldn't delete", async () => {
+    await JobStorage.getJobs();
+    db.fail = request => request === 'delete' ? offline() : undefined;
+    await expect(JobStorage.deleteJob('1')).rejects.toThrow('offline');
+    db.fail = undefined;
+    await reopen();
+    expect(await JobStorage.getJobs()).toHaveLength(2);
+    expect(db.rows).toHaveLength(2);
+});
+
+it('shows a job again, and keeps it, when finishing its delete fails', async () => {
+    await JobStorage.getJobs();
+    db.before = request => request === 'delete' ? new Promise<void>(() => {}) : undefined;
+    void JobStorage.deleteJob('1');
+    await settle();
+    db.before = undefined;
+    db.fail = request => request === 'delete' ? offline() : undefined;
+    await reopen();
+    expect(await JobStorage.getJobs()).toHaveLength(2);
+    db.fail = undefined;
+    await reopen();
+    expect(await JobStorage.getJobs()).toHaveLength(2);
+    expect(db.rows).toHaveLength(2);
+});
+
+it('keeps a job deleted while its delete waits and nothing can be loaded', async () => {
+    await JobStorage.getJobs();
+    db.before = request => request === 'delete' ? new Promise<void>(() => {}) : undefined;
+    void JobStorage.deleteJob('1');
+    await settle();
+    db.fail = offline;
+    await reopen();
+    expect((await JobStorage.getJobs()).map(job => job.id)).toEqual(['2']);
+});

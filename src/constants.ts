@@ -84,6 +84,7 @@ export const AI_TEMPERATURE = {
 export const STORAGE_KEYS = {
   RESUMES: 'navigator_resumes_v2',
   JOBS_HISTORY: 'navigator_jobs_history',
+  DELETED_JOBS: 'navigator_deleted_jobs',
   SKILLS: 'navigator_user_skills',
   ROLE_MODELS: 'navigator_role_models',
   TARGET_JOBS: 'navigator_target_jobs',
