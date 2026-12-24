@@ -13,7 +13,7 @@ export const getJobAiContext = (
     if (parsed && (hasDetails || !job.description)) return formatParsedJobContext(parsed, academicEvidence);
 
     return [
-        (job.description || '').slice(0, MAX_AI_POSTING_LENGTH),
+        job.description?.slice(0, MAX_AI_POSTING_LENGTH) || `Role: ${job.position} at ${job.company}`,
         academicEvidence.length ? `Relevant Academic Evidence:\n${academicEvidence.map(item => `- ${item}`).join('\n')}` : '',
     ].filter(Boolean).join('\n');
 };

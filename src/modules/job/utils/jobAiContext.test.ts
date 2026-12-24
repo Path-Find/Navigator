@@ -30,5 +30,5 @@ it('keeps the courses that fit when it sends the posting', () => {
 
 it('falls back to the title and company when there is no posting', () => {
     expect(getJobAiContext(job({}, ''))).toBe('Role: Planner at City');
-    expect(getJobAiContext(job(undefined, ''))).toBe('');
+    expect(getJobAiContext(job(undefined, ''))).toBe('Role: Planner at City');
 });
