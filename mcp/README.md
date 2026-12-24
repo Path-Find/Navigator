@@ -42,7 +42,7 @@ The database needs these properties: `Name` (title), `Status` (status), `URL` (u
 |---|---|
 | `get_profile` | Reads the career profile: resume, skills, university courses, what you want, and jobs you liked or passed on |
 | `remember`, `forget` | Adds a fact about what you want, or removes a fact, story or form answer. Facts and stories also show in Settings, under Application preferences |
-| `start_interview` | Gives Claude the questions to ask and what it already knows, so you can just talk. Also a command: `/mcp__navigator__interview` |
+| `start_interview` | Gives Claude the questions to ask and what it already knows, so you can just talk. For a scored job, it starts with the requirements that have no proof or only partial proof. Also a command: `/mcp__navigator__interview` |
 | `save_stories` | Adds or corrects stories about things you did, used as evidence in letters and interviews. Each can hold what came of it, the skills it proves and the resume entry or course it comes from |
 | `save_skills` | Adds, corrects, renames or removes skills, with their level and the evidence for them. Several changes are saved together or not at all |
 | `save_resume_entries` | Adds resume entries or changes existing ones, including exact start and end dates for forms, which are never printed |
@@ -55,8 +55,8 @@ The database needs these properties: `Name` (title), `Status` (status), `URL` (u
 | `list_jobs`, `get_job` | Finds and reads saved jobs, with your earlier applications to the same employer |
 | `save_job`, `update_job` | Saves a posting (no duplicates) or changes its status and details |
 | `prepare_scoring`, `save_score` | Gives Claude the scoring rules and evidence, then stores the score, the proof that answers each requirement (a story, resume entry, skill or course) with how strong it is, and the job's gaps: must-haves and required things your evidence doesn't show. Claude asks about them right away, and saved form answers settle the ones they cover |
-| `prepare_resume`, `save_tailored_resume` | Gives Claude the job and your evidence, then stores a version of your resume for that job. Your main resume stays as it is |
-| `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, then stores the letter |
+| `prepare_resume`, `save_tailored_resume` | Gives Claude the job and your evidence, led by the proof matched to each requirement, then stores a version of your resume for that job. Your main resume stays as it is |
+| `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, led by the same matched proof, then stores the letter |
 | `save_application_pdfs` | Saves a job's tailored resume and cover letter as PDF files in a folder you choose, the same as the app's Download button. Needs Google Chrome |
 
 There is no tool to delete a job, a course or a resume entry. An entry can be hidden instead, and a course can be deleted on the app's Transcript page.

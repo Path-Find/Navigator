@@ -669,6 +669,108 @@ describe('matching requirements to proof', () => {
         expect((await score(id)).matchesNote).toContain('No matches were saved');
         expect((await stored(id)).matches).toBeUndefined();
     });
+
+    const briefs = async (id: string): Promise<string[]> => [await call('prepare_resume', { id }), await call('prepare_cover_letter', { id })];
+    const count = (brief: string, part: string) => brief.split(part).length - 1;
+
+    it('writes from the matched proof, most important first, each written out once', async () => {
+        await teach();
+        await call('save_skills', { skills: [{ name: 'GIS', evidence: 'Mapped a ward' }, { name: 'SQL', proficiency: 'expert' }] });
+        // Shares no word with the posting, which would have dropped it.
+        const quiet = await tell('Calmed an angry crowd', { result: 'Nobody left' });
+        await tell('Plan bus routes with GIS for council reports');
+        const { job: { id } } = await save({ position: 'Transit Planning Intern' });
+        const coursework = 'Coursework in transit planning';
+        await score(id, [
+            { requirement: french, strength: 'partial', proof: [{ type: 'story', id: quiet }] },
+            { requirement: council, strength: 'partial', proof: [{ type: 'story', id: quiet }, { type: 'skill', name: 'GIS' }] },
+            { requirement: routes, strength: 'strong', proof: [{ type: 'entry', id: 'work-1' }, { type: 'entry', id: 'work-2' }] },
+            { requirement: coursework, strength: 'strong', proof: [{ type: 'course', code: 'PLAN 101' }, { type: 'skill', name: 'GIS' }] },
+            none(gate),
+        ], { job: { ...job, requirements: [...job.requirements, { text: coursework, category: 'coursework', priority: 'required' }] } });
+        for (const brief of await briefs(id)) {
+            const proof = brief.slice(brief.indexOf('PROOF FOR EACH REQUIREMENT'), brief.indexOf('NO SAVED PROOF'));
+            const order = [routes, coursework, council, french].map(text => proof.indexOf(`] ${text}\n`));
+            expect(order).not.toContain(-1);
+            expect(order).toEqual([...order].sort((a, b) => a - b));
+            for (const once of ['Calmed an angry crowd Result: Nobody left', 'Mapped a ward', 'Mapped bus routes with GIS', 'Served coffee', '(PLAN 101']) expect([once, count(brief, once)]).toEqual([once, 1]);
+            expect(count(brief, 'Story 1')).toBe(2);
+            expect(brief).toContain('Resume entry work-2 (Barista at Cafe), in the resume below');
+            expect(brief).not.toContain('for council reports');
+            expect(brief).toMatch(/NO SAVED PROOF.*\n- \[hard_gate\] Valid G licence\n/);
+        }
+    });
+
+    it("writes out an entry the resume text leaves out", async () => {
+        const award = { id: 'award', type: 'other', title: 'Award', organization: 'City', dateRange: '2024', bullets: ['Best route map'], isVisible: true };
+        await query('UPDATE resumes SET content = $1', [JSON.stringify({ ...resume, blocks: [...resume.blocks, award] })]);
+        const { job: { id } } = await save();
+        await score(id, matching({ [routes]: [{ type: 'entry', id: 'award' }] }));
+        for (const brief of await briefs(id)) expect(brief).toContain('Resume entry award (Award at City): Best route map');
+    });
+
+    it('points to the answer for a requirement only an answer settles', async () => {
+        const { job: { id } } = await save();
+        await score(id, matching({}));
+        await call('save_form_answers', { jobId: id, answers: [{ question: 'Licence?', answer: 'Yes, class G', settles: [gate] }] });
+        for (const brief of await briefs(id)) {
+            expect(brief).toContain(`- [hard_gate] ${gate} (see WHAT THE USER ANSWERED)`);
+            expect(brief).toContain(`- [required] ${council}\n`);
+            expect(brief).toContain('Answer: Yes, class G');
+        }
+    });
+
+    it('says when proof was deleted after scoring', async () => {
+        await teach();
+        const story = { type: 'story', id: await tell('Mapped stops') };
+        const { job: { id } } = await save();
+        await score(id, matching({
+            [routes]: [story, { type: 'entry', id: 'work-1' }], [council]: [{ type: 'course', code: 'PLAN 101' }], [french]: [{ type: 'skill', name: 'GIS' }], [gate]: [{ type: 'entry', id: 'work-2' }],
+        }));
+        await call('forget', { id: story.id });
+        await call('save_skills', { remove: ['GIS'] });
+        await query('DELETE FROM transcripts');
+        await call('save_resume_entries', { entries: [{ id: 'work-2', isVisible: false }] });
+        for (const brief of await briefs(id)) {
+            expect(brief).toContain(`- [required, strong] ${routes} (some of its proof was deleted since)\n  - Resume entry work-1`);
+            for (const text of [council, french, gate]) expect(brief).toContain(`] ${text} (its proof was deleted since)`);
+            expect(brief).not.toContain('Mapped stops');
+        }
+    });
+
+    it('copes with matches worded differently from the job the app has read again', async () => {
+        const { job: { id } } = await save();
+        await score(id, matching({ [routes]: [{ type: 'entry', id: 'work-1' }] }));
+        await query("UPDATE jobs SET analysis = jsonb_set(analysis, '{distilledJob,requirements}', '[]')");
+        for (const brief of await briefs(id)) expect(brief).toContain(`- [required, strong] ${routes}`);
+    });
+
+    it('writes for a job without matches as before', async () => {
+        await tell('Mapped transit stops');
+        await tell('Calmed an angry crowd');
+        const { job: { id } } = await save();
+        await score(id);
+        for (const brief of await briefs(id)) {
+            expect(brief).not.toContain('PROOF');
+            expect(brief).toContain('APPROVED CANDIDATE STORIES:\n- Mapped transit stops\n');
+            expect(brief).not.toContain('angry crowd');
+        }
+        expect(await call('start_interview', { jobId: id })).toContain("FOCUS ON THIS JOB. Find what it asks for that the resume");
+    });
+
+    it('interviews about what is not fully shown, but not must-haves or what an answer settled', async () => {
+        const id = await tell('Mapped stops');
+        const { job: { id: planner } } = await save();
+        await score(planner, [
+            { requirement: routes, strength: 'partial', proof: [{ type: 'story', id }] }, none(council), none(french), none(gate),
+        ]);
+        const focus = async () => (await call('start_interview', { jobId: planner })).split('FOCUS ON THIS JOB')[1].split('The posting is')[0];
+        expect(await focus()).toContain(`in this order:\n- ${routes} (partly shown by Story [${id}])\n- ${council} (no proof yet)\n- ${french} (no proof yet)\nAfter saving new stories, score the job again`);
+        expect(await focus()).not.toContain(gate);
+        await call('save_form_answers', { jobId: planner, answers: [{ question: 'Reports?', answer: 'NOMARKER', settles: [council] }] });
+        expect(await focus()).not.toContain(council);
+        expect(await call('start_interview', { jobId: planner })).not.toContain('NOMARKER');
+    });
 });
 
 describe('saving jobs', () => {
