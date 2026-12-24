@@ -50,6 +50,16 @@ export const canonicalSkillName = (name: string): string =>
 export const withSkill = (skills: CustomSkill[], saved: CustomSkill): CustomSkill[] =>
     [...skills.filter(skill => skill.id !== saved.id), saved];
 
+/** What a passed skill interview saves as the skill's evidence. */
+export const interviewEvidence = ({ demonstrated, total }: { demonstrated: number; total: number }): string =>
+    `Verified via unified AI interview. Demonstrated in ${demonstrated}/${total} questions.`;
+
+/** The same, and the older "Verified via AI Interview. Passed 3/3 questions at expert level." */
+const INTERVIEW_EVIDENCE = /\s*\bverified via (?:unified )?AI interview(?:\.|\s*$)(?:\s*(?:demonstrated in|passed) \d+\s*\/\s*\d+ questions(?: at \w+ level)?(?:\.|\s*$))?\s*/gi;
+
+/** What the user did that shows the skill. Passing an interview says nothing about that, so it is left out. */
+export const realEvidence = ({ evidence }: Pick<CustomSkill, 'evidence'>): string => (evidence ?? '').replace(INTERVIEW_EVIDENCE, ' ').trim();
+
 export const mergeSkillRecords = (skills: CustomSkill[]): CustomSkill[] => {
     const groups = new Map<string, CustomSkill[]>();
     skills.forEach(skill => {

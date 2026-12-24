@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalSkillKey, mergeSkillRecords } from './skillUtils';
+import { canonicalSkillKey, interviewEvidence, mergeSkillRecords, realEvidence } from './skillUtils';
+
+it.each([
+    [interviewEvidence({ demonstrated: 2, total: 3 }), ''],
+    ['Verified via AI Interview. Passed 3/3 questions at expert level.', ''],
+    ['Verified via AI interview', ''],
+    ['Verified via unified AI interview. Demonstrated in 2/2 questions. Built budget sheets.', 'Built budget sheets.'],
+    ['Built budget sheets.\nVerified via AI Interview. Passed 3/3 questions at expert level.', 'Built budget sheets.'],
+    ['Interviewed 40 riders. Passed 3/3 questions on the exam.', 'Interviewed 40 riders. Passed 3/3 questions on the exam.'],
+    [undefined, ''],
+])('keeps only what the user did from: %s', (evidence, kept) => {
+    expect(realEvidence({ evidence })).toBe(kept);
+});
 
 describe('skill normalization', () => {
     it('treats communication variants as one skill', () => {

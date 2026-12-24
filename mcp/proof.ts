@@ -1,6 +1,6 @@
 /** What a story comes from, and what proves a job's requirements. Both point to real saved things. */
 import { z } from 'zod';
-import { canonicalSkillKey } from '../src/modules/skills/skillUtils';
+import { canonicalSkillKey, realEvidence } from '../src/modules/skills/skillUtils';
 import { findCourses, formatCourse, formatStory } from '../src/services/candidateProfileContext';
 import type { CandidateEducationCourse, CourseLink, CustomSkill, DistilledJob, EntryLink, ExperienceBlock, JobAnalysis, JobRequirement, ProofLink, RequirementMatch, ResumeProfile } from '../src/types';
 
@@ -72,7 +72,7 @@ const findProof = (link: ProofLink, { resumes, skills, courses }: Evidence): Pro
     }
     if (link.type === 'skill') {
         const skill = skills.find(item => item.name === link.name) ?? skills.find(item => canonicalSkillKey(item.name) === canonicalSkillKey(link.name));
-        return skill ? { link: { type: 'skill', name: skill.name }, label: `Skill: ${skill.name} (${skill.proficiency})`, text: skill.evidence ?? '' } : null;
+        return skill ? { link: { type: 'skill', name: skill.name }, label: `Skill: ${skill.name} (${skill.proficiency})`, text: realEvidence(skill) } : null;
     }
     const [course] = findCourses(courses, link.code, link.term);
     return course ? { link, label: `Course: ${formatCourse(course)}`, text: course.grade ? `grade ${course.grade}` : '' } : null;

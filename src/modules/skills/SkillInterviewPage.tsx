@@ -4,6 +4,7 @@ import { SkillInterviewSummary } from './components/SkillInterviewSummary';
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router';
 import { generateUnifiedQuestion, analyzeUnifiedResponse } from '../../services/geminiService';
+import { interviewEvidence } from './skillUtils';
 import { useSkillContext } from './context/SkillContext';
 import { useGlobalUI } from '../../contexts/GlobalUIContext';
 import { checkInterviewLimit, getUsageStats } from '../../services/usageLimits';
@@ -189,7 +190,7 @@ export const SkillInterviewPage: React.FC = () => {
                 // Require at least 3 questions for a skill to be "Auto-verified" mid-session
                 // This ensures we have a representative sample before saving.
                 if (score && score.total >= 3 && (score.demonstrated / score.total) >= 0.5) {
-                    const evidence = `Verified via unified AI interview. Demonstrated in ${score.demonstrated}/${score.total} questions.`;
+                    const evidence = interviewEvidence(score);
                     handleInterviewComplete(evidence, r.skill);
                 }
             });
@@ -235,7 +236,7 @@ export const SkillInterviewPage: React.FC = () => {
         // Batch update all verified skills
         for (const skillName of verified) {
             const score = skillScores[skillName];
-            const evidence = `Verified via unified AI interview. Demonstrated in ${score.demonstrated}/${score.total} questions.`;
+            const evidence = interviewEvidence(score);
             // Leaving would clear the error and lose the result, so it stays here to try again.
             if (!await handleInterviewComplete(evidence, skillName)) return;
         }

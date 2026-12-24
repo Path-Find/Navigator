@@ -661,6 +661,20 @@ describe('matching requirements to proof', () => {
         expect(brief).toContain('`matches`');
     });
 
+    it('never takes a passed skill interview for something they did', async () => {
+        const generated = 'Verified via AI Interview. Passed 3/3 questions at expert level.';
+        await query('INSERT INTO user_skills VALUES ($1, $2, $3, $4)', [ME, 'Mapping', 'expert', generated]);
+        await call('save_skills', { skills: [{ name: 'GIS', evidence: `${generated} Mapped a ward` }] });
+        const { job: { id } } = await save();
+        const briefs = [await call('prepare_scoring', { id })];
+        expect(briefs[0]).toContain('WHAT SHOWS THEIR SKILLS:\n- GIS: Mapped a ward\n');
+        await score(id, matching({ [routes]: [{ type: 'skill', name: 'Mapping' }, { type: 'skill', name: 'GIS' }] }));
+        briefs.push(await call('prepare_resume', { id }), await call('prepare_cover_letter', { id }));
+        expect(briefs[2]).toContain('  - Skill: Mapping (expert)\n  - Skill: GIS (expert): Mapped a ward');
+        for (const brief of briefs) expect(brief).not.toContain('Verified via');
+        expect((await call('get_profile')).skills).toContainEqual({ name: 'Mapping', proficiency: 'expert', evidence: generated });
+    });
+
     it('saves them with the saved spelling of what they point to', async () => {
         await teach();
         const story = { type: 'story', id: await tell('Mapped stops') };

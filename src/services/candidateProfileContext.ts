@@ -11,6 +11,7 @@ import type {
     ResumeProfile,
 } from '../modules/resume/types';
 import type { CustomSkill } from '../modules/skills/types';
+import { realEvidence } from '../modules/skills/skillUtils';
 import type { Transcript } from '../modules/grad/types';
 import { getCourseCompletionStatus } from '../modules/grad/types';
 import { comparable, termKey } from '../modules/grad/utils/termKey';
@@ -338,7 +339,7 @@ export const formatVerifiedSkills = (skills: CustomSkill[], jobContext = '', pic
         if (names.some(name => pickedPhrases.includes(name))) return 3;
         if (normalize(skill.name).some(term => jobTerms.has(term) && !GENERIC_SKILL_WORDS.has(term))) return 2;
         // One shared word in the evidence ("staff") is a coincidence; two is a link.
-        const shared = new Set(normalize(skill.evidence || '').filter(term => jobTerms.has(term) && !GENERIC_SKILL_WORDS.has(term)));
+        const shared = new Set(normalize(realEvidence(skill)).filter(term => jobTerms.has(term) && !GENERIC_SKILL_WORDS.has(term)));
         return shared.size >= 2 ? 1 : 0;
     };
     const relevantSkills = skills
@@ -351,7 +352,10 @@ export const formatVerifiedSkills = (skills: CustomSkill[], jobContext = '', pic
     if (relevantSkills.length === 0) return '';
     return [
         'VERIFIED SKILLS:',
-        ...relevantSkills.map(skill => `- ${skill.name} (${skill.proficiency})${skill.evidence ? `: ${skill.evidence}` : ''}`),
+        ...relevantSkills.map(skill => {
+            const evidence = realEvidence(skill);
+            return `- ${skill.name} (${skill.proficiency})${evidence ? `: ${evidence}` : ''}`;
+        }),
     ].join('\n');
 };
 

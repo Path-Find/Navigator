@@ -43,7 +43,7 @@ import {
 import { toSafeJob, toSafeProfile, toSafeTranscript } from '../src/services/storage/safeRecords';
 import { fromCloudAnalysis } from '../src/services/storage/tailoredText';
 import { getBestResume, getTailoredBlocks } from '../src/modules/job/utils/jobUtils';
-import { canonicalSkillKey, canonicalSkillName } from '../src/modules/skills/skillUtils';
+import { canonicalSkillKey, canonicalSkillName, realEvidence } from '../src/modules/skills/skillUtils';
 import { getCourseCompletionStatus, type Course, type Semester } from '../src/modules/grad/types';
 import { newestFirst } from '../src/modules/grad/utils/gpaUtils';
 import { comparable, termKey } from '../src/modules/grad/utils/termKey';
@@ -1272,7 +1272,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                 if (!evidence.hasGrounding) throw new Error('Navigator has no resume to score against. Add one in the app first.');
                 const courses = coursesOf(transcript);
                 const stories = resumes.flatMap(({ blocks, candidateProfile }) => (candidateProfile?.stories ?? []).map(story => `- [${story.id}] ${formatStory(story, blocks, courses)}`));
-                const shownSkills = skills.filter(skill => skill.evidence).map(skill => `- ${skill.name}: ${skill.evidence}`);
+                const shownSkills = skills.filter(realEvidence).map(skill => `- ${skill.name}: ${realEvidence(skill)}`);
                 const everything = [
                     evidence.prompt,
                     shownSkills.length ? `WHAT SHOWS THEIR SKILLS:\n${shownSkills.join('\n')}` : '',

@@ -103,6 +103,12 @@ describe('candidate profile prompt context', () => {
         expect(context).not.toContain('Baking');
     });
 
+    it('takes a passed interview as no evidence, for choosing skills and for describing them', () => {
+        const skill = (name: string, more = '') => ({ id: name, user_id: 'user-1', name, proficiency: 'expert' as const, evidence: `Verified via unified AI interview. Demonstrated in 2/2 questions.${more}`, created_at: '', updated_at: '' });
+        expect(formatVerifiedSkills([skill('Baking'), skill('ArcGIS'), skill('Excel', ' Built budget sheets.')], 'Answer questions and interview residents. Verified ArcGIS and Excel.'))
+            .toBe('VERIFIED SKILLS:\n- ArcGIS (expert)\n- Excel (expert): Built budget sheets.');
+    });
+
     it('keeps the skills the job names when there are more than fit', () => {
         const skill = (name: string, evidence = 'I handled transportation planning with maps') => ({ id: name, user_id: 'user-1', name, proficiency: 'comfortable' as const, evidence, created_at: '', updated_at: '' });
         const context = formatVerifiedSkills([...'ABCDEFGHIJ'].map(letter => skill(`${letter} Hobby`)).concat(skill('Microsoft Excel', '')), 'transportation planning with Microsoft Excel');
