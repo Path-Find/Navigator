@@ -4,17 +4,25 @@ import { Vault, getUserId, invalidateUserIdCache } from './storage/storageCore';
 import { JobStorage } from './storage/jobStorage';
 import { ResumeStorage } from './storage/resumeStorage';
 import { SkillStorage } from './storage/skillStorage';
-import { CoachStorage } from './storage/coachStorage';
+import { CoachStorage, withoutSynced, type LocalCopy } from './storage/coachStorage';
 import { TranscriptStorage } from './storage/transcriptStorage';
 import { saveEdits } from './storage/unsavedEdits';
 import { STORAGE_KEYS } from '../constants';
 import { withTimeout } from '../utils/promiseUtils';
+import { canonicalSkillKey, mergeSkillRecords } from '../modules/skills/skillUtils';
 
 import type { CustomSkill, RoleModelProfile, TargetJob } from '../types';
 import type { Transcript } from '../modules/grad/types';
 
 /** A read that fails, or never answers, comes back as an error, so nothing waits for it forever. */
 const settled = <T>(read: PromiseLike<T>) => withTimeout(read).catch((error: unknown) => ({ data: null, error }));
+
+/** Marks what the account has now, so that removing it elsewhere later isn't undone by this copy. */
+const markSynced = async <T extends { id: string }>(key: string, local: LocalCopy<T>[], ids: Set<string>) => {
+    if (!local.some(item => ids.has(item.id) && !item._synced)) return;
+    await Vault.modifySecure<LocalCopy<T>[]>(key, current =>
+        (current || []).map(item => ids.has(item.id) ? { ...item, _synced: true } : item));
+};
 
 export const Storage = {
     ...JobStorage,
@@ -40,8 +48,8 @@ export const Storage = {
             { data: cloudTranscript, error: transcriptError }
         ] = await Promise.all([
             Vault.getSecure<CustomSkill[]>(STORAGE_KEYS.SKILLS),
-            Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS),
-            Vault.getSecure<TargetJob[]>(STORAGE_KEYS.TARGET_JOBS),
+            Vault.getSecure<LocalCopy<RoleModelProfile>[]>(STORAGE_KEYS.ROLE_MODELS),
+            Vault.getSecure<LocalCopy<TargetJob>[]>(STORAGE_KEYS.TARGET_JOBS),
             Vault.getSecure<Transcript>(STORAGE_KEYS.TRANSCRIPT_CACHE),
             settled(dataClient.from('user_skills').select('name').eq('user_id', userId)),
             settled(dataClient.from('role_models').select('id').eq('user_id', userId)),
@@ -59,9 +67,9 @@ export const Storage = {
 
         // 3. Sync Skills (Corrected N+1 by Batching)
         if (!skillsError && localSkills && localSkills.length > 0) {
-            const cloudNames = new Set(cloudSkills?.map(s => s.name) || []);
+            const cloudKeys = new Set(cloudSkills?.map(s => canonicalSkillKey(s.name)) || []);
             // A copy that came from this account and is gone from it was removed elsewhere, so it isn't sent back.
-            const missingFromCloud = localSkills.filter(s => !cloudNames.has(s.name) && s.user_id !== userId);
+            const missingFromCloud = mergeSkillRecords(localSkills.filter(s => !cloudKeys.has(canonicalSkillKey(s.name)) && s.user_id !== userId));
 
             if (missingFromCloud.length > 0) {
                 const payload = missingFromCloud.map(skill => ({
@@ -77,9 +85,9 @@ export const Storage = {
                         throw new Error(`Sync Skills failed: ${error.message}`);
                     }
                     // Marked as this account's, so that removing one later isn't undone by this copy.
-                    const sent = new Set(missingFromCloud.map(s => s.name));
+                    const sent = new Set(missingFromCloud.map(s => canonicalSkillKey(s.name)));
                     return Vault.modifySecure<CustomSkill[]>(STORAGE_KEYS.SKILLS, current =>
-                        (current || []).map(s => sent.has(s.name) ? { ...s, user_id: userId } : s));
+                        (current || []).map(s => sent.has(canonicalSkillKey(s.name)) ? { ...s, user_id: userId } : s));
                 }));
             }
         }
@@ -87,20 +95,22 @@ export const Storage = {
         // 4. Sync Coach Models
         if (!modelsError && localRoleModels && localRoleModels.length > 0) {
             const cloudIds = new Set(cloudModels?.map(m => m.id) || []);
-            const missingFromCloud = localRoleModels.filter(m => !cloudIds.has(m.id));
+            const missingFromCloud = localRoleModels.filter(m => !cloudIds.has(m.id) && !m._synced);
+            syncTasks.push(markSynced(STORAGE_KEYS.ROLE_MODELS, localRoleModels, cloudIds));
 
             if (missingFromCloud.length > 0) {
                 const payload = missingFromCloud.map(model => ({
                     id: model.id,
                     user_id: userId,
                     name: model.name,
-                    content: model
+                    content: withoutSynced(model)
                 }));
                 syncTasks.push(withTimeout(dataClient.from('role_models').insert(payload)).then(({ error }) => {
                     if (error) {
                         console.error("Cloud Sync Error (Sync Role Models):", error);
                         throw new Error(`Sync Role Models failed: ${error.message}`);
                     }
+                    return markSynced(STORAGE_KEYS.ROLE_MODELS, missingFromCloud, new Set(missingFromCloud.map(m => m.id)));
                 }));
             }
         }
@@ -108,7 +118,8 @@ export const Storage = {
         // 5. Sync Target Jobs
         if (!targetsError && localTargetJobs && localTargetJobs.length > 0) {
             const cloudIds = new Set(cloudTargets?.map(t => t.id) || []);
-            const missingFromCloud = localTargetJobs.filter(t => !cloudIds.has(t.id));
+            const missingFromCloud = localTargetJobs.filter(t => !cloudIds.has(t.id) && !t._synced);
+            syncTasks.push(markSynced(STORAGE_KEYS.TARGET_JOBS, localTargetJobs, cloudIds));
 
             if (missingFromCloud.length > 0) {
                 const payload = missingFromCloud.map(target => ({
@@ -128,6 +139,7 @@ export const Storage = {
                         console.error("Cloud Sync Error (Sync Target Jobs):", error);
                         throw new Error(`Sync Target Jobs failed: ${error.message}`);
                     }
+                    return markSynced(STORAGE_KEYS.TARGET_JOBS, missingFromCloud, new Set(missingFromCloud.map(t => t.id)));
                 }));
             }
         }

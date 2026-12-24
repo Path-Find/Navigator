@@ -5,6 +5,20 @@ import { STORAGE_KEYS } from '../../constants';
 import { withTimeout } from '../../utils/promiseUtils';
 import type { RoleModelProfile, TargetJob } from '../../types';
 
+/**
+ * This browser's copy. `_synced` means the account has had it, so one that is gone from the account
+ * was removed elsewhere. Copies from before this field may never have been uploaded, so they are kept.
+ */
+export type LocalCopy<T> = T & { _synced?: boolean };
+
+const inAccount = <T extends object>(item: T): LocalCopy<T> => ({ ...item, _synced: true });
+
+export const withoutSynced = <T extends object>(item: LocalCopy<T>): T => {
+    const rest = { ...item };
+    delete rest._synced;
+    return rest;
+};
+
 // Goal saves run one at a time: each writes the whole list, so overlapping ones would undo each other.
 let lastGoalSave: Promise<unknown> = Promise.resolve();
 const afterLastGoalSave = <T>(save: () => Promise<T>): Promise<T> => {
@@ -17,7 +31,7 @@ export const CoachStorage = {
     async getRoleModels(): Promise<RoleModelProfile[]> {
         const userId = await getUserId();
         // Undefined when this browser's copy can't be read. The database has them, and replaces it below.
-        let roleModels: RoleModelProfile[] = await Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS) || [];
+        let roleModels = await Vault.getSecure<LocalCopy<RoleModelProfile>[]>(STORAGE_KEYS.ROLE_MODELS) || [];
         if (userId) {
             try {
                 const { data, error } = await withTimeout(
@@ -31,9 +45,9 @@ export const CoachStorage = {
                 if (error) {
                     console.error("Cloud Sync Error (Get Role Models):", error);
                 } else if (data) {
-                    const cloudModels: RoleModelProfile[] = data.map(row => ({ ...row.content, id: row.id }));
+                    const cloudModels = data.map(row => inAccount<RoleModelProfile>({ ...row.content, id: row.id }));
                     const cloudIds = new Set(cloudModels.map(m => m.id));
-                    const unsyncedModels = roleModels.filter(m => !cloudIds.has(m.id));
+                    const unsyncedModels = roleModels.filter(m => !cloudIds.has(m.id) && !m._synced);
 
                     roleModels = [...cloudModels, ...unsyncedModels];
                     await Vault.setSecure(STORAGE_KEYS.ROLE_MODELS, roleModels);
@@ -42,17 +56,16 @@ export const CoachStorage = {
                 console.warn("Exception during cloud role models fetch:", err);
             }
         }
-        return roleModels;
+        return roleModels.map(withoutSynced);
     },
 
     async addRoleModel(roleModel: RoleModelProfile) {
-        const localResult = await Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS);
+        const localResult = await Vault.getSecure<LocalCopy<RoleModelProfile>[]>(STORAGE_KEYS.ROLE_MODELS);
         if (localResult === undefined) {
              console.error("[CoachStorage] Decryption error. Aborting addRoleModel.");
              throw new Error("Storage unavailable");
         }
-        const existing: RoleModelProfile[] = localResult || [];
-        const updated = [roleModel, ...existing];
+        const updated = [inAccount(roleModel), ...(localResult || [])];
         const userId = await requireUserId();
 
         // Server first: a change kept only here is lost on the next load.
@@ -67,11 +80,11 @@ export const CoachStorage = {
         if (error) throw error;
         await Vault.setSecure(STORAGE_KEYS.ROLE_MODELS, updated);
 
-        return updated;
+        return updated.map(withoutSynced);
     },
 
     async deleteRoleModel(id: string) {
-        const existing: RoleModelProfile[] = await Vault.getSecure(STORAGE_KEYS.ROLE_MODELS) || [];
+        const existing: LocalCopy<RoleModelProfile>[] = await Vault.getSecure(STORAGE_KEYS.ROLE_MODELS) || [];
         const updated = existing.filter(rm => rm.id !== id);
         await requireUserId();
 
@@ -82,13 +95,13 @@ export const CoachStorage = {
         if (error) throw error;
         await Vault.setSecure(STORAGE_KEYS.ROLE_MODELS, updated);
 
-        return updated;
+        return updated.map(withoutSynced);
     },
 
     async getTargetJobs(): Promise<TargetJob[]> {
         const userId = await getUserId();
         // Undefined when this browser's copy can't be read. The database has them, and replaces it below.
-        let targetJobs: TargetJob[] = await Vault.getSecure<TargetJob[]>(STORAGE_KEYS.TARGET_JOBS) || [];
+        let targetJobs = await Vault.getSecure<LocalCopy<TargetJob>[]>(STORAGE_KEYS.TARGET_JOBS) || [];
         if (userId) {
             try {
                 const { data, error } = await withTimeout(
@@ -102,7 +115,7 @@ export const CoachStorage = {
                 if (error) {
                     console.error("Cloud Sync Error (Get Target Jobs):", error);
                 } else if (data) {
-                    const cloudTargets: TargetJob[] = data.map(row => ({
+                    const cloudTargets = data.map(row => inAccount<TargetJob>({
                         id: row.id,
                         title: row.title,
                         description: row.description,
@@ -115,7 +128,7 @@ export const CoachStorage = {
                     }));
 
                     const cloudIds = new Set(cloudTargets.map(t => t.id));
-                    const unsyncedTargets = targetJobs.filter(t => !cloudIds.has(t.id));
+                    const unsyncedTargets = targetJobs.filter(t => !cloudIds.has(t.id) && !t._synced);
 
                     targetJobs = [...cloudTargets, ...unsyncedTargets].sort((a, b) => b.dateAdded - a.dateAdded);
                     await Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, targetJobs);
@@ -124,7 +137,7 @@ export const CoachStorage = {
                 console.warn("Exception during cloud target jobs fetch:", err);
             }
         }
-        return targetJobs;
+        return targetJobs.map(withoutSynced);
     },
 
     saveTargetJob(targetJob: TargetJob) {
@@ -137,16 +150,16 @@ export const CoachStorage = {
     },
 
     async writeTargetJob(original: TargetJob, change: (current: TargetJob) => Partial<TargetJob>) {
-        const localResult = await Vault.getSecure<TargetJob[]>(STORAGE_KEYS.TARGET_JOBS);
+        const localResult = await Vault.getSecure<LocalCopy<TargetJob>[]>(STORAGE_KEYS.TARGET_JOBS);
         if (localResult === undefined) {
              console.error("[CoachStorage] Decryption error. Aborting saveTargetJob.");
              throw new Error("Storage unavailable");
         }
-        const existing: TargetJob[] = localResult || [];
+        const existing = localResult || [];
         const index = existing.findIndex(tj => tj.id === original.id);
-        const current = existing[index] ?? original;
-        const targetJob: TargetJob = { ...current, ...change(current) };
-        let updated: TargetJob[];
+        const current = withoutSynced(existing[index] ?? original);
+        const targetJob = inAccount<TargetJob>({ ...current, ...change(current) });
+        let updated: LocalCopy<TargetJob>[];
 
         if (index !== -1) {
             updated = [...existing];
@@ -175,11 +188,11 @@ export const CoachStorage = {
         if (error) throw error;
         await Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated);
 
-        return updated;
+        return updated.map(withoutSynced);
     },
 
     async deleteTargetJob(id: string) {
-        const existing: TargetJob[] = await Vault.getSecure(STORAGE_KEYS.TARGET_JOBS) || [];
+        const existing: LocalCopy<TargetJob>[] = await Vault.getSecure(STORAGE_KEYS.TARGET_JOBS) || [];
         const updated = existing.filter(tj => tj.id !== id);
         await requireUserId();
 
@@ -190,6 +203,6 @@ export const CoachStorage = {
         if (error) throw error;
         await Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated);
 
-        return updated;
+        return updated.map(withoutSynced);
     }
 };

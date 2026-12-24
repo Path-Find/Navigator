@@ -95,7 +95,7 @@ describe('CoachStorage — Role Models', () => {
         expect(result[0]).toEqual(newModel); // prepended
         expect(Vault.setSecure).toHaveBeenCalledWith(
             expect.any(String),
-            expect.arrayContaining([newModel, existing[0]])
+            [{ ...newModel, _synced: true }, existing[0]]
         );
     });
 
