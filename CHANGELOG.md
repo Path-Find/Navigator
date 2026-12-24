@@ -34,6 +34,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **An older tab no longer undoes your saved preferences**: changing something there could put back old availability, interview answers or suggestions you had already dealt with.
 - **Importing a file keeps your latest resume edits**: ones that hadn't saved yet disappeared. They are now saved first, and if that fails the import stops and they stay on screen.
 - **New and edited resumes are used right away**: scoring a job kept saying a resume was required, or used the old text, until you refreshed the page.
+- **Showed your jobs when there are too many for the browser to store**: with a few hundred, History was empty and job links said "Job not found".
 - **Kept deleted jobs deleted**: one removed while it was still being added came back after a refresh.
 - **Stopped saying resume changes were saved when they weren't**: if you had been signed out, edits, form answers and imports looked saved but were lost. Now you're told, and a resume edit stays on screen so you can sign in again and retry.
 - **Transcript edits reach your other devices**: a change made on one now shows on the others, and saving from an older tab or after being offline no longer wipes out newer courses or grades.

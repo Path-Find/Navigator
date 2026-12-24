@@ -111,9 +111,97 @@ it('keeps a job deleted when the list was loading meanwhile', async () => {
     const loading = JobStorage.getJobs();
     await settle();
     const deleting = JobStorage.deleteJob('1');
+    await settle();
     finishLoading();
     await Promise.all([loading, deleting]);
     db.user = undefined;
     await reopen();
     expect((await JobStorage.getJobs()).map(job => job.id)).toEqual(['2']);
+});
+
+/** Each job is about 1,000 characters, so only a few fit. */
+const fillBrowser = (count: number) => {
+    db.rows = Array.from({ length: count }, (_, i) => row(String(i + 1), { original_text: 'Plan routes. '.repeat(60) }));
+    limit = 5000;
+};
+
+it("shows every job when they don't all fit in the browser", async () => {
+    fillBrowser(20);
+    expect(await JobStorage.getJobs()).toHaveLength(20);
+    await reopen();
+    expect(await JobStorage.getJobs()).toHaveLength(20);
+});
+
+it('saves, adds and deletes jobs when the browser is full', async () => {
+    fillBrowser(20);
+    const jobs = await JobStorage.getJobs();
+    await JobStorage.updateJob({ ...jobs[15], status: 'applied' });
+    await JobStorage.addJob(newJob('21'));
+    await JobStorage.deleteJob(jobs[16].id);
+    await settle();
+    expect(db.rows).toHaveLength(20);
+    expect(db.rows.find(r => r.id === jobs[15].id)).toMatchObject({ status: 'applied' });
+    expect(db.rows.some(r => r.id === jobs[16].id)).toBe(false);
+    expect(db.rows.some(r => r.id === '21')).toBe(true);
+});
+
+it('keeps an edit that failed to send, and notes, when the browser is full and the app is reopened', async () => {
+    fillBrowser(20);
+    const jobs = await JobStorage.getJobs();
+    await JobStorage.updateJob({ ...jobs[18], contextNotes: 'Mention the move' });
+    await settle();
+    db.fail = offline;
+    await JobStorage.updateJob({ ...jobs[19], status: 'applied' });
+    await settle();
+    db.fail = undefined;
+    await reopen();
+    const again = await JobStorage.getJobs();
+    await settle();
+    expect(again.find(job => job.id === jobs[19].id)?.status).toBe('applied');
+    expect(again.find(job => job.id === jobs[18].id)?.contextNotes).toBe('Mention the move');
+    expect(db.rows.find(r => r.id === jobs[19].id)).toMatchObject({ status: 'applied' });
+});
+
+it('still sends an edit when the browser can store nothing at all, and earlier ones that failed', async () => {
+    limit = 0;
+    localStorage.clear();
+    const [job] = await JobStorage.getJobs();
+    db.fail = offline;
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    db.fail = undefined;
+    await JobStorage.updateJob({ ...job, status: 'applied', coverLetter: 'My letter' });
+    await settle();
+    expect(db.rows.find(r => r.id === job.id)).toMatchObject({ status: 'applied', cover_letter: 'My letter' });
+});
+
+it('keeps an earlier edit when slow work finishes on a job that did not fit in the browser', async () => {
+    fillBrowser(20);
+    const jobs = await JobStorage.getJobs();
+    await JobStorage.updateJob({ ...jobs[19], status: 'applied' });
+    await settle();
+    expect(await JobStorage.patchJob(jobs[19], () => ({ coverLetter: 'Letter' }))).toMatchObject({ status: 'applied', coverLetter: 'Letter' });
+});
+
+it('keeps an edit that failed to send on a job another tab dropped to make room', async () => {
+    const [job] = await JobStorage.getJobs();
+    localStorage.removeItem('navigator_jobs_history');
+    db.fail = offline;
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    db.fail = undefined;
+    await reopen();
+    await JobStorage.getJobs();
+    await settle();
+    expect(db.rows.find(r => r.id === job.id)).toMatchObject({ status: 'applied' });
+});
+
+it('does not bring a deleted job back when its analysis finishes', async () => {
+    const [job] = await JobStorage.getJobs();
+    await JobStorage.deleteJob(job.id);
+    await JobStorage.updateJob({ ...job, status: 'error' });
+    await settle();
+    db.user = undefined;
+    await reopen();
+    expect((await JobStorage.getJobs()).map(j => j.id)).toEqual(['2']);
 });

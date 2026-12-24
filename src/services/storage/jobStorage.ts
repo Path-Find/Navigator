@@ -26,9 +26,67 @@ const withoutBase = (job: LocalJob): SavedJob => {
 const lastSeen = new Map<string, SavedJob>();
 const versionKey = (job: SavedJob) => `${job.id}:${job.updatedAt}`;
 
-/** One database write at a time, so quick saves land in order. */
+/** One database write at a time, so quick saves land in order. Never enqueue from inside a task: it would wait for itself. */
 const cloudQueue = new OperationQueue();
 const MAX_ATTEMPTS = 3;
+
+/** Jobs the browser had no room for. This tab still needs them, and edits in them may not be sent yet. */
+let leftOut = new Map<string, LocalJob>();
+const localQueue = new OperationQueue();
+
+/** Deleted in this tab, so that work finishing later doesn't bring them back. */
+const deleted = new Set<string>();
+
+const isUnsaved = (job: LocalJob) => Boolean(job._unsavedFrom) || !job._synced;
+
+const withLeftOut = (stored?: LocalJob[] | null): LocalJob[] => {
+    const jobs = (stored || []).map(job => {
+        const mine = leftOut.get(job.id);
+        return mine && (mine.updatedAt || 0) > (job.updatedAt || 0) ? mine : job;
+    });
+    const ids = new Set(jobs.map(job => job.id));
+    return [...jobs, ...[...leftOut.values()].filter(job => !ids.has(job.id))];
+};
+
+/** Everything not in the database yet, then as many others as `room` allows: those with something only this browser has, then the newest. */
+const fit = (jobs: LocalJob[], room: number): LocalJob[] => {
+    if (room >= jobs.length) return jobs;
+    const onlyHere = (job: LocalJob) => Number(Boolean(job.contextNotes || job.tailoredSummary || job.tailoredResumes));
+    const others = jobs.filter(job => !isUnsaved(job))
+        .sort((a, b) => onlyHere(b) - onlyHere(a) || b.dateAdded - a.dateAdded);
+    const kept = new Set(others.slice(0, room));
+    return jobs.filter(job => isUnsaved(job) || kept.has(job));
+};
+
+const readLocal = async (): Promise<LocalJob[]> =>
+    withLeftOut(await Vault.getSecure<LocalJob[]>(STORAGE_KEYS.JOBS_HISTORY).catch(() => undefined));
+
+/** Changes this browser's list. When it no longer fits, fewer jobs are stored and this tab remembers the rest. */
+const changeLocal = (change: (current: LocalJob[]) => LocalJob[]): Promise<LocalJob[]> => localQueue.enqueue(async () => {
+    let room = Infinity;
+    for (;;) {
+        const result: { jobs?: LocalJob[] } = {};
+        try {
+            const stored = await Vault.modifySecure<LocalJob[]>(STORAGE_KEYS.JOBS_HISTORY, current => {
+                result.jobs = change(withLeftOut(current));
+                return fit(result.jobs, room);
+            });
+            const ids = new Set(stored.map(job => job.id));
+            const jobs = result.jobs ?? stored;
+            leftOut = new Map(jobs.filter(job => !ids.has(job.id)).map(job => [job.id, job]));
+            return jobs;
+        } catch (err) {
+            if (result.jobs && room > 0) {
+                room = Math.floor(Math.min(room, result.jobs.length) / 2);
+                continue;
+            }
+            console.error('[JobStorage] This browser could not store any jobs:', err);
+            const jobs = result.jobs ?? change(withLeftOut());
+            leftOut = new Map(jobs.map(job => [job.id, job]));
+            return jobs;
+        }
+    }
+});
 
 interface JobRow {
     id: string;
@@ -88,8 +146,7 @@ const toRow = (job: SavedJob) => ({
  */
 const pushJob = async (userId: string, fallback: LocalJob): Promise<void> => {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        const saved = await Vault.getSecure<LocalJob[]>(STORAGE_KEYS.JOBS_HISTORY);
-        const local = saved?.find(j => j.id === fallback.id) ?? fallback;
+        const local = (await readLocal()).find(j => j.id === fallback.id) ?? fallback;
         const base = local._unsavedFrom;
         if (!base) return;
 
@@ -114,7 +171,7 @@ const pushJob = async (userId: string, fallback: LocalJob): Promise<void> => {
         if (error) throw error;
         if (!written?.length) continue;
 
-        await Vault.modifySecure<LocalJob[]>(STORAGE_KEYS.JOBS_HISTORY, current => (current || []).map(j => {
+        await changeLocal(current => current.map(j => {
             if (j.id !== local.id) return j;
             if (j.updatedAt === local.updatedAt) return { ...merged, updatedAt: new Date(updatedAt).getTime(), _unsavedFrom: null };
             // Edited again meanwhile: only the later edit is still waiting.
@@ -189,8 +246,7 @@ export const JobStorage = {
 
                     if (data) {
                         // Merge into the list as it is now: a job may have been edited while this was loading.
-                        return await Vault.modifySecure<LocalJob[]>(STORAGE_KEYS.JOBS_HISTORY, current => {
-                            const latest = current || [];
+                        return await changeLocal(latest => {
                             const cloudJobs = data.map((row): LocalJob => {
                                 const local = latest.find(l => l.id === row.id);
                                 const cloudJob = fromRow(row, local);
@@ -255,11 +311,7 @@ export const JobStorage = {
         const userId = await getUserId();
         
         // Use atomic modify to prevent race conditions during concurrent additions
-        const updated = await Vault.modifySecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY, (current) => {
-            const localJobs = current || [];
-            const timestampedJob = { ...job, updatedAt: Date.now() };
-            return [timestampedJob, ...localJobs];
-        });
+        const updated = await changeLocal(current => [{ ...job, updatedAt: Date.now() }, ...current]);
 
         // Cloud sync happens in background after local persistence
         if (userId) {
@@ -294,8 +346,7 @@ export const JobStorage = {
      * finishes, so edits made in the meantime aren't replaced by an older copy.
      */
     async patchJob(job: SavedJob, change: (current: SavedJob) => Partial<SavedJob>): Promise<SavedJob> {
-        const saved = await Vault.getSecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY);
-        const current = withoutBase(saved?.find(j => j.id === job.id) ?? job);
+        const current = withoutBase((await readLocal()).find(j => j.id === job.id) ?? job);
         const patched = { ...current, ...change(current) };
         await JobStorage.updateJob(patched, current);
         return patched;
@@ -311,11 +362,12 @@ export const JobStorage = {
         lastSeen.set(versionKey(updatedJob), updatedJob);
         const userId = await getUserId();
 
-        // Only used if this browser has no copy of the job: without a base, all of it counts as edited.
-        let waiting: LocalJob = { ...updatedJob, _unsavedFrom: before ?? { id: updatedJob.id } as SavedJob };
+        // Only used if this browser has no copy of the job, as when another tab made room by dropping it.
+        // Without a base, all of it counts as edited.
+        let waiting: LocalJob = { ...updatedJob, updatedAt: Date.now(), _synced: true, _unsavedFrom: before ?? { id: updatedJob.id } as SavedJob };
 
         // Use atomic modify to prevent race conditions during concurrent updates (e.g. analysis finish vs user edit)
-        const updated = await Vault.modifySecure<LocalJob[]>(STORAGE_KEYS.JOBS_HISTORY, current => (current || []).map(j => {
+        const edit = (j: LocalJob): LocalJob => {
             if (j.id !== updatedJob.id) return j;
             // Local-only. A job that is also in the database keeps track of its edits even when the session can't be read.
             if (!userId && !j._synced) return { ...updatedJob, updatedAt: Date.now() };
@@ -328,7 +380,11 @@ export const JobStorage = {
                 _unsavedFrom: j._unsavedFrom || local,
             };
             return waiting;
-        }));
+        };
+        const updated = await changeLocal(current => {
+            if (current.some(j => j.id === updatedJob.id)) return current.map(edit);
+            return userId && !deleted.has(updatedJob.id) ? [waiting, ...current] : current;
+        });
 
         // Cloud sync happens in background after local persistence
         if (userId) queuePush(userId, waiting);
@@ -401,12 +457,10 @@ export const JobStorage = {
                 const { error } = await withTimeout(dataClient.from('jobs').delete().eq('id', id).eq('user_id', userId));
                 if (error) throw error;
             }
+            deleted.add(id);
 
             // Use atomic modify to prevent race conditions during deletion
-            return Vault.modifySecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY, (current) => {
-                const localJobs = current || [];
-                return localJobs.filter(j => j.id !== id);
-            });
+            return changeLocal(current => current.filter(j => j.id !== id));
         });
     }
 };
