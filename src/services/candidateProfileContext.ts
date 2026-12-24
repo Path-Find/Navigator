@@ -115,7 +115,7 @@ const EDUCATION_TERM_ALIASES: string[][] = [
     ['transportation', 'transit', 'mobility'],
 ];
 
-const educationCourseMatchesJob = (courseText: string, jobContext: string): boolean => {
+export const educationCourseMatchesJob = (courseText: string, jobContext: string): boolean => {
     if (!jobContext.trim()) return true;
     const courseTerms = normalize(courseText);
     const jobTerms = normalize(jobContext);

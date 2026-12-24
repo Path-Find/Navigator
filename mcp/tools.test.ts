@@ -741,6 +741,20 @@ describe('matching requirements to proof', () => {
         }
     });
 
+    it('offers a few courses that fit the posting, without repeating any', async () => {
+        const course = (code: string, title: string, grade?: string) => ({ code, title, credits: 3, grade });
+        await call('save_courses', { terms: [{ term: 'Fall', year: 2024, courses: [
+            course('PLAN 1', 'Routes and Places', 'A'), course('PLAN 2', 'Bus Networks'), course('BIO 1', 'Marine Biology', 'A'), course('PLAN 3', 'Dropped Routes', 'W'),
+            ...[4, 5, 6, 7, 8].map(number => course(`GEO ${number}`, `Routes ${number}`, 'B')),
+        ] }] });
+        await tell('Ran a survey', { from: { type: 'course', code: 'PLAN 1' } });
+        const offered = async (posting: string) => ((await call('prepare_scoring', { id: (await save({ posting, company: posting.slice(-30) })).job.id })).split('OTHER COURSES THAT MAY FIT')[1] ?? '').split('\n\n')[0].split('\n').slice(1);
+        expect(await offered('Assistant\nPlan bus routes and maps.')).toEqual([4, 5, 6, 7, 8].map(number => `- Routes ${number} (GEO ${number}, Fall 2024)`));
+        expect(await offered('Assistant\nServe coffee.')).toEqual([]);
+        // The ones the evidence lists use up the same limit.
+        expect(await offered('Intern\nPlan routes. Coursework in routes is required.')).toEqual([]);
+    });
+
     describe('adding a story to a scored job', () => {
         const prove = (id: string, requirement: string, strength: string, extra: object = { text: 'Presented to a board' }) =>
             call('save_stories', { jobId: id, stories: [{ ...extra, proves: [{ requirement, strength }] }] });
@@ -1369,7 +1383,11 @@ describe('courses', () => {
         }
         for (const none of ['Ten years of experience.', "Bachelor's degree or equivalent.", 'Degree in accounting and 5 years of transit planning experience.',
             'Degree in accounting and strong business development skills.', 'Undergraduate degree in accounting.']) {
-            expect(await brief(`${duties}\n${none}`)).not.toContain('PLAN 1');
+            // Still offered as proof for a match, but not as something the posting asks for.
+            const [asked, offered] = (await brief(`${duties}\n${none}`)).split('OTHER COURSES THAT MAY FIT');
+            expect(asked).not.toContain('PLAN 1');
+            expect(offered).toContain('- Transit Planning (PLAN 101, Fall 2024)\n- Transit Mapping (PLAN 150, Fall 2024, not yet completed)\n');
+            expect(offered).not.toContain('Transit History');
         }
         expect(await brief('Transit Planning Intern\nMust be currently enrolled in a post-secondary program.')).toContain('- Planning at Example University (some courses not yet completed)');
     });

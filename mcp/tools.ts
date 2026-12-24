@@ -27,12 +27,15 @@ import {
     sanitizeInput,
     stringifyProfile,
 } from '../src/services/ai/jobContext';
+import { AI_CONTEXT_BUDGETS } from '../src/services/ai/contextBudgets';
 import { focusResume, getFitNote, stringifyFocusedResume } from '../src/services/ai/coverLetterContext';
 import {
     createCandidateEducationContext,
     createCandidateProfileFact,
     createCandidateStory,
+    educationCourseMatchesJob,
     formatCandidateProfileContext,
+    formatCourse,
     formatJourneyContext,
     formatStory,
     formatVerifiedSkills,
@@ -1261,16 +1264,23 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     shownSkills.length ? `WHAT SHOWS THEIR SKILLS:\n${shownSkills.join('\n')}` : '',
                     stories.length ? `STORIES, with their IDs:\n${stories.join('\n')}` : '',
                 ].filter(Boolean).join('\n\n');
+                // The evidence has the courses the posting asks for. Others that fit it can still back up a match.
+                const moreCourses = courses
+                    .filter(course => course.status !== 'withdrawn' && ![`(${course.code})`, `(${course.code},`].some(code => everything.includes(code)))
+                    // Not by code: "PLAN" and "2000" are in too many postings.
+                    .filter(course => educationCourseMatchesJob(course.title, `${job.job_title ?? ''}\n${cleaned}`))
+                    .slice(0, Math.max(0, AI_CONTEXT_BUDGETS.educationCourses - courses.filter(course => evidence.academicEvidence.some(line => line.includes(`(${course.code})`))).length))
+                    .map(course => `- ${formatCourse(course)}`);
                 const asked = job.analysis?.questions ?? [];
                 const answers = asked.length ? await getAnswersById(me.id) : new Map<string, FormAnswer>();
                 return [
                     `STEP 1. Produce the \`job\` argument for save_score.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.PARSE(cleaned)}`,
                     `STEP 2. Produce the \`result\` argument for save_score. Omit internalAnalysis.\n${JOB_ANALYSIS_PROMPTS.JOB_FIT_ANALYSIS.SCORE('(Use the JSON you produced in step 1.)', everything)}`,
                     `STEP 3. Produce the \`matches\` argument: one for every entry in \`requirements\` from step 1, preferred ones too.
-- \`proof\` points to what best answers it in the candidate evidence of step 2: a story, resume entry, skill or course. One or two is usually enough.
+- \`proof\` points to what best answers it in the candidate evidence of step 2${moreCourses.length ? ' or the courses below' : ''}: a story, resume entry, skill or course. One or two is usually enough.
 - "strong": it directly shows the requirement, through something they did. "partial": it is related, narrower or only claimed. "none": nothing answers it, so \`proof\` is [].
 - A course on its own is partial at most, unless the requirement is about education or courses. So is a skill with nothing that shows it.
-- Where proof is equally good, spread it out instead of using one story for everything. Never stretch proof to fill a gap.`,
+- Where proof is equally good, spread it out instead of using one story for everything. Never stretch proof to fill a gap.${moreCourses.length ? `\nOTHER COURSES THAT MAY FIT, for \`matches\` only, not the score:\n${moreCourses.join('\n')}` : ''}`,
                     wants.length || reactions.length
                         ? `STEP 4. Produce the \`interest\` argument: would this person want the job, judged only from what they have said and how they reacted to other jobs? This is separate from the match score: never raise or lower the score for it.\nWHAT THEY SAID:\n${wants.join('\n') || '- Nothing yet'}\nPAST REACTIONS:\n${reactions.map(item => `- ${item.verdict === 'like' ? 'Liked' : 'Passed on'} ${item.position} at ${item.company}${item.reason ? `: ${item.reason}` : ''}`).join('\n') || '- None yet'}`
                         : 'Leave out the `interest` argument: Navigator does not know what this person wants yet. After scoring, ask what they think of the job and save it with react_to_job.',
