@@ -32,6 +32,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Kept a skill's level when you add it again**: adding one you already had could turn it from Expert back to Learning, or store it twice under a slightly different spelling.
 - **Told you when a skill isn't saved because your session ended**: adding or removing one looked fine, then was undone the next time you signed in.
 - **Showed your skills right after signing in**: the list looked empty until you refreshed.
+- **Kept your cover-letter style when saving it fails**: the box went back to empty, or to the old text. What you typed stays, and saves when you try again.
 - **Kept your "Add Personal Context" notes with the job**: they lived in one browser, so they were missing on other devices and gone after signing out. Notes already in a browser are sent up the next time you open the app there.
 - **Stopped the Resume page from erasing your resume**: if an entry couldn't be shown, just opening the page could save an empty resume. Now only your own edits are saved.
 - **Resume entries with missing details open normally**: one without bullet points, dates or an organization no longer breaks the Resume page, whether it was saved that way or came from an import.

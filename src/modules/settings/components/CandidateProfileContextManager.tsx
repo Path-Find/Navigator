@@ -69,7 +69,11 @@ export const CandidateProfileContextManager: React.FC = () => {
     const { resumes, handleUpdateResume, isLoading } = useResumeContext();
     const { journey, coverLetterPreferences, updateProfile } = useUser();
     const { showSuccess, showError } = useToast();
-    const [coverLetterPreferencesInput, setCoverLetterPreferencesInput] = React.useState(coverLetterPreferences || '');
+    // What was typed, until it is saved.
+    const [preferencesDraft, setPreferencesDraft] = React.useState<string | null>(null);
+    const preferencesRef = React.useRef({ draft: preferencesDraft, saved: coverLetterPreferences, updateProfile });
+    React.useEffect(() => { preferencesRef.current = { draft: preferencesDraft, saved: coverLetterPreferences, updateProfile }; });
+    const preferencesQueue = React.useRef(Promise.resolve());
     const [transcript, setTranscript] = React.useState<Transcript | null>(null);
     const [availabilityCity, setAvailabilityCity] = React.useState('');
     const [relocation, setRelocation] = React.useState<CandidateRelocationPreference>('depends');
@@ -101,10 +105,6 @@ export const CandidateProfileContextManager: React.FC = () => {
         || Boolean(educationContext?.courses.length)
         || Boolean(primaryResume?.candidateProfile?.availability)
         || storedInsights.some(insight => insight.status === 'confirmed');
-
-    // The profile loads asynchronously after the Settings screen mounts.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    React.useEffect(() => { setCoverLetterPreferencesInput(coverLetterPreferences || ''); }, [coverLetterPreferences]);
 
     React.useEffect(() => {
         let mounted = true;
@@ -145,11 +145,19 @@ export const CandidateProfileContextManager: React.FC = () => {
         });
     }, [currentBlockIds, handleUpdateResume, primaryResume, storedFacts]);
 
+    // One at a time: a save that fails puts the old value back, which must not undo a later one.
     const handleSaveCoverLetterPreferences = () => {
-        const trimmed = coverLetterPreferencesInput.trim();
-        if (trimmed !== (coverLetterPreferences || '')) {
-            void updateProfile({ cover_letter_preferences: trimmed || null }).catch(() => showError('Failed to save cover-letter preferences.'));
-        }
+        preferencesQueue.current = preferencesQueue.current.then(async () => {
+            const { draft, saved, updateProfile: update } = preferencesRef.current;
+            if (draft === null) return;
+            const trimmed = draft.trim();
+            try {
+                if (trimmed !== (saved || '')) await update({ cover_letter_preferences: trimmed || null });
+                setPreferencesDraft(current => current === draft ? null : current);
+            } catch {
+                showError('Failed to save cover-letter preferences.');
+            }
+        });
     };
 
     const handleSaveAvailability = async () => {
@@ -393,8 +401,8 @@ export const CandidateProfileContextManager: React.FC = () => {
                         Applies to every cover letter. Use this for tone, voice, or length—not facts about a specific job.
                     </p>
                     <textarea
-                        value={coverLetterPreferencesInput}
-                        onChange={(event) => setCoverLetterPreferencesInput(event.target.value)}
+                        value={preferencesDraft ?? coverLetterPreferences ?? ''}
+                        onChange={(event) => setPreferencesDraft(event.target.value)}
                         onBlur={handleSaveCoverLetterPreferences}
                         maxLength={1000}
                         rows={3}
