@@ -30,7 +30,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 - **Stopped printing "User" on a cover letter when your account has no name**: it was in the header, and signed the letter if you hadn't.
 - **Waited for your skills before scoring a job**: opening one while they were still loading could score it without them. If they can't load, the job is still scored.
-- **Stopped using an analysis on a job when you have no resume**: every visit used another one and only said "Resume required". It still says that, and the job is scored when you open it after adding a resume.
+- **Stopped using AI on a job when you have no resume**: every visit ran another analysis that only said "Resume required", and a letter or summary could be written from nothing. Now you're asked for a resume, and the job is scored when you open it after adding one.
 - **Caught a "no AI" rule at the end of a long job posting**: only the first 12,000 characters were checked, so there was no warning.
 - **Kept your name in the box when saving it fails**: it went back to the old one. What you typed stays, and saves when you try again.
 - **Let Claude see your notes when it writes a cover letter**: what you put in "Add Personal Context" on a job was only used by the app's own letters.

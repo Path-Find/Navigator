@@ -18,7 +18,8 @@ vi.mock('../../../services/eventService', () => ({ EventService: { trackUsage: v
 vi.mock('../../../services/ai/rd/feedbackService', () => ({ RdFeedbackService: {} }));
 vi.mock('../../../services/ai/rd/styleService', () => ({ RdStyleService: {} }));
 vi.mock('../../../hooks/useNextGen', () => ({ useNextGen: () => false }));
-vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => ({ showError: vi.fn() }) }));
+const showError = vi.hoisted(() => vi.fn());
+vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => ({ showError }) }));
 vi.mock('../../../contexts/UserContext', () => ({ useUser: () => ({ user: null, fullName: me.fullName, coverLetterPreferences: '', journey: null }) }));
 vi.mock('../../skills/context/SkillContext', () => ({ useSkillContext: () => ({ skills: [] }) }));
 
@@ -27,7 +28,7 @@ import { Storage } from '../../../services/storageService';
 
 const analysis = { compatibilityScore: 80, distilledJob: { roleTitle: 'Planner', companyName: 'City', keySkills: [], coreResponsibilities: [], applicationDeadline: null } } as JobAnalysis;
 const job = { id: 'job-1', position: 'Planner', company: 'City', description: 'Plan', dateAdded: 1, resumeId: 'primary', status: 'saved', analysis } as SavedJob;
-const resume = { id: 'primary', name: 'Resume', blocks: [] } as ResumeProfile;
+const resume: ResumeProfile = { id: 'primary', name: 'Resume', blocks: [{ id: 'b1', type: 'work', title: 'Planner', organization: 'City', dateRange: '2022', bullets: [], isVisible: true }] };
 const onJobUpdate = vi.fn();
 const targetJobs: never[] = [];
 
@@ -44,6 +45,13 @@ describe('useCoverLetterEditor', () => {
 
         await act(async () => { await result.current.handleGenerateCoverLetter(); });
         expect(generateCoverLetter).toHaveBeenCalledOnce();
+    });
+
+    it('asks for a resume instead of writing a letter from an empty one', async () => {
+        const { result } = renderHook(() => useCoverLetterEditor({ job, analysis, bestResume: { ...resume, blocks: [] }, userTier: 'free', targetJobs, onJobUpdate }));
+        await act(async () => { await result.current.handleGenerateCoverLetter(); });
+        expect(generateCoverLetter).not.toHaveBeenCalled();
+        expect(showError).toHaveBeenCalledWith('Please upload a resume first.');
     });
 
     it('shows a tidied letter without saving it over a newer one', async () => {

@@ -1,6 +1,7 @@
 import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback } from 'react';
 import { formatParsedJobContext, generateTailoredSummary } from '../../../services/geminiService';
+import { hasResumeEvidence } from '../../../services/ai/jobContext';
 import { Storage } from '../../../services/storageService';
 import { getJobRelevantResume } from '../utils/jobUtils';
 import type { SavedJob } from '../types';
@@ -17,6 +18,10 @@ export const useSummaryGeneration = (
     const handleGenerateSummary = useCallback(async () => {
         const analysis = job.analysis;
         if (!analysis || generatingSummary) return;
+        if (!hasResumeEvidence(resumes)) {
+            showError('Please upload a resume first.');
+            return;
+        }
 
         setGeneratingSummary(true);
         try {

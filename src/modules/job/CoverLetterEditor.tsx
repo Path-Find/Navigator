@@ -10,6 +10,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { GenerationProgress } from './components/cover-letter/GenerationProgress';
 import { CoverLetterPreview } from './components/cover-letter/CoverLetterPreview';
+import { hasResumeEvidence } from '../../services/ai/jobContext';
 import { printElement } from '../../utils/printService';
 
 // Sub-components
@@ -60,7 +61,7 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
     const isAiBanned = analysis.distilledJob?.isAiBanned;
     const aiBanReason = analysis.distilledJob?.aiBanReason;
 
-    if (!bestResume) {
+    if (!bestResume || (!shownLetter && !hasResumeEvidence([bestResume]))) {
         return <CoverLetterEmptyState />;
     }
 

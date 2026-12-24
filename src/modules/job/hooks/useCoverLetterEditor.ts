@@ -18,6 +18,7 @@ import { RdStyleService } from '../../../services/ai/rd/styleService';
 import { createCandidateEducationContext, formatCandidateProfileContext, formatJourneyContext, formatVerifiedSkills } from '../../../services/candidateProfileContext';
 import { useUser } from '../../../contexts/UserContext';
 import { useSkillContext } from '../../skills/context/SkillContext';
+import { hasResumeEvidence } from '../../../services/ai/jobContext';
 import { focusResume, getFitNote, stringifyFocusedResume } from '../../../services/ai/coverLetterContext';
 import { finalizeCoverLetterOutput, getHardEligibilityRequirements } from '../../../services/ai/jobAiService';
 
@@ -157,7 +158,7 @@ export const useCoverLetterEditor = ({
             return;
         }
 
-        if (!bestResume) {
+        if (!bestResume || !hasResumeEvidence([bestResume])) {
             showError("Please upload a resume first.");
             return;
         }
