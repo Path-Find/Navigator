@@ -291,7 +291,8 @@ export const generateCoverLetterWithQuality = async (
     styleCategory: typeof COVER_LETTER_STYLE_METADATA[keyof typeof COVER_LETTER_STYLE_METADATA]['category'];
     styleLabel: string;
     styleDescription: string;
-    decision: string;
+    /** Missing, like the critique, when the letter couldn't be reviewed. */
+    decision?: string;
     attempts: number;
     critique?: { feedback: string[]; strengths: string[]; hallucinationAlerts: string[] }
 }> => {
@@ -313,10 +314,18 @@ export const generateCoverLetterWithQuality = async (
     const initialContext = isExtremeMismatch
         ? `${additionalContext ? `${additionalContext}\n\n` : ''}STRICT INSTRUCTION: This role's compatibility score is extremely low (${fitScore}/100) — a large, hard-to-bridge gap exists. Do not attempt to persuade past it. Include one clear, plain-language sentence that honestly names the specific gap (e.g. missing credential, licence, or years of direct experience) rather than glossing over it. Lead with genuine transferable strengths, but stay honest about the mismatch.`
         : additionalContext;
-    let result = await generateCoverLetter(jobDescription, selectedResume, tailoringInstructions, initialContext, undefined, trajectoryContext, jobId, canonicalTitle, personalizedStyle, candidateName, coverLetterPreferences, candidateSignals, candidateProfileContext, recipient);
+    const write = (context?: string) =>
+        generateCoverLetter(jobDescription, selectedResume, tailoringInstructions, context, undefined, trajectoryContext, jobId, canonicalTitle, personalizedStyle, candidateName, coverLetterPreferences, candidateSignals, candidateProfileContext, recipient);
+    let result = await write(initialContext);
     let attempts = 1;
 
     const resumeContext = stringifyFocusedResume(selectedResume);
+    // Once there is a letter, a later step that fails must not lose it.
+    const orNull = <T>(step: Promise<T>): Promise<T | null> => step.catch(err => {
+        console.error('Kept the cover letter as it was, because the next step failed:', err);
+        return null;
+    });
+    const review = () => orNull(critiqueCoverLetter(jobDescription, result.text, resumeContext, jobId));
 
     const buildHonestyContext = (critique: { feedback: string[] }, attempts: number) => {
         const honestyInstruction = `
@@ -332,29 +341,14 @@ export const generateCoverLetterWithQuality = async (
     // an unchecked, overconfident letter on lower tiers.
     if (userTier === USER_TIERS.FREE || userTier === USER_TIERS.PLUS) {
         if (onProgress) onProgress('Critiquing');
-        const critique = await critiqueCoverLetter(jobDescription, result.text, resumeContext, jobId);
-        if (critique.decision === 'Strong' || critique.decision === 'Exceptional') {
-            return { ...result, decision: critique.decision, attempts, critique };
-        }
+        const critique = await review();
+        if (!critique) return { ...result, attempts };
+        const reviewed = { ...result, decision: critique.decision, attempts, critique };
+        if (critique.decision === 'Strong' || critique.decision === 'Exceptional') return reviewed;
 
         if (onProgress) onProgress('Finalizing');
-        result = await generateCoverLetter(
-            jobDescription,
-            selectedResume,
-            tailoringInstructions,
-            buildHonestyContext(critique, attempts),
-            undefined,
-            trajectoryContext,
-            jobId,
-            canonicalTitle,
-            personalizedStyle,
-            candidateName,
-            coverLetterPreferences,
-            candidateSignals,
-            candidateProfileContext,
-            recipient
-        );
-        return { ...result, decision: critique.decision, attempts: attempts + 1, critique };
+        const rewritten = await orNull(write(buildHonestyContext(critique, attempts)));
+        return rewritten ? { ...rewritten, decision: critique.decision, attempts: attempts + 1, critique } : reviewed;
     }
 
     // Extreme mismatch: an honest admission of a ~5/100-fit gap will essentially
@@ -363,8 +357,8 @@ export const generateCoverLetterWithQuality = async (
     // decision label, then stop.
     if (isExtremeMismatch) {
         if (onProgress) onProgress('Critiquing');
-        const critique = await critiqueCoverLetter(jobDescription, result.text, stringifyFocusedResume(selectedResume), jobId);
-        return { ...result, decision: critique.decision, attempts, critique };
+        const critique = await review();
+        return critique ? { ...result, decision: critique.decision, attempts, critique } : { ...result, attempts };
     }
 
     // 2. The Agent Loop (Pro/Admin only)
@@ -374,7 +368,9 @@ export const generateCoverLetterWithQuality = async (
     while (attempts <= AGENT_LOOP.MAX_RETRIES + 1) { // +1 for initial draft
         // Critique current draft
         if (onProgress) onProgress(`Critiquing`);
-        const critique = await critiqueCoverLetter(jobDescription, result.text, resumeContext, jobId);
+        const critique = await review();
+        // An earlier draft's review says nothing about this one.
+        if (!critique) return { ...result, attempts };
         finalCritique = critique;
         currentDecision = critique.decision;
 
@@ -388,7 +384,9 @@ export const generateCoverLetterWithQuality = async (
         // the gap the critique keeps flagging, instead of another persuasion attempt.
         if (attempts > AGENT_LOOP.MAX_RETRIES) {
             if (onProgress) onProgress(`Finalizing`);
-            result = await generateCoverLetter(jobDescription, selectedResume, tailoringInstructions, buildHonestyContext(critique, attempts), undefined, trajectoryContext, jobId, canonicalTitle, personalizedStyle, candidateName, coverLetterPreferences, candidateSignals, candidateProfileContext, recipient);
+            const rewritten = await orNull(write(buildHonestyContext(critique, attempts)));
+            if (!rewritten) break;
+            result = rewritten;
             attempts++;
             break;
         }
@@ -405,7 +403,9 @@ export const generateCoverLetterWithQuality = async (
         // We append the critique to any existing context
         const newContext = additionalContext ? `${additionalContext}\n\n${improvementContext}` : improvementContext;
 
-        result = await generateCoverLetter(jobDescription, selectedResume, tailoringInstructions, newContext, undefined, trajectoryContext, jobId, canonicalTitle, personalizedStyle, candidateName, coverLetterPreferences, candidateSignals, candidateProfileContext, recipient);
+        const rewritten = await orNull(write(newContext));
+        if (!rewritten) break;
+        result = rewritten;
         attempts++;
     }
 

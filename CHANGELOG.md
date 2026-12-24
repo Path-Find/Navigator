@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept your cover letter when its review or a rewrite fails**: the finished letter was thrown away. It's now saved, with a review only if there is one for it.
 - **Found AI bans that older scores missed**: a job scored when only the start of its posting was checked now shows the warning without scoring it again, in the app and through Claude.
 - **Stopped warning about an AI ban on jobs that only mention AI or an LLM degree**: a warning now takes wording that keeps AI out of applying. It also catches bans it missed, such as "candidates may not use AI during the interview". Jobs already scored keep their warning until they're scored again.
 - **Kept a removed skill from returning under another spelling**: a "sql" only this browser had was added to your account again after "SQL" was removed on another device.

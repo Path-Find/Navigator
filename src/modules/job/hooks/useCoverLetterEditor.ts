@@ -291,17 +291,13 @@ export const useCoverLetterEditor = ({
                         decision: result.decision as CoverLetterCritique['decision'],
                         feedback: result.critique.feedback,
                         strengths: result.critique.strengths
-                    } : {
-                        decision: result.decision as CoverLetterCritique['decision'],
-                        feedback: [],
-                        strengths: []
-                    },
+                    } : undefined,
                 }));
                 setLocalJob(updated);
                 onJobUpdate(updated);
                 EventService.trackUsage(TRACKING_EVENTS.COVER_LETTERS);
 
-                Logger.log(`[Pro] Cover letter generated with decision: ${result.decision} (${result.attempts} attempts)`);
+                Logger.log(`[Pro] Cover letter generated with decision: ${result.decision ?? 'not reviewed'} (${result.attempts} attempts)`);
 
                 if (isNextGen && user) {
                     RdFeedbackService.captureSignal(user.id, {
@@ -309,7 +305,7 @@ export const useCoverLetterEditor = ({
                         signalType: 'implicit_usage',
                         context: 'cover_letter',
                         inputPromptVersion: result.promptVersion,
-                        outputContent: { text: result.text, decision: result.decision },
+                        outputContent: { text: result.text, decision: result.decision ?? null },
                         metadata: {
                             job_id: localJob.id,
                             style_category: result.styleCategory,

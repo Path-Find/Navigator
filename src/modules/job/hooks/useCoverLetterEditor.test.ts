@@ -56,6 +56,14 @@ describe('useCoverLetterEditor', () => {
         expect(showError).not.toHaveBeenCalled();
     });
 
+    it('saves a letter that could not be reviewed, without a made-up review', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        const reviewed = { ...job, coverLetter: 'Old', coverLetterCritique: { decision: 'Strong', feedback: [], strengths: [] } } as SavedJob;
+        const { result } = renderHook(() => useCoverLetterEditor({ job: reviewed, analysis, bestResume: resume, userTier: 'pro', targetJobs, onJobUpdate }));
+        await act(async () => { await result.current.handleGenerateCoverLetter(); });
+        expect(onJobUpdate.mock.lastCall![0]).toMatchObject({ coverLetter: 'Letter', coverLetterCritique: undefined });
+    });
+
     it('writes from the posting when the analysis has no job details', async () => {
         const { result } = renderHook(() => useCoverLetterEditor({ job, analysis, bestResume: resume, userTier: 'free', targetJobs, onJobUpdate }));
         await act(async () => { await result.current.handleGenerateCoverLetter(); });
