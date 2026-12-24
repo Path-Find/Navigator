@@ -117,7 +117,7 @@ export const useCoverLetterEditor = ({
         const normalizedCoverLetter = job.coverLetter && fullName
             ? finalizeCoverLetterOutput(job.coverLetter, fullName, analysis.distilledJob)
             : job.coverLetter;
-        const normalizedJob = normalizedCoverLetter && normalizedCoverLetter !== job.coverLetter
+        const normalizedJob = normalizedCoverLetter !== job.coverLetter
             ? { ...job, coverLetter: normalizedCoverLetter }
             : job;
         setLocalJob({ ...normalizedJob, ...typedRef.current });

@@ -566,6 +566,13 @@ it("keeps the user's notes on a job through every save, and doesn't take them fo
     expect(await analysis()).toMatchObject({ compatibilityScore: 72, contextNotes: 'Mention the move' });
 });
 
+it('keeps a P.S. in a saved letter, with one sign-off', async () => {
+    const { job: { id } } = await save();
+    const { coverLetter } = await call('save_cover_letter', { id, text: 'I plan routes.\n\nRegards,\nJohn Doe\n\nP.S. I start in May.' });
+    expect(coverLetter).toMatch(/I plan routes\.\n\nSincerely,\n[^\n]+\n\nP\.S\. I start in May\.$/);
+    expect(coverLetter).not.toContain('John Doe');
+});
+
 it('gives a letter every entry picked for the job, and never offers the summary as one', async () => {
     const extras = Array.from({ length: 9 }, (_, i) => ({ id: `extra-${i}`, type: 'work', title: `Bus route planner ${i}`, organization: 'City', dateRange: '2024', bullets: ['Plan bus routes with GIS'], isVisible: true }));
     const garden = { id: 'garden', type: 'project', title: 'Garden Ledger', organization: '', dateRange: '2023', bullets: ['Kept accounts in QuickBooks'], isVisible: true };

@@ -17,7 +17,7 @@ import {
     buildJobCandidateContext,
     checkKnownEmployerBan,
     detectAiBan,
-    finalizeCoverLetterOutput,
+    finalizeGeneratedCoverLetter,
     normalizeJobRequirements,
     normalizeRecipientValue,
     preCleanJobText,
@@ -33,6 +33,7 @@ export {
     deriveCoverLetterSignals,
     detectAiBan,
     finalizeCoverLetterOutput,
+    finalizeGeneratedCoverLetter,
     formatParsedJobContext,
     getHardEligibilityRequirements,
     type CoverLetterRecipient,
@@ -223,7 +224,7 @@ export const generateCoverLetter = async (
         const response = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
         metadata.token_usage = response.response.usageMetadata;
         return {
-            text: finalizeCoverLetterOutput(sanitizeInput(response.response.text()), candidateName, recipient),
+            text: finalizeGeneratedCoverLetter(sanitizeInput(response.response.text()), candidateName, recipient),
             promptVersion: selectedPromptVersion,
             styleCategory: styleMetadata.category,
             styleLabel: styleMetadata.label,

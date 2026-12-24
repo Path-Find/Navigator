@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { analyzeJobFit, buildJobCandidateContext, cleanCoverLetterOutput, deriveCoverLetterSignals, finalizeCoverLetterOutput, formatParsedJobContext, getHardEligibilityRequirements } from './jobAiService';
+import { analyzeJobFit, buildJobCandidateContext, cleanCoverLetterOutput, deriveCoverLetterSignals, finalizeCoverLetterOutput, finalizeGeneratedCoverLetter, formatParsedJobContext, getHardEligibilityRequirements } from './jobAiService';
 import { callWithRetry, getModel } from './aiCore';
 import { JOB_ANALYSIS_PROMPTS } from '../../prompts/index';
 
@@ -133,6 +133,72 @@ describe('finalizeCoverLetterOutput', () => {
     it('preserves legacy hiring-management salutations instead of duplicating them', () => {
         expect(finalizeCoverLetterOutput('To Hiring Management, City of Richmond Hill\n\nBody.', 'Alex Morgan'))
             .toBe('To Hiring Management, City of Richmond Hill\n\nBody.\n\nSincerely,\nAlex Morgan');
+    });
+});
+
+describe('a letter the user has edited', () => {
+    const letter = (ending: string) => `Dear Ms. Chen,\n\nI plan routes.\n\n${ending}`;
+    const signed = letter('Sincerely,\nSam Lee');
+
+    it.each([
+        ['a P.S.', letter('Sincerely,\nSam Lee\n\nP.S. I start in May.\nCall any time.')],
+        ['contact lines under the name', letter('Sincerely,\nSam Lee\nTransit Planner\n555-0100')],
+        ['their own closing', letter('Kind regards,\nSam Lee')],
+        ['a shorter signature', letter('Best,\nSammy')],
+        ['a signature with a title', letter('Sincerely,\nSam Lee, MCIP')],
+        ['their own signature on the same line', letter('Regards, Sam')],
+        ['a title on the same line', letter('Sincerely, Sam Lee, MCIP')],
+        ['a name still being typed', letter('Sincerely,\nSam Le')],
+        ['a body line that starts like a closing', `Dear Ms. Chen,\n\nRegards for safety shaped my work.\nI plan routes.\n\nSincerely,\nSam Lee`],
+    ])('keeps %s exactly', (_what, text) => expect(finalizeCoverLetterOutput(text, 'Sam Lee')).toBe(text));
+
+    it.each([
+        ['no closing', 'Dear Ms. Chen,\n\nI plan routes.', signed],
+        ['a body line that starts like a closing, and no closing', 'Dear Ms. Chen,\n\nI plan routes.\nRegards for safety shaped my work.', 'Dear Ms. Chen,\n\nI plan routes.\nRegards for safety shaped my work.\n\nSincerely,\nSam Lee'],
+        ['a closing with no name', letter('Sincerely,'), signed],
+        ['a P.S. with the name deleted', letter('Sincerely,\n\nP.S. I start in May.'), letter('Sincerely,\nSam Lee\n\nP.S. I start in May.')],
+        ['a placeholder', letter('Sincerely,\n[Your Name]\n\nP.S. Hi'), letter('Sincerely,\nSam Lee\n\nP.S. Hi')],
+        ['the name on the same line', letter('Sincerely, Sam Lee'), signed],
+        ['a blank line before the name', letter('Sincerely,\n\nSam Lee'), signed],
+        ['the name in other capitals', letter('Sincerely,\nsam lee'), signed],
+        ['Windows line endings', letter('Sincerely,\nSam Lee\n\nP.S. Hi').replace(/\n/g, '\r\n'), letter('Sincerely,\nSam Lee\n\nP.S. Hi')],
+        ['a closing word inside the P.S.', letter('Sincerely,\nSam Lee\n\nP.S. Give Jo my\nregards,\nand thanks.'), letter('Sincerely,\nSam Lee\n\nP.S. Give Jo my\nregards,\nand thanks.')],
+        ['a code fence', letter('```\nroutes\n```\n\nSincerely,\nSam Lee'), letter('```\nroutes\n```\n\nSincerely,\nSam Lee')],
+    ])('tidies %s once', (_what, text, expected) => {
+        const once = finalizeCoverLetterOutput(text, 'Sam Lee');
+        expect(once).toBe(expected);
+        expect(finalizeCoverLetterOutput(once, 'Sam Lee')).toBe(expected);
+    });
+
+    it('removes nothing when the account has no name', () => {
+        const text = letter('Regards,\nSam\n\nP.S. Hi');
+        expect(finalizeCoverLetterOutput(text)).toBe(text);
+    });
+
+    it.each(['', ' \n\u00a0\n', 'Sincerely,\nSam Lee', 'Sincerely,\n[Your Name]'])('stores nothing for an emptied letter: %j', text =>
+        expect(finalizeCoverLetterOutput(text, 'Sam Lee')).toBe(''));
+});
+
+describe('a letter the AI wrote', () => {
+    it.each([
+        ['Sincerely,\nJohn Doe\n555-0100', 'a wrong name and contact lines'],
+        ['Best regards, John Doe', 'a wrong name on the same line'],
+        ['Yours sincerely,\n\n[Your Name]\n[Your Phone]', 'placeholders'],
+        ['Thank you,\nJohn', 'an informal closing'],
+        ['', 'no closing'],
+    ])('gets one sign-off with the account name: %j', ending => {
+        const text = finalizeGeneratedCoverLetter(`Dear Ms. Chen,\n\nI plan routes.\n\n${ending}`, 'Sam Lee');
+        expect(text).toBe('Dear Ms. Chen,\n\nI plan routes.\n\nSincerely,\nSam Lee');
+        expect(finalizeCoverLetterOutput(text, 'Sam Lee')).toBe(text);
+    });
+
+    it('keeps a P.S. and a body line that starts like a closing', () => {
+        const text = finalizeGeneratedCoverLetter('Dear Ms. Chen,\n\nRespectfully, I think routes matter.\n\nRegards,\nJohn Doe\n\nP.S. I start in May.', 'Sam Lee');
+        expect(text).toBe('Dear Ms. Chen,\n\nRespectfully, I think routes matter.\n\nSincerely,\nSam Lee\n\nP.S. I start in May.');
+    });
+
+    it('has no sign-off until there is a name to sign with', () => {
+        expect(finalizeGeneratedCoverLetter('Dear Ms. Chen,\n\nI plan routes.\n\nSincerely,\n[Your Name]')).toBe('Dear Ms. Chen,\n\nI plan routes.');
     });
 });
 

@@ -16,6 +16,7 @@ import {
     deriveCoverLetterSignals,
     detectAiBan,
     finalizeCoverLetterOutput,
+    finalizeGeneratedCoverLetter,
     findEducationRequirements,
     formatParsedJobContext,
     getHardEligibilityRequirements,
@@ -1362,7 +1363,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
             run: async ({ id, text: body, review: critique, replace }: { id: string; text: string; review?: z.infer<typeof review>; replace: boolean }) => {
                 const me = await owner();
                 const job = await getJob(me.id, id);
-                const letter = finalizeCoverLetterOutput(sanitizeInput(body), me.full_name ?? undefined, job.analysis?.distilledJob);
+                const letter = finalizeGeneratedCoverLetter(sanitizeInput(body), me.full_name ?? undefined, job.analysis?.distilledJob);
                 const rows = await query(
                     `UPDATE jobs SET cover_letter = $3, cover_letter_critique = $4::jsonb, updated_at = now()
                      WHERE id = $1 AND user_id = $2 AND ($5::boolean OR coalesce(cover_letter, '') = '') RETURNING id`,

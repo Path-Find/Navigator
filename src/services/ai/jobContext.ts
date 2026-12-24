@@ -539,26 +539,58 @@ const getCoverLetterGreeting = (recipient?: CoverLetterRecipient): string => {
     return 'Dear Hiring Manager,';
 };
 
-/** The application owns the salutation and closing for consistent saved output. */
+const CLOSING = /^\s*((?:with\s+)?(?:sincerely\s+yours|yours\s+(?:sincerely|truly|faithfully)|sincerely|respectfully\s+(?:yours|submitted)|respectfully|(?:(?:best|kind|kindest|warm|warmest)\s+)?regards|best\s+wishes)[,.!]?|(?:best|warmly|cheers|(?:many\s+)?thanks|thank\s+you),)(?:\s+(.+?))?\s*$/i;
+const NAME_PLACEHOLDER = /^\[(?:your\s+)?(?:full\s+)?name\]$/i;
+const LOOKS_LIKE_NAME = /^\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*){0,4}$/u;
+const POSTSCRIPT = /^\s*(?:p\.?\s?){1,2}s\b/i;
+
+const isSameName = (line: string, name: string): boolean =>
+    NAME_PLACEHOLDER.test(line.trim()) || line.trim().replace(/\s+/g, ' ').toLowerCase() === name.replace(/\s+/g, ' ').toLowerCase();
+
+/** Lines that are only a closing, or a closing and a name. "Regards for safety..." is part of the letter. */
+const findClosings = (lines: string[], isName: (text: string) => boolean) => lines.flatMap((line, index) => {
+    const [, phrase, rest] = CLOSING.exec(line) ?? [];
+    return phrase && (!rest || isName(rest)) ? [{ index, phrase, rest }] : [];
+});
+
+/** The last closing and everything after it, signed with `name` unless something else is written there. */
+const splitSignOff = (lines: string[], name: string): { body: string[]; signOff: string } => {
+    const nextLine = (index: number) => lines.findIndex((line, i) => i > index && line.trim());
+    const isSignature = (text: string) => isSameName(text, name) || LOOKS_LIKE_NAME.test(text) || text.toLowerCase().startsWith(name.toLowerCase());
+    const closings = findClosings(lines, isSignature).map(closing => {
+        const next = closing.rest ? closing.index : nextLine(closing.index);
+        return { ...closing, next, nameAt: next >= 0 && isSameName(closing.rest ?? lines[next], name) ? next : -1 };
+    });
+    // A P.S. can end with "regards," too, so one with the name wins.
+    const closing = closings.filter(({ nameAt }) => nameAt >= 0).pop() ?? closings.pop();
+    if (!closing) return { body: lines, signOff: `Sincerely,\n${name}` };
+
+    const { index, phrase, next, nameAt } = closing;
+    const body = lines.slice(0, index);
+    if (nameAt < 0 && next >= 0 && !POSTSCRIPT.test(lines[next])) return { body, signOff: lines.slice(index).join('\n').trim() };
+    const after = nameAt >= 0 ? lines.slice(nameAt + 1) : next >= 0 ? ['', ...lines.slice(next)] : [];
+    return { body, signOff: [phrase, name, ...after].join('\n').trimEnd() };
+};
+
+/**
+ * For a letter the user may have edited: adds a greeting and sign-off where there are none, and
+ * removes nothing they typed. Runs on every save and display, so a finished letter must not change.
+ */
 export const finalizeCoverLetterOutput = (
     text: string,
     candidateName?: string,
     recipient?: CoverLetterRecipient
 ): string => {
-    const cleaned = cleanCoverLetterOutput(text);
-    const lines = cleaned.split(/\r?\n/);
-    let closingIndex = -1;
-    for (let index = lines.length - 1; index >= 0; index -= 1) {
-        if (/^\s*(sincerely|best regards|kind regards|regards|yours truly|respectfully)\b/i.test(lines[index])) {
-            closingIndex = index;
-            break;
-        }
-    }
+    const trimmed = text.trim();
+    // Older letters can still be wrapped in the AI's JSON or code block.
+    const isWrapped = /^(?:```[\s\S]*```|\{[\s\S]*\})$/.test(trimmed);
+    const lines = (isWrapped ? cleanCoverLetterOutput(trimmed) : trimmed).split(/\r?\n/);
+    const name = candidateName?.trim();
+    const split = name ? splitSignOff(lines, name) : { body: lines, signOff: '' };
+    const body = split.body.join('\n').trim();
+    // Only the automatic sign-off is left, so the letter was cleared.
+    if (!body && name && /^[^\n]+\n[^\n]+$/.test(split.signOff) && isSameName(split.signOff.split('\n')[1], name)) return '';
 
-    const body = (closingIndex >= 0 ? lines.slice(0, closingIndex) : lines)
-        .join('\n')
-        .replace(/\s*\[(?:your\s+)?name\]\s*$/i, '')
-        .trim();
     const greeting = getCoverLetterGreeting(recipient);
     const normalizedBody = body && /^dear\s+hiring\s+manager,?\s*/i.test(body)
         ? `${greeting}\n\n${body.replace(/^dear\s+hiring\s+manager,?\s*/i, '').trim()}`
@@ -567,6 +599,23 @@ export const finalizeCoverLetterOutput = (
             : body
                 ? `${greeting}\n\n${body}`
                 : body;
+    return [normalizedBody, split.signOff].filter(Boolean).join('\n\n');
+};
+
+/** For a letter straight from the AI: whatever it signed with becomes the account name. A P.S. stays. */
+export const finalizeGeneratedCoverLetter = (
+    text: string,
+    candidateName?: string,
+    recipient?: CoverLetterRecipient
+): string => {
+    const lines = cleanCoverLetterOutput(text).replace(/\s*\[(?:your\s+)?name\]\s*$/i, '').split(/\r?\n/);
     const name = candidateName?.trim();
-    return name ? `${normalizedBody}\n\nSincerely,\n${name}` : normalizedBody;
+    const closing = findClosings(lines, rest => NAME_PLACEHOLDER.test(rest) || LOOKS_LIKE_NAME.test(rest)).pop();
+    const postscript = closing ? lines.findIndex((line, index) => index > closing.index && POSTSCRIPT.test(line)) : -1;
+    const letter = closing ? [
+        ...lines.slice(0, closing.index),
+        ...(name ? ['', 'Sincerely,', name] : []),
+        ...(postscript >= 0 ? ['', ...lines.slice(postscript)] : []),
+    ] : lines;
+    return finalizeCoverLetterOutput(letter.join('\n'), name, recipient);
 };
