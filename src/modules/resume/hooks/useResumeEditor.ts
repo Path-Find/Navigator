@@ -11,7 +11,6 @@ export function useResumeEditor(
     resumes: ResumeProfile[],
     onSave: (resumes: ResumeProfile[]) => Promise<boolean>
 ) {
-    const [blocks, setBlocks] = useState<ExperienceBlock[]>(initialResume?.blocks || []);
     const [movingBlockId, setMovingBlockId] = useState<string | null>(null);
     const onSaveRef = useRef(onSave);
     useEffect(() => { onSaveRef.current = onSave; });
@@ -24,19 +23,25 @@ export function useResumeEditor(
     // (same ID but bumped importRevision). Keeps the editor in sync with external writes
     // without triggering on every normal save (which would cause a perpetual-save loop).
     const syncKey = `${resumes[0]?.id}:${resumes[0]?.importRevision ?? 0}`;
-    const lastSyncKeyRef = useRef<string | undefined>(undefined);
+    // `loaded` and `blocks` only ever change together here, and only an edit changes `blocks`
+    // alone. So when a render fails and React drops this update, nothing looks edited.
+    const [editor, setEditor] = useState(() => {
+        const loaded = initialResume?.blocks || [];
+        return { syncKey: undefined as string | undefined, loaded, blocks: loaded };
+    });
+    if (resumes.length > 0 && syncKey !== editor.syncKey) {
+        const loaded = resumes[0].blocks || [];
+        setEditor({ syncKey, loaded, blocks: loaded });
+    }
+    const { blocks, loaded } = editor;
+    const setBlocks = useCallback((edit: (prev: ExperienceBlock[]) => ExperienceBlock[]) => {
+        setEditor(prev => ({ ...prev, blocks: edit(prev.blocks) }));
+    }, []);
+
     // The blocks as last loaded or saved. Autosave runs only when they differ, so
     // opening the page never writes anything.
-    const savedBlocksRef = useRef(blocks);
-    // eslint-disable-next-line react-hooks/refs
-    if (resumes.length > 0 && syncKey !== lastSyncKeyRef.current) {
-        // eslint-disable-next-line react-hooks/refs
-        lastSyncKeyRef.current = syncKey;
-        const loadedBlocks = resumes[0].blocks || [];
-        // eslint-disable-next-line react-hooks/refs
-        savedBlocksRef.current = loadedBlocks;
-        setBlocks(loadedBlocks);
-    }
+    const savedBlocksRef = useRef(loaded);
+    useEffect(() => { savedBlocksRef.current = loaded; }, [loaded]);
 
     const blocksRef = useRef(blocks);
     useEffect(() => { blocksRef.current = blocks; });
@@ -75,15 +80,15 @@ export function useResumeEditor(
             isVisible: true
         };
         setBlocks(prev => [...prev, newBlock]);
-    }, [blocks]);
+    }, [blocks, setBlocks]);
 
     const removeBlock = useCallback((id: string) => {
         setBlocks(prev => prev.filter(b => b.id !== id));
-    }, []);
+    }, [setBlocks]);
 
     const updateBlock = useCallback((id: string, field: keyof ExperienceBlock, value: string | string[] | boolean) => {
         setBlocks(prev => prev.map(b => b.id === id ? { ...b, [field]: value } : b));
-    }, []);
+    }, [setBlocks]);
 
     const updateBullet = useCallback((blockId: string, index: number, value: string) => {
         setBlocks(prev => prev.map(b => {
@@ -92,7 +97,7 @@ export function useResumeEditor(
             newBullets[index] = value;
             return { ...b, bullets: newBullets };
         }));
-    }, []);
+    }, [setBlocks]);
 
     const addBullet = useCallback((blockId: string, text: string = '') => {
         setBlocks(prev => prev.map(b => {
@@ -105,14 +110,14 @@ export function useResumeEditor(
             }
             return { ...b, bullets: newBullets };
         }));
-    }, []);
+    }, [setBlocks]);
 
     const removeBullet = useCallback((blockId: string, index: number) => {
         setBlocks(prev => prev.map(b => {
             if (b.id !== blockId) return b;
             return { ...b, bullets: b.bullets.filter((_: string, i: number) => i !== index) };
         }));
-    }, []);
+    }, [setBlocks]);
 
     const moveBullet = useCallback((blockId: string, index: number, direction: 'up' | 'down') => {
         setBlocks(prev => prev.map(b => {
@@ -124,7 +129,7 @@ export function useResumeEditor(
             }
             return { ...b, bullets: newBullets };
         }));
-    }, []);
+    }, [setBlocks]);
 
     const handleDismissSuggestion = useCallback((suggestionId: string) => {
         if (!initialResume) return;
@@ -154,7 +159,7 @@ export function useResumeEditor(
             }
         }
         handleDismissSuggestion(suggestion.id);
-    }, [blocks, addBullet, handleDismissSuggestion]);
+    }, [blocks, setBlocks, addBullet, handleDismissSuggestion]);
 
     const toggleCurrentBlock = useCallback((blockId: string) => {
         const resume = initialResumeRef.current;
@@ -167,7 +172,7 @@ export function useResumeEditor(
         const current = !isCurrentEntry(block, existingIds);
         const nextIds = [...existingIds.filter(id => id !== blockId), ...(current ? [blockId] : [])];
         const nextBlocks = blocks.map(b => b.id === blockId ? { ...b, dateRange: withCurrentEnd(b.dateRange, current) } : b);
-        setBlocks(nextBlocks);
+        setBlocks(() => nextBlocks);
 
         onSaveRef.current([{
             ...resume,
@@ -183,7 +188,7 @@ export function useResumeEditor(
                 completedAt: context?.completedAt,
             },
         }]);
-    }, [blocks]);
+    }, [blocks, setBlocks]);
 
     return {
         blocks,

@@ -18,23 +18,33 @@ const block = (id: string, title: string) => ({ id, type: 'work' as const, title
 const primary: ResumeProfile = { id: 'primary', name: 'Primary', blocks: [block('a', 'Planner')] };
 const second: ResumeProfile = { id: 'second', name: 'Second', blocks: [block('b', 'Analyst')] };
 
+// Lets a test make rendering the entries fail.
+const onRenderEntries = vi.fn();
+
 // Wired the same way ResumeEditor wires them, without its page layout.
 const Editor: React.FC = () => {
     const { resumes, handleUpdateResumes } = useResumeContext();
     const initial = resumes[0] ?? { id: 'primary', name: 'Primary Experience', blocks: [] };
-    const { blocks, updateBlock } = useResumeEditor(initial, resumes, handleUpdateResumes);
+    const { blocks, updateBlock, removeBlock } = useResumeEditor(initial, resumes, handleUpdateResumes);
+    if (blocks.length > 0) onRenderEntries();
     return <>
         <output>{blocks.map(b => b.title).join(',')}</output>
         <i data-testid="all">{resumes.map(r => r.id).join(',')}</i>
         <button onClick={() => updateBlock('a', 'title', 'Senior Planner')}>edit</button>
+        <button onClick={() => removeBlock('a')}>delete</button>
     </>;
 };
-const open = () => render(<ResumeProvider><Editor /></ResumeProvider>);
+class Boundary extends React.Component<{ children: React.ReactNode }> {
+    state = { failed: false };
+    static getDerivedStateFromError() { return { failed: true }; }
+    render() { return this.state.failed ? <p>failed</p> : this.props.children; }
+}
+const open = () => render(<ResumeProvider><Boundary><Editor /></Boundary></ResumeProvider>, { onRecoverableError: () => undefined });
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 describe('resume autosave', () => {
-    beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); storage.saveResumes.mockResolvedValue(undefined); });
-    afterEach(() => { vi.useRealTimers(); });
+    beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); onRenderEntries.mockReset(); storage.saveResumes.mockResolvedValue(undefined); });
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
     it('does not save a blank resume while the real one is still loading', async () => {
         storage.getResumes.mockReturnValue(new Promise(resolve => setTimeout(() => resolve([primary]), 3000)));
@@ -86,5 +96,29 @@ describe('resume autosave', () => {
         await wait(100);
         unmount();
         expect(storage.saveResumes).toHaveBeenCalledOnce();
+    });
+
+    it.each(['once', 'every time'])('never saves because rendering the loaded resume failed %s', async times => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        storage.getResumes.mockResolvedValue([primary]);
+        const fail = () => { throw new Error('render failed'); };
+        if (times === 'once') onRenderEntries.mockImplementationOnce(fail);
+        else onRenderEntries.mockImplementation(fail);
+        const { unmount } = open();
+        await wait(3000);
+        if (times === 'once') expect(screen.getByRole('status')).toHaveTextContent('Planner');
+        else expect(screen.getByText('failed')).toBeInTheDocument();
+        unmount();
+        expect(storage.saveResumes).not.toHaveBeenCalled();
+    });
+
+    it('saves when the last entry is deleted on purpose', async () => {
+        storage.getResumes.mockResolvedValue([primary]);
+        open();
+        await wait(0);
+        act(() => screen.getByText('delete').click());
+        await wait(1000);
+        expect(storage.saveResumes).toHaveBeenCalledOnce();
+        expect(storage.saveResumes.mock.calls[0][0][0].blocks).toEqual([]);
     });
 });
