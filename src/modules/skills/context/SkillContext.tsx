@@ -12,6 +12,8 @@ interface SkillContextType {
     skills: CustomSkill[];
     interviewSkill: string | null;
     isLoading: boolean;
+    /** False until `skills` is the list of whoever is signed in. True after a failed load too, since skills are optional. */
+    hasSettled: boolean;
 
     // Actions
     setInterviewSkill: (skill: string | null) => void;
@@ -48,6 +50,8 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     // Loads again whenever someone else is signed in
     const userId = user?.id;
+    // Whose skills these are: right after the account changes, they are still the last one's.
+    const [settledFor, setSettledFor] = useState<string>();
     useEffect(() => {
         if (!userId) return;
         let isCurrent = true;
@@ -62,11 +66,16 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
         load()
             .catch(err => console.error("Failed to load skills:", err))
-            .finally(() => { if (isCurrent) setIsLoading(false); });
+            .finally(() => {
+                if (!isCurrent) return;
+                setIsLoading(false);
+                setSettledFor(userId);
+            });
         return () => {
             isCurrent = false;
             setSkills([]);
             setIsLoading(true);
+            setSettledFor(undefined);
         };
     }, [userId]);
 
@@ -96,6 +105,7 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             skills,
             interviewSkill,
             isLoading,
+            hasSettled: settledFor === userId,
             setInterviewSkill,
             handleInterviewComplete,
             updateSkills

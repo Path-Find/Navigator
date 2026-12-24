@@ -1,14 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ job: undefined as unknown, resumes: { resumes: [], isLoading: false, hasLoaded: true } }));
+const state = vi.hoisted(() => ({ job: undefined as unknown, resumes: { resumes: [], isLoading: false, hasLoaded: true }, skills: { skills: [], hasSettled: true }, analysis: vi.fn() }));
 vi.mock('./context/JobContext', () => ({ useJobContext: () => ({ activeJob: state.job, isLoading: !state.job }) }));
-vi.mock('./hooks/useJobAnalysis', () => ({ useJobAnalysis: () => ({ analysisProgress: null }) }));
+vi.mock('./hooks/useJobAnalysis', () => ({ useJobAnalysis: (...args: unknown[]) => { state.analysis(...args); return { analysisProgress: null }; } }));
 vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ userTier: 'pro' }) }));
 vi.mock('../../contexts/GlobalUIContext', () => ({ useGlobalUI: () => ({ setView: vi.fn() }) }));
 vi.mock('../../contexts/ModalContext', () => ({ useModal: () => ({ openModal: vi.fn() }) }));
 vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({}) }));
-vi.mock('../skills/context/SkillContext', () => ({ useSkillContext: () => ({ skills: [] }) }));
+vi.mock('../skills/context/SkillContext', () => ({ useSkillContext: () => state.skills }));
 vi.mock('../resume/context/ResumeContext', () => ({ useResumeContext: () => state.resumes }));
 vi.mock('../../services/storageService', () => ({ Storage: { getTargetJobs: () => new Promise(() => {}) } }));
 vi.mock('./components/JobProcessingState', () => ({ JobProcessingState: ({ analysisProgress }: { analysisProgress: string | null }) => <p>{analysisProgress}</p> }));
@@ -37,4 +37,15 @@ it("says a new job can't be scored when the resumes failed to load", () => {
     state.resumes = { resumes: [], isLoading: false, hasLoaded: false };
     rerender(<JobDetail />);
     expect(screen.getByText('Failed to load resumes. Please refresh.')).toBeInTheDocument();
+});
+
+it('waits for both the resumes and the skills before scoring', () => {
+    state.job = { ...failed('4', 'Fourth posting'), status: 'analyzing' };
+    const ready = (hasLoaded: boolean, hasSettled: boolean) => {
+        state.resumes = { resumes: [], isLoading: false, hasLoaded };
+        state.skills = { skills: [], hasSettled };
+        render(<JobDetail />).unmount();
+        return state.analysis.mock.lastCall?.[6];
+    };
+    expect([ready(true, false), ready(false, true), ready(true, true)]).toEqual([false, false, true]);
 });

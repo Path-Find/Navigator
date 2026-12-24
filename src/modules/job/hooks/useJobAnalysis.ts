@@ -49,7 +49,8 @@ export const useJobAnalysis = (
     onUpdateJob: (job: SavedJob) => void,
     showError: (msg: string) => void,
     onAnalyzeJob?: (job: SavedJob) => Promise<SavedJob>,
-    resumesLoaded = true
+    /** Whether `resumes` and `userSkills` have finished loading. */
+    isReady = true
 ) => {
     const isNextGen = useNextGen();
     const { user } = useUser();
@@ -128,8 +129,8 @@ export const useJobAnalysis = (
             return;
         }
 
-        // Without them the score would say there is no resume.
-        if (!resumesLoaded) return;
+        // Scored any earlier, the job would be judged without them.
+        if (!isReady) return;
 
         // Scoring would only say that a resume is required, so keep what is there until one is added.
         if (job.status !== 'analyzing' && job.analysis && !hasResumeEvidence(resumes)) {
@@ -146,7 +147,7 @@ export const useJobAnalysis = (
             if (abortControllerRef.current) abortControllerRef.current.abort();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [job?.status, job?.analysis, performAnalysis, job?.id, resumesLoaded]);
+    }, [job?.status, job?.analysis, performAnalysis, job?.id, isReady]);
 
     return {
         analysisProgress,

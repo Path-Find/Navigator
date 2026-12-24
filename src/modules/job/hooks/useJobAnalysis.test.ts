@@ -133,7 +133,7 @@ describe('useJobAnalysis', () => {
         expect(analyzeJobFit).not.toHaveBeenCalled();
     });
 
-    it('waits for the resumes before scoring, then scores once with them', async () => {
+    it('waits for the resumes and skills before scoring, then scores once', async () => {
         const job = makeJob('analyzing');
         const onAnalyze = vi.fn().mockResolvedValue(job);
         const { rerender } = renderHook(({ ready }) => useJobAnalysis(job, [], [], noopUpdate, noopError, onAnalyze, ready), { initialProps: { ready: false } });

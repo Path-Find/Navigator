@@ -86,3 +86,31 @@ it('says when a verified skill did not reach the account, and does not show it',
     expect(toast.showError).toHaveBeenCalledWith(ERROR_MESSAGES.SESSION_UNCONFIRMED);
     expect(names(view)).toEqual([]);
 });
+
+it('is only settled once the list belongs to whoever is signed in, or could not be loaded', async () => {
+    const seen: [string | undefined, boolean, string[]][] = [];
+    const view = renderHook(() => {
+        const context = useSkillContext();
+        seen.push([world.user?.id, context.hasSettled, context.skills.map(({ name }) => name)]);
+        return context;
+    }, { wrapper: SkillProvider });
+    // Nobody is signed in, so there is nothing to wait for.
+    expect(view.result.current.hasSettled).toBe(true);
+    world.user = { id: 'sam' };
+    view.rerender();
+    expect(view.result.current.hasSettled).toBe(false);
+    await answer(0, 'SQL');
+    world.user = { id: 'kit' };
+    view.rerender();
+    await answer(1, 'Pottery');
+    expect(view.result.current.hasSettled).toBe(true);
+    expect(seen.filter(([user, settled]) => user && settled).every(([user, , names]) => names[0] === (user === 'sam' ? 'SQL' : 'Pottery'))).toBe(true);
+
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    getSkills.mockRejectedValueOnce(new Error('offline'));
+    world.user = { id: 'lee' };
+    view.rerender();
+    expect(view.result.current.hasSettled).toBe(false);
+    await waitFor(() => expect(view.result.current.hasSettled).toBe(true));
+    expect(names(view)).toEqual([]);
+});

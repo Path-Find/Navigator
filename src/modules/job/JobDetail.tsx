@@ -51,7 +51,7 @@ export const JobDetail: React.FC = () => {
         notionApplications
     } = useJobContext();
     const { userTier } = useUser();
-    const { skills: userSkills } = useSkillContext();
+    const { skills: userSkills, hasSettled: skillsSettled } = useSkillContext();
     const { resumes, isLoading: isLoadingResumes, hasLoaded: resumesLoaded } = useResumeContext();
     const { setView } = useGlobalUI();
     const { openModal } = useModal();
@@ -87,7 +87,7 @@ export const JobDetail: React.FC = () => {
         onUpdateJob,
         showError,
         (j) => handleAnalyzeJob(j, { resumes, skills: userSkills }),
-        resumesLoaded
+        resumesLoaded && skillsSettled
     );
 
     // If we have an active ID but the job isn't in the list yet, we're likely still loading from storage
