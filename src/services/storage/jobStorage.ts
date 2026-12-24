@@ -394,16 +394,19 @@ export const JobStorage = {
     async deleteJob(id: string) {
         const userId = await getUserId();
 
-        // Server first: a job removed only here would come back on the next load.
-        if (userId) {
-            const { error } = await withTimeout(dataClient.from('jobs').delete().eq('id', id).eq('user_id', userId));
-            if (error) throw error;
-        }
+        // After anything still being sent or loaded, or a job that is still being added would come back.
+        return cloudQueue.enqueue(async () => {
+            // Server first: a job removed only here would come back on the next load.
+            if (userId) {
+                const { error } = await withTimeout(dataClient.from('jobs').delete().eq('id', id).eq('user_id', userId));
+                if (error) throw error;
+            }
 
-        // Use atomic modify to prevent race conditions during deletion
-        return Vault.modifySecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY, (current) => {
-            const localJobs = current || [];
-            return localJobs.filter(j => j.id !== id);
+            // Use atomic modify to prevent race conditions during deletion
+            return Vault.modifySecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY, (current) => {
+                const localJobs = current || [];
+                return localJobs.filter(j => j.id !== id);
+            });
         });
     }
 };
