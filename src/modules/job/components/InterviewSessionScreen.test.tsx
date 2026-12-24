@@ -5,7 +5,7 @@ import type { ResumeProfile } from '../../resume/types';
 import type { InterviewQuestion, InterviewResponseAnalysis } from '../types';
 
 vi.mock('../../../services/geminiService', () => ({ reviewInterviewerQuestions: vi.fn() }));
-vi.mock('../hooks/useInterview', () => ({ getInterviewJobContext: vi.fn() }));
+vi.mock('../utils/jobAiContext', () => ({ getJobAiContext: vi.fn() }));
 vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => ({ showError: vi.fn() }) }));
 
 import { InterviewSessionScreen } from './InterviewSessionScreen';

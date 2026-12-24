@@ -56,6 +56,12 @@ describe('useCoverLetterEditor', () => {
         expect(showError).not.toHaveBeenCalled();
     });
 
+    it('writes from the posting when the analysis has no job details', async () => {
+        const { result } = renderHook(() => useCoverLetterEditor({ job, analysis, bestResume: resume, userTier: 'free', targetJobs, onJobUpdate }));
+        await act(async () => { await result.current.handleGenerateCoverLetter(); });
+        expect(generateCoverLetter.mock.calls[0][0]).toBe('Plan');
+    });
+
     it('asks for a resume instead of writing a letter from an empty one', async () => {
         const { result } = renderHook(() => useCoverLetterEditor({ job, analysis, bestResume: { ...resume, blocks: [] }, userTier: 'free', targetJobs, onJobUpdate }));
         await act(async () => { await result.current.handleGenerateCoverLetter(); });

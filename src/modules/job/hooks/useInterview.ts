@@ -3,10 +3,10 @@ import { getUserFriendlyError } from '../../../utils/errorMessages';
 import {
     generateTailoredInterviewQuestions,
     generateGeneralBehavioralQuestions,
-    analyzeAndFollowUp,
-    formatParsedJobContext
+    analyzeAndFollowUp
 } from '../../../services/geminiService';
 import { getJobRelevantResume } from '../utils/jobUtils';
+import { getJobAiContext } from '../utils/jobAiContext';
 import type {
     InterviewQuestion,
     InterviewResponseAnalysis,
@@ -16,7 +16,6 @@ import type { ResumeProfile } from '../../resume/types';
 import type { CustomSkill } from '../../skills/types';
 import { loadTranscriptForScoring } from '../utils/scoringTranscript';
 import { createCandidateEducationContext, formatCandidateProfileContext, formatVerifiedSkills } from '../../../services/candidateProfileContext';
-import { MAX_AI_POSTING_LENGTH } from '../../../services/ai/jobContext';
 import { formatInterviewBlocks } from '../../../services/ai/interviewContext';
 
 const MAX_FOLLOW_UPS = 2;
@@ -30,19 +29,6 @@ const stringifyForInterview = (resumes: ResumeProfile[], skills: CustomSkill[] =
             formatCandidateProfileContext(resumes[0], reference) ? `APPROVED CANDIDATE CONTEXT:\n${formatCandidateProfileContext(resumes[0], reference)}` : '',
             formatVerifiedSkills(skills, reference),
         ].filter(Boolean).join('\n\n');
-};
-
-/** Reuse parsed job facts for interview calls; raw text is only for legacy unanalyzed jobs. */
-export const getInterviewJobContext = (job: SavedJob): string => {
-    const parsed = job.analysis?.distilledJob;
-    // A damaged analysis is filled in with only the title and company, which says less than the posting.
-    if (parsed && (parsed.keySkills?.length || parsed.coreResponsibilities?.length || parsed.requirements?.length)) {
-        return formatParsedJobContext(
-            parsed,
-            job.analysis?.selectedAcademicEvidence || []
-        );
-    }
-    return job.description.slice(0, MAX_AI_POSTING_LENGTH);
 };
 
 /** Keep tailored interview calls focused on the job-relevant resume evidence. */
@@ -96,7 +82,7 @@ export const useInterview = () => {
                     }
                     : resume)
                 : interviewResumes;
-            const result = await generateTailoredInterviewQuestions(getInterviewJobContext(job), resumesWithEducation, job.id, job.position, skills);
+            const result = await generateTailoredInterviewQuestions(getJobAiContext(job), resumesWithEducation, job.id, job.position, skills);
             setQuestions(result);
             setCurrentQuestionIndex(0);
             setResponses({});
@@ -127,7 +113,7 @@ export const useInterview = () => {
             const result = await analyzeAndFollowUp(
                 question.question,
                 responseText,
-                job ? getInterviewJobContext(job) : undefined,
+                job ? getJobAiContext(job) : undefined,
                 job?.id,
                 stringifyForInterview(job ? getInterviewResumes(job, resumes) : resumes, skills, `${question.question}\n${responseText}`)
             );

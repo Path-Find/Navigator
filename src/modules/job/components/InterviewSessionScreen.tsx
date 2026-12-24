@@ -5,7 +5,7 @@ import type { ChatMessage } from '../../../components/common/InterviewChat';
 import { handleBankSuggestion } from '../utils/interviewUtils';
 import { useToast } from '../../../contexts/ToastContext';
 import { getUserFriendlyError } from '../../../utils/errorMessages';
-import { getInterviewJobContext } from '../hooks/useInterview';
+import { getJobAiContext } from '../utils/jobAiContext';
 import { reviewInterviewerQuestions } from '../../../services/geminiService';
 import type { InterviewerQuestionReview } from '../../../services/ai/interviewAiService';
 import type { InterviewQuestion, InterviewResponseAnalysis, SavedJob } from '../types';
@@ -125,7 +125,7 @@ export const InterviewSessionScreen = ({
         try {
             const result = await reviewInterviewerQuestions(
                 selectedJob.position,
-                getInterviewJobContext(selectedJob),
+                getJobAiContext(selectedJob),
                 interviewerQuestions.trim()
             );
             setQuestionReview(result);

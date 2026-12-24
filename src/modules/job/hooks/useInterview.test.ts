@@ -3,48 +3,15 @@ import { act, renderHook } from '@testing-library/react';
 import { analyzeAndFollowUp, generateGeneralBehavioralQuestions, generateTailoredInterviewQuestions } from '../../../services/geminiService';
 import { Storage } from '../../../services/storageService';
 import type { SavedJob } from '../types';
-import { toSafeJob } from '../../../services/storage/safeRecords';
-import { getInterviewJobContext, getInterviewResumes, useInterview } from './useInterview';
-import { MAX_AI_POSTING_LENGTH } from '../../../services/ai/jobContext';
+import { getInterviewResumes, useInterview } from './useInterview';
 
 vi.mock('../../../services/geminiService', () => ({
     analyzeAndFollowUp: vi.fn(),
-    formatParsedJobContext: (job: { roleTitle: string; companyName: string }) =>
-        `Role: ${job.roleTitle} at ${job.companyName}`,
     generateGeneralBehavioralQuestions: vi.fn(),
     generateTailoredInterviewQuestions: vi.fn(),
 }));
 
-describe('getInterviewJobContext', () => {
-    it('uses parsed job context instead of resending the raw posting', () => {
-        const rawDescription = 'RAW JOB DESCRIPTION THAT SHOULD NOT BE RESENT';
-        const context = getInterviewJobContext({
-            description: rawDescription,
-            analysis: {
-                distilledJob: {
-                    roleTitle: 'Planner',
-                    companyName: 'Transit Co.',
-                    keySkills: ['GIS'],
-                },
-            },
-        } as any);
-
-        expect(context).toBe('Role: Planner at Transit Co.');
-        expect(context).not.toContain(rawDescription);
-    });
-
-    it('falls back to the raw description for unanalyzed legacy jobs', () => {
-        const rawDescription = 'LEGACY RAW JOB DESCRIPTION';
-
-        expect(getInterviewJobContext({ description: rawDescription } as any)).toBe(rawDescription);
-        expect(getInterviewJobContext({ description: 'Plan routes. '.repeat(5000) } as unknown as SavedJob)).toHaveLength(MAX_AI_POSTING_LENGTH);
-    });
-
-    it('uses the raw description when the stored analysis has no job details', () => {
-        const job = toSafeJob({ description: 'RAW', position: 'Planner', company: 'Transit Co.', analysis: { compatibilityScore: 60 } } as SavedJob);
-        expect(getInterviewJobContext(job)).toBe('RAW');
-    });
-
+describe('getInterviewResumes', () => {
     it('passes only the best resume and recommended visible blocks to tailored interviews', () => {
         const resumes = [{
             id: 'resume-1',

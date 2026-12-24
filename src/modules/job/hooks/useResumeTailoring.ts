@@ -1,9 +1,10 @@
 import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback } from 'react';
-import { formatParsedJobContext, tailorExperienceBlock } from '../../../services/geminiService';
+import { tailorExperienceBlock } from '../../../services/geminiService';
 import { Storage } from '../../../services/storageService';
 import { RESUME_TAILORING } from '../../../constants';
 import type { SavedJob } from '../types';
+import { getJobAiContext } from '../utils/jobAiContext';
 import type { ExperienceBlock } from '../../resume/types';
 import { useNextGen } from '../../../hooks/useNextGen';
 import { RdFeedbackService } from '../../../services/ai/rd/feedbackService';
@@ -41,12 +42,8 @@ export const useResumeTailoring = (
 
         setTailoringBlockId(block.id);
         try {
-            const textToUse = formatParsedJobContext(
-                analysis.distilledJob,
-                analysis.selectedAcademicEvidence || []
-            );
             const instructions = analysis.resumeTailoringInstructions || analysis.tailoringInstructions || [];
-            const tailoredBullets = await tailorExperienceBlock(block, textToUse, instructions, job.id);
+            const tailoredBullets = await tailorExperienceBlock(block, getJobAiContext(job), instructions, job.id);
 
             onUpdateJob(await Storage.patchJob(job, withTailored({ [block.id]: tailoredBullets })));
 
@@ -99,12 +96,8 @@ export const useResumeTailoring = (
                 setBulkTailoringProgress({ current: i + 1, total: untailored.length });
                 setTailoringBlockId(block.id);
 
-                const textToUse = formatParsedJobContext(
-                    analysis.distilledJob,
-                    analysis.selectedAcademicEvidence || []
-                );
                 const instructions = analysis.resumeTailoringInstructions || analysis.tailoringInstructions || [];
-                tailored[block.id] = await tailorExperienceBlock(block, textToUse, instructions, job.id);
+                tailored[block.id] = await tailorExperienceBlock(block, getJobAiContext(job), instructions, job.id);
             }
         } catch (err) {
             showError("Bulk tailoring stopped: " + getUserFriendlyError(err));

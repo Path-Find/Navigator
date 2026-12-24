@@ -6,7 +6,7 @@ import { Storage } from '../../../services/storageService';
 import { JobStorage } from '../../../services/storage/jobStorage';
 import { watchEdits } from '../../../services/storage/unsavedEdits';
 import type { UserTier } from '../../../types/app';
-import { buildJobCandidateContext, deriveCoverLetterSignals, formatParsedJobContext, generateCoverLetter, generateCoverLetterWithQuality } from '../../../services/geminiService';
+import { buildJobCandidateContext, deriveCoverLetterSignals, generateCoverLetter, generateCoverLetterWithQuality } from '../../../services/geminiService';
 import { COVER_LETTER_PROMPTS } from '../../../prompts/coverLetter';
 import { ArchetypeUtils } from '../../../utils/archetypeUtils';
 import { TRACKING_EVENTS } from '../../../constants';
@@ -22,6 +22,7 @@ import { loadTranscriptForScoring } from '../utils/scoringTranscript';
 import { hasResumeEvidence } from '../../../services/ai/jobContext';
 import { focusResume, getFitNote, stringifyFocusedResume } from '../../../services/ai/coverLetterContext';
 import { finalizeCoverLetterOutput, getHardEligibilityRequirements } from '../../../services/ai/jobAiService';
+import { getJobAiContext } from '../utils/jobAiContext';
 
 const AUTOSAVE_MS = 800;
 
@@ -170,13 +171,12 @@ export const useCoverLetterEditor = ({
             // First, so it can't land on top of the new letter.
             await saveTyped();
             setLetterBeforeEdit(null);
-            // Build the smallest job context needed for writing. The parser already
-            // extracted the job signal, so do not resend the raw posting by default.
+            // Build the smallest job context needed for writing.
             const transcript = await loadTranscriptForScoring();
             const liveAcademicEvidence = transcript && analysis.distilledJob
                 ? buildJobCandidateContext([bestResume], skills, transcript, analysis.distilledJob).academicEvidence
                 : analysis.selectedAcademicEvidence || [];
-            const textToUse = formatParsedJobContext(analysis.distilledJob, liveAcademicEvidence);
+            const textToUse = getJobAiContext(localJob, liveAcademicEvidence);
 
             let finalContext = localJob.contextNotes;
             let instructions = analysis.coverLetterTailoringInstructions || analysis.tailoringInstructions || [];

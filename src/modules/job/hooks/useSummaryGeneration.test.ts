@@ -23,3 +23,10 @@ it('asks for a resume instead of writing a summary from an empty one', async () 
     await act(() => result.current.handleGenerateSummary());
     expect(generateTailoredSummary).toHaveBeenCalledOnce();
 });
+
+it('writes from the posting when the analysis has no job details', async () => {
+    const damaged = { ...job, description: 'Plan bus routes' };
+    const { result } = renderHook(() => useSummaryGeneration(damaged, [resume], vi.fn(), vi.fn()));
+    await act(() => result.current.handleGenerateSummary());
+    expect(generateTailoredSummary).toHaveBeenLastCalledWith('Plan bus routes', expect.anything(), '1');
+});

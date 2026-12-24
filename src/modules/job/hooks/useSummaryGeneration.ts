@@ -1,9 +1,10 @@
 import { getUserFriendlyError } from '../../../utils/errorMessages';
 import { useState, useCallback } from 'react';
-import { formatParsedJobContext, generateTailoredSummary } from '../../../services/geminiService';
+import { generateTailoredSummary } from '../../../services/geminiService';
 import { hasResumeEvidence } from '../../../services/ai/jobContext';
 import { Storage } from '../../../services/storageService';
 import { getJobRelevantResume } from '../utils/jobUtils';
+import { getJobAiContext } from '../utils/jobAiContext';
 import type { SavedJob } from '../types';
 import type { ResumeProfile } from '../../resume/types';
 
@@ -25,13 +26,9 @@ export const useSummaryGeneration = (
 
         setGeneratingSummary(true);
         try {
-            const textToUse = formatParsedJobContext(
-                analysis.distilledJob,
-                analysis.selectedAcademicEvidence || []
-            );
             const relevantResume = getJobRelevantResume(resumes, analysis);
             const summary = await generateTailoredSummary(
-                textToUse,
+                getJobAiContext(job),
                 relevantResume ? [relevantResume] : [],
                 job.id
             );
