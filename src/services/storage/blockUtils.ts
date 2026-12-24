@@ -2,6 +2,8 @@ import type { ExperienceBlock } from '../../types';
 
 const BLOCK_TYPES: readonly unknown[] = ['summary', 'work', 'education', 'project', 'skill', 'volunteer', 'other'] satisfies ExperienceBlock['type'][];
 export const text = (value: unknown): string => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
+/** The text in a list. Anything that isn't a list has none. */
+export const toTextList = (value: unknown): string[] => Array.isArray(value) ? value.map(text).filter(item => item.trim()) : [];
 
 /**
  * Entries read from storage or an AI reply, with any missing or malformed field made safe to show.

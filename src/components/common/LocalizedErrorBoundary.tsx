@@ -30,6 +30,11 @@ export class LocalizedErrorBoundary extends Component<Props, State> {
         Logger.error(`LOCALIZED ERROR [${this.props.componentName || 'Unknown'}]:`, error, errorInfo);
     }
 
+    /** One section's error says nothing about the next one, such as another tab. */
+    public componentDidUpdate(previous: Props) {
+        if (this.state.hasError && previous.componentName !== this.props.componentName) this.handleRetry();
+    }
+
     private handleRetry = () => {
         this.setState({ hasError: false });
     };

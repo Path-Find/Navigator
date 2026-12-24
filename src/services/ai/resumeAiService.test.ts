@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockedFunction } from 'vitest';
-import { parseResumeFile } from './resumeAiService';
+import { parseResumeFile, tailorExperienceBlock } from './resumeAiService';
 import * as aiCore from './aiCore';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 
 // Mock aiCore
 vi.mock('./aiCore', () => ({
@@ -90,5 +91,17 @@ describe('resumeAiService', () => {
     it('fails when the reply is not a list, so the import does not look done', async () => {
         reply('{"blocks": []}');
         await expect(parseResumeFile('x', 'image/png')).rejects.toThrow();
+    });
+
+    const tailor = () => tailorExperienceBlock({ id: 'b1', type: 'work', title: 'Planner', organization: 'City', dateRange: '2022', bullets: ['Routes'], isVisible: true }, 'Plan', []);
+
+    it.each(['{"bullets": ["Planned routes"]}', '"Planned routes"', 'null', '[]', '[{"text": "Planned routes"}]'])('refuses a tailoring reply with no list of bullets in it: %s', async text => {
+        reply(text);
+        await expect(tailor()).rejects.toThrow(ERROR_MESSAGES.UNKNOWN_ERROR);
+    });
+
+    it('keeps only the text in a list of tailored bullets', async () => {
+        reply('["Planned routes", null, {}, " "]');
+        expect(await tailor()).toEqual(['Planned routes']);
     });
 });

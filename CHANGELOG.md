@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept the Resume tab working when tailoring comes back wrong**: a reply that wasn't a list of bullets crashed the tab every time that job was opened, and the error followed you to other tabs. It now says tailoring failed, and jobs it already happened to show your original bullets.
 - **Showed the right courses when you upload another transcript**: after cancelling a review, or dropping a second file over it, the first file's courses stayed and Save would have stored them. If two files are read at once, the last one counts, and one that can't be read over an open review now says so.
 - **Asked first from both Generate buttons on a job that bans AI**: the one at the top of the cover letter wrote a letter straight away, without offering to let you write it yourself.
 - **Warned about an AI ban on jobs that haven't been scored**: if the posting says AI isn't allowed, the job page and cover letter now say so before you generate anything.

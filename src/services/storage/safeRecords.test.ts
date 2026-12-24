@@ -37,10 +37,17 @@ describe('complete records', () => {
     it('leave a job without analysis alone, so it can still be scored', () => {
         const job = { id: '1', position: 'Planner', company: 'Metro' } as SavedJob;
         expect(toSafeJob(job)).toBe(job);
+        const tailored = { ...job, tailoredResumes: { b1: ['Planned routes'] } };
+        expect(toSafeJob(tailored)).toEqual(tailored);
     });
 });
 
 describe('damaged records', () => {
+    it('show the original bullets where a tailored entry is not a list', () => {
+        const job = { id: '1', tailoredResumes: { b1: { bullets: ['Lost'] }, b2: 'Text', b3: [], b4: ['Planned routes', null] } } as unknown as SavedJob;
+        expect(toSafeJob(job).tailoredResumes).toEqual({ b4: ['Planned routes'] });
+    });
+
     it('give the same result when cleaned again', () => {
         const damaged = { strengths: 'SQL', reasoning: 4, distilledJob: { requiredSkills: [null, {}, { name: 'SQL' }], location: {}, keySkills: 'GIS' } };
         const safe = toSafeAnalysis(damaged);

@@ -1,5 +1,5 @@
 import type { CandidateProfileContext, DistilledJob, JobAnalysis, ResumeProfile, SavedJob, Transcript } from '../../types';
-import { text } from './blockUtils';
+import { text, toTextList } from './blockUtils';
 
 /**
  * Copies of stored records and AI replies that are safe to show when a field is missing or
@@ -48,7 +48,14 @@ export const toSafeAnalysis = (analysis: unknown, job?: Pick<SavedJob, 'position
     };
 };
 
-export const toSafeJob = (job: SavedJob): SavedJob => job.analysis ? { ...job, analysis: toSafeAnalysis(job.analysis, job) } : job;
+export const toSafeJob = (job: SavedJob): SavedJob => !job.analysis && !job.tailoredResumes ? job : {
+    ...job,
+    ...(job.analysis && { analysis: toSafeAnalysis(job.analysis, job) }),
+    // Without a usable list, the entry's own bullets are shown.
+    ...(job.tailoredResumes && {
+        tailoredResumes: Object.fromEntries(Object.entries(job.tailoredResumes).map(([id, bullets]) => [id, toTextList(bullets)] as const).filter(([, bullets]) => bullets.length > 0)),
+    }),
+};
 
 export const toSafeTranscript = (transcript: unknown): Transcript => {
     const record = isObject(transcript) ? transcript : {};
