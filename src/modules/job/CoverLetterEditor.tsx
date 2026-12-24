@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { SavedJob, ResumeProfile, JobAnalysis, TargetJob } from '../../types';
 import type { UserTier } from '../../types/app';
 import { useCoverLetterEditor } from './hooks/useCoverLetterEditor';
@@ -10,7 +10,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { GenerationProgress } from './components/cover-letter/GenerationProgress';
 import { CoverLetterPreview } from './components/cover-letter/CoverLetterPreview';
-import { hasResumeEvidence } from '../../services/ai/jobContext';
+import { getAiBan, hasResumeEvidence } from '../../services/ai/jobContext';
 import { printElement } from '../../utils/printService';
 
 // Sub-components
@@ -58,8 +58,7 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
         setAcknowledgedHardEligibility,
     } = useCoverLetterEditor(props);
 
-    const isAiBanned = analysis.distilledJob?.isAiBanned;
-    const aiBanReason = analysis.distilledJob?.aiBanReason;
+    const { isBanned: isAiBanned, reason: aiBanReason } = useMemo(() => getAiBan(job), [job]);
 
     if (!bestResume || (!shownLetter && !hasResumeEvidence([bestResume]))) {
         return <CoverLetterEmptyState />;
@@ -97,7 +96,7 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                 />
 
                 {/* Safety Warning */}
-                {analysis.distilledJob.isAiBanned && (
+                {isAiBanned && (
                     <div className="px-8 py-6 border-b border-neutral-100 dark:border-neutral-800/50 bg-neutral-50/30 dark:bg-neutral-900/30">
                         <Alert
                             variant="warning"

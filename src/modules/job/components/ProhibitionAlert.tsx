@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { AlertCircle } from 'lucide-react';
+import { getAiBan } from '../../../services/ai/jobContext';
 import type { SavedJob } from '../types';
 
 interface ProhibitionAlertProps {
@@ -8,8 +9,8 @@ interface ProhibitionAlertProps {
 }
 
 export const ProhibitionAlert: React.FC<ProhibitionAlertProps> = ({ job }) => {
-    const analysis = job.analysis;
-    if (!analysis?.distilledJob?.isAiBanned) return null;
+    const { isBanned, reason } = useMemo(() => getAiBan(job), [job]);
+    if (!isBanned) return null;
 
     return (
         <motion.div
@@ -24,9 +25,9 @@ export const ProhibitionAlert: React.FC<ProhibitionAlertProps> = ({ job }) => {
                 <h3 className="text-sm font-black text-amber-900 dark:text-amber-200 mb-1">AI Usage Highly Restricted</h3>
                 <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed font-medium">
                     This job posting specifically prohibits the use of AI tools in applications.
-                    {analysis?.distilledJob?.aiBanReason && (
+                    {reason && (
                         <span className="block mt-2 italic opacity-80">
-                            &ldquo;{analysis.distilledJob.aiBanReason}&rdquo;
+                            &ldquo;{reason}&rdquo;
                         </span>
                     )}
                 </p>

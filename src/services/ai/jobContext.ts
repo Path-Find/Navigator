@@ -4,6 +4,7 @@ import type {
     CustomSkill,
     DistilledJob,
     JobRequirement,
+    SavedJob,
     Transcript
 } from "../../types";
 import { getCourseCompletionStatus } from '../../modules/grad/types';
@@ -409,6 +410,14 @@ export const checkKnownEmployerBan = (companyName: string): { isBanned: boolean;
     return match
         ? { isBanned: true, reason: match.reason }
         : { isBanned: false, reason: null };
+};
+
+/** Whether a job bans AI: what its analysis found, or its posting when it hasn't been analyzed. */
+export const getAiBan = (job: Pick<SavedJob, 'analysis' | 'description' | 'company'>): { isBanned: boolean; reason: string | null } => {
+    const { isAiBanned, aiBanReason } = job.analysis?.distilledJob ?? {};
+    if (isAiBanned != null) return { isBanned: isAiBanned, reason: aiBanReason || null };
+    const textBan = detectAiBan(cleanJobText(job.description || ''));
+    return textBan.isBanned ? textBan : checkKnownEmployerBan(job.company);
 };
 
 /** How much of a posting is sent to the AI. The whole posting is stored. */

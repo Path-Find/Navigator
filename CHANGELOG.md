@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Warned about an AI ban on jobs that haven't been scored**: if the posting says AI isn't allowed, the job page and cover letter now say so before you generate anything.
 - **Tried again to save your name or cover-letter style when you leave the page**: if saving had failed, moving to another page lost what you typed.
 - **Saved the name you give while setting up**: if you were already signed in, it was dropped.
 - **"I'll write it myself" now gives you somewhere to write**: on a job that bans AI, it only offered to generate a letter. It opens an empty editor.

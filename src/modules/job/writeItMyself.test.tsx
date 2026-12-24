@@ -20,6 +20,8 @@ vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: null, ful
 vi.mock('../skills/context/SkillContext', () => ({ useSkillContext: () => ({ skills: [] }) }));
 
 import { CoverLetterEditor } from './CoverLetterEditor';
+import { CoverLetterTab } from './components/CoverLetterTab';
+import { ProhibitionAlert } from './components/ProhibitionAlert';
 
 const resume = { id: 'primary', name: 'Resume', blocks: [{ id: 'b1', type: 'work', title: 'Planner', organization: 'City', dateRange: '2022', bullets: [], isVisible: true }] } as ResumeProfile;
 const analysis = (isAiBanned: boolean) => ({ distilledJob: { roleTitle: 'Planner', companyName: 'City', keySkills: [], coreResponsibilities: [], isAiBanned } }) as unknown as JobAnalysis;
@@ -71,4 +73,39 @@ it('still offers a draft after clearing a letter for a job with no ban', async (
     open(false, 'Dear team');
     await write('');
     expect(screen.getByText('Ready to Draft')).toBeInTheDocument();
+});
+
+const BANNED = 'Plan bus routes.\nDo not use AI to write your application.';
+const placeholder = { analysisVersion: 1, awaitingClaude: true, reasoning: 'Not scored yet.', strengths: [], weaknesses: [], distilledJob: { roleTitle: 'Planner', companyName: 'City', keySkills: [], coreResponsibilities: [], applicationDeadline: null } } as JobAnalysis;
+const openUnscored = (unscored: Partial<SavedJob>) => {
+    const job = { id: '1', position: 'Planner', company: 'City', description: BANNED, status: 'applied', dateAdded: 1, resumeId: 'primary', ...unscored } as SavedJob;
+    render(<><ProhibitionAlert job={job} /><CoverLetterTab job={job} bestResume={resume} userTier="free" targetJobs={[]} onUpdateJob={mocks.update} /></>);
+};
+
+it.each([
+    ['no analysis', undefined],
+    ['one Claude saved but has not scored', placeholder],
+])('warns before generating for a job with %s, when its posting bans AI', async (_name, analysis) => {
+    openUnscored({ analysis });
+    expect(screen.getByText('AI Usage Highly Restricted')).toBeInTheDocument();
+    expect(screen.getByText('Employer AI Prohibition Detected')).toBeInTheDocument();
+    expect(screen.queryByText('Generate Story')).not.toBeInTheDocument();
+    expect(screen.getByText('Generate for reference only')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("I'll write it myself"));
+    await write('Dear team');
+    // The ban is worked out for the screen. Saving it would make the job look analyzed.
+    expect(mocks.update).toHaveBeenLastCalledWith(expect.objectContaining({ coverLetter: 'Dear team', analysis }));
+});
+
+it('gives no warning for a job with no analysis and no ban in its posting', () => {
+    openUnscored({ description: 'Plan bus routes.' });
+    expect(screen.queryByText('AI Usage Highly Restricted')).not.toBeInTheDocument();
+    expect(screen.getByText('Generate Story')).toBeInTheDocument();
+});
+
+it('keeps what a finished analysis found about the ban', () => {
+    openUnscored({ analysis: analysis(false) });
+    expect(screen.queryByText('AI Usage Highly Restricted')).not.toBeInTheDocument();
+    expect(screen.getByText('Generate Story')).toBeInTheDocument();
 });
