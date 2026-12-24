@@ -377,12 +377,12 @@ export const formatParsedJobContext = (
 // An LLM is also a law degree, so on its own it only counts as AI when something is done with it.
 const AI = String.raw`\b(?:ai|artificial intelligence|chat ?gpt|gpt|gemini|chat ?bots?|gen(?:erative)?[- ]?ai|copilot|(?:large )?language models?|llms|llm[- ](?:generated|written|assisted|tools?)|(?:us(?:e|ing) (?:of )?|by |with )(?:an? |another |any )?llm|or (?:an? |another |any (?:other )?)?llm)\b`;
 const MENTIONS_AI = new RegExp(AI, 'i');
-const NOT = String.raw`(?:\b(?:not(?! only| just| afraid)|never|cannot|nobody|no one|without|avoid|refrain from|prohibit\w*|forbid\w*|ban|bans|banned)\b|n['’]t\b)`;
+const NOT = String.raw`(?:\b(?:not(?! only| just| afraid)|never|neither|nor|cannot|nobody|no one|without|avoid|refrain from|prohibit\w*|forbid\w*|ban|bans|banned)\b|n['’]t\b)`;
 
 /** Bans whatever they are about. */
 const BANS = new RegExp([
-    `${NOT} (?!(?:just|only)\\b)(?:\\w+ ){0,3}?(?:us(?:e|ed|ing)|utili[sz]\\w+|rely\\w*|submit\\w*|consider|copy|paste|accept)\\b.{0,30}?${AI}`,
-    `${AI}.{0,60}?\\b(?:(?:is|are|be) (?:\\w+ly )?(?:prohibited|forbidden|banned|barred|disallowed|unacceptable)|(?:not|never|n['’]t)(?: be)? (?:used|permitted|allowed|accept\\w+|tolerated))\\b(?! (?:uses?|practices)\\b)`,
+    `${NOT} (?!(?:just|only)\\b)(?:\\w+ ){0,3}?(?:us(?:e|ed|ing)|utili[sz]\\w+|employ|rely\\w*|submit\\w*|consider|copy|paste|accept)\\b.{0,30}?${AI}`,
+    `${AI}.{0,60}?\\b(?:(?:is|are|be) (?:\\w+ly )?(?:prohibited|forbidden|banned|barred|disallowed|unacceptable)|(?:not|never|n['’]t)(?: be)? (?:permitted|allowed|accept\\w+|tolerated)|(?:(?:may|must|should|can|shall)(?: not|n['’]t)|cannot|not to|never)(?: to)? be used)\\b(?! (?:uses?|practices)\\b)`,
     `\\bno (?:use of )?(?:any )?${AI}(?:\\W*$|[- ](?:generated|written|assist\\w*|help)|.{0,20}?\\b(?:allowed|permitted|please)\\b)`,
     // Without a mention of AI.
     String.raw`\bapplications? (?:must|should) (?:be|remain) (?:\w+ ){0,3}?original\b(?! (?:cop|doc|transcript|certificat))|\boriginal work\b.{0,30}\b(?:without|no)\b.{0,20}\bassistance\b`,
@@ -391,18 +391,34 @@ const BANS = new RegExp([
 /** What someone does or sends to get a job. */
 const APPLYING = /\b(?:applications?|applying|apply (?:for|to|by|now|online|today|here|with)|applicants?|candidates?|candidacy|r[eé]sum[eé]s?|cvs?|cover letters?|interviews?|assessments?|submi(?:t|ts|tted|tting|ssions?)|responses?|answers?|screening|exercises?|take-home|exams?|examinations?|(?:the|this|your|our|any|written|online|during) (?:\w+ )?test(?:s|ing)?|tests? (?:is|are|will)|writing samples?|statements?|yourself|(?:screening|supplementary|application|following|these|our|the) questions|competition|hir(?:e|es|ed|ing)|recruit\w*|selection|cheat\w*|suspect\w*|honest\w*|(?:your|their|his|her) own)\b/i;
 
-const HIRING = String.raw`\b(?:screen|assess|select|review|evaluat|shortlist|hir|recruit|rank|interview|schedul|scor|read|process|decision)\w*`;
+/** What only an employer does: screening or choosing applicants, and running the hiring. */
+const CHOOSE = String.raw`\b(?:screen|short-?list|select|rank|scor|assess|evaluat|review|read|sort|filter|match|suggest|identif)`;
+const CHOOSING = `(?:\\blook at|${CHOOSE}(?:e|s|es|y|ies|ing|ying|ion|ment)?)\\b`;
+const APPLICANTS = String.raw`(?:applicants?|candidates?|applications?|r[eé]sum[eé]s?|cvs?|submissions?|cover letters?|answers?|responses?|interviews?)\b`;
+const CHOOSING_APPLICANTS = `(?:\\bdecid\\w* (?:whom?|which)\\b|${CHOOSING}(?:\\W+(?:and |or )?${CHOOSING})*(?: of| for)?(?: (?!and\\b|or\\b)[\\w-]+){0,3}? ${APPLICANTS})`;
+const HIRING = String.raw`\b(?:screening|short-?listing|selection|ranking|evaluation|hiring|recruit(?:ing|ment|ers?)|(?:assessment|interview) (?:process|decisions?))\b`;
+/** Then it's the applicant's use after all. */
+const APPLICANT_DOES = String.raw`\b(?:if|i|you|who|anyone|someone|please|applicants?|candidates?)\b`;
+const WRITTEN = String.raw`(?:generated|written|created|prepared|produced|drafted|completed)\b`;
+const RULE = String.raw`\b(?:(?:may|must|should|can)(?: not|n['’]t)|cannot|prohibit|forbid|banned|(?:not|never)(?: be)? (?:permitted|allowed|accept|tolerat)|disqualif|reject|remov|withdr|result|lead|fail|discourag|unaccept|by (?:an? |any |the )?(?:applicants?|candidates?|you)\b)`;
+
 /** Never the applicant's own use of AI. Cut out, so the rest of the sentence still counts. */
 const NOT_THE_APPLICANTS = new RegExp([
-    // The employer's use: "we do not use AI", "Example City uses AI", "AI may be used to screen", "reviewed by AI".
-    `(?<!\\b(?:if|you|who|that|anyone|someone|applicants?|candidates?)\\b.{0,40})\\b(?:(?:we|our (?:\\w+ ){1,2}?|(?:the|this) (?:city|region|town|company|employer|university|organi[sz]ation|agency))\\b(?:(?!\\b(?:you|your|applicants?|candidates?|ask|require|expect|permit|allow|accept|reject|refuse)\\b).){0,60}?\\b(?:uses?|using|utili[sz]es?|rel(?:y|ies) on|builds?|makes?|develops?|creates?|sells?)|(?:does(?: not|n['’]t) (?:use|utili[sz]e)|uses|utili[sz]es))\\b(?:(?!\\bdetect).){0,60}?${AI}(?! detect).*`,
-    `(?<!\\bif .{0,20})(?:\\bno )?${AI}(?: \\w+){0,2} (?:is|are|was|(?:may|might|can|will)(?: be)?)(?: not| never|n['’]t)? (?:being )?(?:used|assist|help|support)\\b(?:(?!\\bbut\\b).){0,40}?${HIRING}.*`,
-    `\\b(?:reviewed|read|screened|assessed|evaluated|ranked|scored|sorted|filtered|processed|rejected|selected)\\b (?:not )?(?:by|using|with|through) .{0,30}?${AI}`,
+    // Choosing applicants, whoever does it: "AI will not be used to screen applicants", "read by a person, not by AI".
+    `(?<!${APPLICANT_DOES}[^:;]{0,60}|\\b(?:for|detect\\w*|spot|flag) )${AI}(?![- ]${WRITTEN})(?:(?!${APPLICANT_DOES}|\\bbut\\b|\\b${WRITTEN}).){0,90}?${CHOOSING_APPLICANTS}`,
+    `(?:${CHOOSE}(?:ed|d|ted|ied|ing|ion)?|\\b(?:rejected|assessment of (?:applicants?|candidates?)))\\b(?:(?!\\b(?:you|your|if|on|but|content|work|test|assessment|interview|exercise)\\b|\\b(?!completed)${WRITTEN}).){0,60}?\\b(?:by|using|with|through|without)\\b.{0,30}?${AI}`,
+    // Running the hiring: "AI may be used in the selection process", but not "AI may not be used in...".
+    `(?<!${APPLICANT_DOES}[^:;]{0,60})(?:${AI}(?: (?!(?:may|must|should|can)\\b|cannot)[\\w()-]+){0,3}? (?:(?:is|are|was|were|will|has|have)\\b(?: \\w+){0,2}? |(?:may|might|can|could)(?: (?!not\\b)\\w+){0,2}? )?(?:used?|assist\\w*|help\\w*|support\\w*|a factor)|\\b(?:will(?: not)?|won['’]t|is(?: not)?|may|might)(?: \\w+ly)? (?:us(?:e|ing)|utili[sz]\\w+)\\b.{0,40}?${AI})\\b(?:(?!\\bbut\\b|${RULE}).){0,60}?${HIRING}(?!.*${RULE})`,
+    // A form's own question: "AI used in screening: Yes".
+    `${AI}[^:]{0,40}${HIRING}[^:]{0,20}:\\s*(?:yes|no|none|n/a|not applicable)\\W*$`,
+    // The employer, or what it hires with: "we do not use AI", "Example City uses AI", "the platform includes AI".
+    `\\b(?:software|systems?|platforms?|website|portal|vendor|posting|tools?)\\b.{0,40}?\\b(?:us(?:e|es|ing)|includes?|contains?|involves?|incorporates?|features?|relies on|appl(?:y|ies))\\b(?:(?!${APPLICANT_DOES}|\\bdetect).){0,60}?${AI}(?! detect)`,
+    `(?<!${APPLICANT_DOES}.{0,40}|\\bthat\\b.{0,40})\\b(?:(?:we|our (?:(?!applicant|candidate)\\w+ ){1,2}?|(?:the|this) (?:city|region|town|company|employer|university|organi[sz]ation|agency))\\b(?:(?!\\b(?:you|your|applicants?|candidates?|ask|require|expect|permit|allow|accept|reject|refuse)\\b).){0,60}?\\b(?:uses?|using|utili[sz]es?|rel(?:y|ies) on|builds?|makes?|develops?|creates?|sells?)|(?:does(?: not|n['’]t)(?: \\w+ly)? (?:use|utili[sz]e)|uses|utili[sz]es)|does (?:this|the|your) .{0,30}?use)\\b(?:(?!\\bdetect).){0,60}?${AI}(?! detect)`,
     String.raw`\bthe (?:successful|ideal|right) (?:candidate|applicant)\b|\b(?:build|develop|design)(?:ing)? (?:\w+ )?applications\b`,
     `\\bdecisions?\\b.{0,40}${AI}`,
     // Skills, products, jobs and law degrees.
     String.raw`\b(?:llb|jd|juris doctor|law)\b.{0,40}\bllm\b`,
-    `\\b(?:responsible|ethical) ${AI}|${AI}(?: (?!to\\b)\\w+)? (?:experience|skills?|knowledge|expertise|background|exposure|proficiency|literacy|training|products?|solutions?|platforms?|features?|compan(?:y|ies)|start-?ups?|teams?|labs?|research|strateg(?:y|ies)|polic(?:y|ies)|engineers?|developers?|specialists?|models?|vendors?)\\b`,
+    `\\b(?:responsible|ethical) ${AI}|${AI}(?: (?!to\\b)\\w+)? (?:experience|skills?|knowledge|expertise|background|exposure|proficiency|literacy|capabilit(?:y|ies)|training|products?|solutions?|platforms?|features?|compan(?:y|ies)|start-?ups?|teams?|labs?|research|strateg(?:y|ies)|polic(?:y|ies)|engineers?|developers?|specialists?|models?|vendors?)\\b`,
     `${AI}[- ](?:(?:powered|based|driven|enabled)(?! (?:tools?|assist|writing))|applications?\\b(?! (?:will|are|is|may|must)))`,
 ].join('|'), 'gi');
 
@@ -417,16 +433,24 @@ const OWN_WORK = /\b(?:own|yourself|alone|honest\w*|integrity|genuine\w*|cheat\w
 /** Speaking to the reader and saying what not to do: "we want to hear from you, not ChatGPT". */
 const TELLS_THEM_NOT_TO = new RegExp(`^(?=.*\\b(?:you|yours?|yourself|person|people)\\b).*(?:${NOT}|\\b(?:no|instead|rather|own)\\b)`, 'i');
 /** "We use AI, but please don't use it to apply." */
-const AI_AS_IT = /(?<=\b(?:us(?:e|ing)|leave|leaving|rely(?:ing)? on|need|avoid|without|put|keep) )(?:it|them|(?:these|those|such) tools)\b/i;
+const AI_AS_IT = /(?<=\b(?:us(?:e|ing)|employ|leave|leaving|rely(?:ing)? on|need|avoid|without|put|keep|let|ask) )(?:it|them|(?:these|those|such) tools)\b|\bdo(?:es|ing)? so\b|\b(?:it|they)\b(?= (?:(?:may|must|should|can)(?: not|n['’]t)|cannot)\b)/i;
+/** "We don't use AI, and applicants should not either." */
+const NOR_THEM = /\beither\b|\bthe same\b(?=.{0,20} (?:you|applicants?|candidates?)\b)/i;
 const RESTRICTS = new RegExp(`${NOT}|\\b(?:no|only|own|instead|rather|unaided|unassisted|leave|skip|void|fail)\\b|\\b(?:disqualif|reject|remov|exclud|withdr|declin|discard|discourag|cheat|honest)`, 'i');
 
 /** Fine to use, or asked about. */
 const ALLOWS = new RegExp(`(?:\\b(?:tell us|describe|share|show|include|highlight|explain)\\b.{0,60}?\\b(?:how|time|when|examples?|projects?)\\b|\\b(?:may|can|welcome to|encouraged to|free to|allowed to|permitted to|happy for you to) (?:also )?use\\b.{0,80}?${AI}|${AI}.{0,60}?\\b(?:is|are) (?:\\w+ )?(?:allowed|permitted|fine|okay|ok|welcome|encouraged)\\b)`, 'i');
 const TAKES_IT_BACK = new RegExp(`${NOT}|\\b(?:only|own|except|must|alone|yourself|itself)\\b`, 'i');
 
+/** "Applicants should be aware that...": what follows is about the employer. */
+const HEADS_UP = /\b(?:applicants?|candidates?|you|we)\b.{0,20}? (?:aware|advised?|note|informed?|notified|disclose|acknowledge) that\b|\bplease (?:be (?:advised|aware)|note) that\b|\btell you (?:that|whether|if)\b/i;
+/** "AI Disclosure:" or the same on a line of its own, when what follows says who uses it. */
+const AI_LABEL = new RegExp(`^(?:(?:notice|use|usage) of )?${AI}(?: (?:use|usage|hiring|recruitment))?(?: (?:notice|disclosure|statement|disclaimer|policy))?\\s*(?::|[-–—]\\s)\\s*(?=.*(?:${AI}|${CHOOSING}))`, 'i');
+
 /** One per sentence, or per part where the subject changes: "we use AI to screen, but please don't use it to apply". */
 const toParts = (text: string): string[] => text
     .replace(/\b([ei])\.([eg])\./gi, '$1$2').replace(/\betc\./gi, 'etc').replace(/\ba\.i\./gi, 'AI')
+    .replace(/^(.{0,40}\b(?:notice|disclosure|statement|disclaimer))[ \t:]*\n+/gim, '$1: ')
     .replace(/([a-z,])[ \t]*\n[ \t]*(?=[a-z])/g, '$1 ')
     .replace(/([.!?;])[ \t]+(?=\S)|(,)? (?=(?:but(?! not)|however)\b)|(,) (?=(?:and |so |yet )?(?:we|you|applicants?|candidates?|please|do not|don['’]t)\b)/g, '$1$2$3\n')
     .split('\n').map(part => part.trim()).filter(Boolean);
@@ -437,8 +461,8 @@ export const detectAiBan = (text: string): { isBanned: boolean; reason: string |
     const parts = toParts(text);
     for (const [index, part] of parts.entries()) {
         const [previous = '', next = ''] = [parts[index - 1], parts[index + 1]];
-        const named = MENTIONS_AI.test(`${parts[index - 2] ?? ''}\n${previous}`) && /\b(?:applicants?|candidates?|you|your|please)\b/i.test(part) ? part.replace(AI_AS_IT, 'AI') : part;
-        const rest = named.replace(NOT_THE_APPLICANTS, ' ');
+        const named = MENTIONS_AI.test(`${parts[index - 2] ?? ''}\n${previous}\n${part}`) && /\b(?:applicants?|candidates?|you|yours?|please)\b/i.test(part) ? part.replace(AI_AS_IT, 'AI').replace(NOR_THEM, 'no AI') : part;
+        const rest = named.replace(HEADS_UP, '').replace(AI_LABEL, '').replace(NOT_THE_APPLICANTS, ' ');
         const isApplying = APPLYING.test(rest);
         const isAboutApplying = MENTIONS_AI.test(rest) && (isApplying || TELLS_THEM_NOT_TO.test(rest)
             || APPLYING.test(`${previous}\n${next}`) && (RESTRICTS.test(rest) || OWN_WORK.test(`${previous}\n${next}`)));
