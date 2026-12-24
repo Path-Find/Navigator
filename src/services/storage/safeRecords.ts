@@ -52,10 +52,11 @@ export const toSafeAnalysis = (analysis: unknown, job?: Pick<SavedJob, 'position
     };
 };
 
-export const toSafeJob = (job: SavedJob): SavedJob => !job.analysis && !job.tailoredResumes && !job.coverLetterCritique ? job : {
+export const toSafeJob = (job: SavedJob): SavedJob => !job.analysis && !job.tailoredResumes && !job.tailoredSummary && !job.coverLetterCritique ? job : {
     ...job,
     ...(job.analysis && { analysis: toSafeAnalysis(job.analysis, job) }),
     ...(job.coverLetterCritique && { coverLetterCritique: toSafeReview(job.coverLetterCritique) }),
+    ...(job.tailoredSummary && { tailoredSummary: text(job.tailoredSummary) }),
     // Without a usable list, the entry's own bullets are shown.
     ...(job.tailoredResumes && {
         tailoredResumes: Object.fromEntries(Object.entries(job.tailoredResumes).map(([id, bullets]) => [id, toTextList(bullets)] as const).filter(([, bullets]) => bullets.length > 0)),

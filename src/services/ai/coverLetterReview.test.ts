@@ -1,11 +1,12 @@
 import { expect, it, vi } from 'vitest';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { ResumeProfile, UserTier } from '../../types';
 
 vi.mock('./aiCore', () => ({ getModel: vi.fn(), callWithRetry: vi.fn(), cleanJsonOutput: (text: string) => text }));
 vi.mock('../storage/bucketStorage', () => ({ BucketStorage: { getBucket: async () => null } }));
 
 import { callWithRetry, getModel } from './aiCore';
-import { generateCoverLetterWithQuality } from './jobAiService';
+import { generateCoverLetterWithQuality, generateTailoredSummary } from './jobAiService';
 
 const resume = { id: 'primary', name: 'Primary', blocks: [{ id: 'work-1', type: 'work', title: 'Planner', organization: 'City', dateRange: '2022', bullets: ['Used ArcGIS.'], isVisible: true }] } as ResumeProfile;
 const write = (review: unknown, tier: UserTier) => {
@@ -63,4 +64,20 @@ it.each(['plus', 'pro'] as const)('keeps the draft and its review when a rewrite
 
 it('still fails when there is no letter at all', async () => {
     await expect(run({ cover_letter: [new Error('offline')], critique: [WEAK] }, 'pro')).rejects.toThrow('offline');
+});
+
+const summarize = (reply: string) => {
+    vi.mocked(callWithRetry).mockImplementation(async fn => {
+        vi.mocked(getModel).mockResolvedValue({ generateContent: async () => ({ response: { usageMetadata: {}, text: () => reply } }) });
+        return fn({});
+    });
+    return generateTailoredSummary('Plan', [resume]);
+};
+
+it.each(['{"summary": {"text": "Planner"}}', '{"summary": ["Planner"]}', '{"summary": " "}', '{}', 'null', '"Planner"'])('refuses a tailored summary reply with no text in it: %s', async reply => {
+    await expect(summarize(reply)).rejects.toThrow(ERROR_MESSAGES.UNKNOWN_ERROR);
+});
+
+it('returns the text of a tailored summary', async () => {
+    expect(await summarize('{"summary": "Planner with transit experience."}')).toBe('Planner with transit experience.');
 });

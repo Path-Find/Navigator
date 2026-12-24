@@ -424,6 +424,8 @@ export const generateTailoredSummary = async (
         const model = await getModel({ task: 'extraction', generationConfig: { responseMimeType: "application/json" } });
         const response = await model.generateContent({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
         metadata.token_usage = response.response.usageMetadata;
-        return JSON.parse(sanitizeInput(cleanJsonOutput(response.response.text()))).summary;
+        const summary: unknown = JSON.parse(sanitizeInput(cleanJsonOutput(response.response.text())))?.summary;
+        if (typeof summary !== 'string' || !summary.trim()) throw new Error(ERROR_MESSAGES.UNKNOWN_ERROR);
+        return summary;
     }, { event_type: 'tailored_summary', prompt, model: AI_MODELS.EXTRACTION, job_id: jobId });
 };

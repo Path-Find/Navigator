@@ -55,6 +55,12 @@ describe('damaged records', () => {
         expect(toSafeJob(job).tailoredResumes).toEqual({ b4: ['Planned routes'] });
     });
 
+    it('show the original summary where the tailored one is not text', () => {
+        const job = { id: '1', tailoredSummary: { text: 'Planner' } } as unknown as SavedJob;
+        expect(toSafeJob(job).tailoredSummary).toBe('');
+        expect(toSafeJob({ ...job, tailoredSummary: 'Planner' }).tailoredSummary).toBe('Planner');
+    });
+
     it('give the same result when cleaned again', () => {
         const damaged = { strengths: 'SQL', reasoning: 4, distilledJob: { requiredSkills: [null, {}, { name: 'SQL' }], location: {}, keySkills: 'GIS' } };
         const safe = toSafeAnalysis(damaged);

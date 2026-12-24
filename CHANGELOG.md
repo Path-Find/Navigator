@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept the Resume tab working when a tailored summary comes back wrong**: a reply with no usable text is refused with a message, and a job that already stored one shows your original summary.
 - **Kept your cover letter when its review or a rewrite fails**: the finished letter was thrown away. It's now saved, with a review only if there is one for it.
 - **Found AI bans that older scores missed**: a job scored when only the start of its posting was checked now shows the warning without scoring it again, in the app and through Claude.
 - **Stopped warning about an AI ban on jobs that only mention AI or an LLM degree**: a warning now takes wording that keeps AI out of applying. It also catches bans it missed, such as "candidates may not use AI during the interview". Jobs already scored keep their warning until they're scored again.
