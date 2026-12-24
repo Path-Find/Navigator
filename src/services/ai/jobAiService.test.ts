@@ -3,6 +3,7 @@ import { analyzeJobFit, buildJobCandidateContext, cleanCoverLetterOutput, derive
 import { callWithRetry, getModel } from './aiCore';
 import { JOB_ANALYSIS_PROMPTS } from '../../prompts/index';
 import { ERROR_MESSAGES } from '../../utils/errorMessages';
+import type { ResumeProfile } from '../../types';
 
 // Heavy AI/external deps — isolate so we can test pure logic without network calls
 vi.mock('./aiCore', () => ({
@@ -505,11 +506,11 @@ describe('parse and score call boundaries', () => {
 
     describe('with a reply that is missing or has malformed fields', () => {
         const parsed = { roleTitle: 'Planner', companyName: 'Transit Co.', keySkills: ['ArcGIS'], coreResponsibilities: ['Plan projects'] };
-        const resume = { id: 'resume-1', name: 'Primary', blocks: [{ id: 'work-1', type: 'work', title: 'Planner', organization: 'Transit Co.', dateRange: '2022', bullets: ['Used ArcGIS.'], isVisible: true }] } as any;
+        const resume = { id: 'resume-1', name: 'Primary', blocks: [{ id: 'work-1', type: 'work', title: 'Planner', organization: 'Transit Co.', dateRange: '2022', bullets: ['Used ArcGIS.'], isVisible: true }] } as ResumeProfile;
         const score = (scoring: unknown, extraction: unknown = parsed) => {
-            vi.mocked(getModel).mockImplementation(async (params: any) => ({
-                generateContent: async () => ({ response: { text: () => JSON.stringify(params.task === 'extraction' ? extraction : scoring) } }),
-            } as any));
+            vi.mocked(getModel).mockImplementation(async params => ({
+                generateContent: async () => ({ response: { text: () => JSON.stringify(params?.task === 'extraction' ? extraction : scoring) } }),
+            }) as unknown as Awaited<ReturnType<typeof getModel>>);
             return analyzeJobFit('Posting', [resume]);
         };
 

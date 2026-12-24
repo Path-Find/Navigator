@@ -40,7 +40,7 @@ describe('getInterviewJobContext', () => {
     });
 
     it('uses the raw description when the stored analysis has no job details', () => {
-        const job = toSafeJob({ description: 'RAW', position: 'Planner', company: 'Transit Co.', analysis: { compatibilityScore: 60 } } as any);
+        const job = toSafeJob({ description: 'RAW', position: 'Planner', company: 'Transit Co.', analysis: { compatibilityScore: 60 } } as SavedJob);
         expect(getInterviewJobContext(job)).toBe('RAW');
     });
 

@@ -97,8 +97,8 @@ describe('Career analysis payloads', () => {
 
 describe('reading a transcript', () => {
     const read = (reply: unknown) => {
-        vi.mocked(callWithRetry).mockImplementation(async (fn: any) => fn({}));
-        vi.mocked(getModel).mockResolvedValue({ generateContent: async () => ({ response: { text: () => JSON.stringify(reply) } }) } as any);
+        vi.mocked(callWithRetry).mockImplementation(fn => fn({}));
+        vi.mocked(getModel).mockResolvedValue({ generateContent: async () => ({ response: { text: () => JSON.stringify(reply) } }) } as unknown as Awaited<ReturnType<typeof getModel>>);
         return parseTranscript('', 'image/png');
     };
 
