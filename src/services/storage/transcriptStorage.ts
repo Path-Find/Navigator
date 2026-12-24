@@ -5,6 +5,7 @@ import { OperationQueue, withTimeout } from '../../utils/promiseUtils';
 import { sameValue } from './jobMerge';
 import { mergeTranscript } from './transcriptMerge';
 import { toSafeTranscript } from './safeRecords';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { Transcript } from '../../modules/grad/types';
 
 /**
@@ -103,7 +104,8 @@ const sync = async (userId: string): Promise<Transcript | null> => {
 
     const { data: row, error } = await readRow(userId);
     const stored = row?.content as Transcript | undefined;
-    if (error || !stored) return local && withoutBase(local);
+    if (error) throw error;
+    if (!stored) return local && withoutBase(local);
 
     // A copy from before `_unsavedFrom` that is newer was never uploaded.
     const neverSent = local && local._unsavedFrom === undefined && (local.dateUploaded || 0) > (stored.dateUploaded || 0) + 1000;
@@ -129,6 +131,10 @@ export const TranscriptStorage = {
         });
     },
 
+    /**
+     * Throws when the account's transcript couldn't be loaded and this browser has no copy to show,
+     * so that never looks like having none.
+     */
     async getTranscript(): Promise<Transcript | null> {
         const userId = await getUserId();
         if (!userId) {
@@ -137,7 +143,9 @@ export const TranscriptStorage = {
 
         return cloudQueue.enqueue(() => sync(userId)).then(toShow, async err => {
             console.error('[TranscriptStorage] Sync failed:', err);
-            return toShow(await readCache());
+            const local = toShow(await readCache());
+            if (!local) throw new Error(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
+            return local;
         });
     },
 

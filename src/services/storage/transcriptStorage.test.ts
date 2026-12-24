@@ -72,6 +72,7 @@ vi.mock('../../lib/data-client', () => {
 });
 
 import { TranscriptStorage } from './transcriptStorage';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 
 const course = (code: string, more: Partial<Course> = {}): Course => ({ code, title: `${code} title`, grade: '', credits: 3, ...more });
 const start = (): Transcript => ({
@@ -125,6 +126,19 @@ describe('transcript storage', () => {
         expect(list(stored())[0]).toBe('Winter 2025: GEOG 200 A');
         db.down = true;
         expect(await TranscriptStorage.sendWaitingTranscript()).toBe(true);
+    });
+
+    it("says when the transcript can't be loaded, unless this browser has a copy", async () => {
+        db.down = true;
+        await expect(TranscriptStorage.getTranscript()).rejects.toThrow(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
+        db.down = false;
+        await load();
+        db.down = true;
+        expect(list(await load())).toEqual(list(start()));
+        db.down = false;
+        db.row = null;
+        use('b');
+        expect(await TranscriptStorage.getTranscript()).toBeNull();
     });
 
     it('brings an edit on one device to another', async () => {

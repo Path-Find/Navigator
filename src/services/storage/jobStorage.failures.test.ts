@@ -231,7 +231,7 @@ it("leaves a copy it can't read alone until the database has answered", async ()
     const stored = localStorage.getItem('navigator_jobs_history');
     await reopen();
     db.fail = offline;
-    expect(await JobStorage.getJobs()).toEqual([]);
+    await expect(JobStorage.getJobs()).rejects.toThrow(ERROR_MESSAGES.JOBS_NOT_LOADED);
     expect(localStorage.getItem('navigator_jobs_history')).toBe(stored);
 });
 
@@ -374,4 +374,24 @@ it('keeps a job that reached the account while its delete was waiting', async ()
     finishAdding();
     await deleting;
     expect((await JobStorage.getJobs()).map(job => job.id)).toContain('3');
+});
+
+it.each([['offline', offline], ['a missing column', () => ({ code: 'PGRST204', message: 'column not found' })]])("says when jobs can't be loaded (%s), unless this browser has a copy", async (_name, fail) => {
+    db.fail = fail;
+    await expect(JobStorage.getJobs()).rejects.toThrow(ERROR_MESSAGES.JOBS_NOT_LOADED);
+    db.fail = undefined;
+    await JobStorage.getJobs();
+    db.fail = fail;
+    expect(await JobStorage.getJobs()).toHaveLength(2);
+});
+
+it("doesn't pass off an unreadable session as having no jobs", async () => {
+    db.user = undefined;
+    expect(await JobStorage.getJobs()).toEqual([]);
+    await expect(JobStorage.getJobs(true)).rejects.toThrow(ERROR_MESSAGES.JOBS_NOT_LOADED);
+});
+
+it('shows an empty list when the account has no jobs', async () => {
+    db.rows = [];
+    expect(await JobStorage.getJobs(true)).toEqual([]);
 });

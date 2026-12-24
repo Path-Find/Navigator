@@ -4,14 +4,12 @@ import { useState } from 'react';
 import { useAcademicLogic } from './useAcademicLogic';
 import type { Transcript } from '../types';
 import { Storage } from '../../../services/storageService';
+import { ERROR_MESSAGES } from '../../../utils/errorMessages';
 
-vi.mock('../../../contexts/ToastContext', () => ({
-    useToast: () => ({
-        showError: vi.fn(),
-        showSuccess: vi.fn(),
-        showInfo: vi.fn(),
-    })
-}));
+const toast = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }));
+vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => toast }));
+const parseTranscript = vi.hoisted(() => vi.fn());
+vi.mock('../../../services/geminiService', () => ({ parseTranscript }));
 
 const mockStorage: Record<string, any> = {
     'NAVIGATOR_TARGET_CREDITS': 20.0
@@ -208,4 +206,14 @@ describe('useAcademicLogic', () => {
         expect(save.mock.calls[0][1]).toBeUndefined();
         vi.restoreAllMocks();
     });
+});
+
+it("says when the transcript couldn't be loaded, and doesn't let an upload replace it unseen", async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    vi.spyOn(Storage, 'getTranscript').mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useAcademicLogic());
+    await waitFor(() => expect(toast.showError).toHaveBeenCalledWith(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED));
+    await act(() => result.current.handleFileUpload([new File(['x'], 'transcript.pdf', { type: 'application/pdf' })]));
+    expect(parseTranscript).not.toHaveBeenCalled();
+    expect(toast.showError).toHaveBeenCalledTimes(2);
 });

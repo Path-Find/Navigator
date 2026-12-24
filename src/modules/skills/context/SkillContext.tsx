@@ -3,7 +3,7 @@ import type { CustomSkill } from '../../../types';
 import { TRACKING_EVENTS } from '../../../constants';
 import { Storage } from '../../../services/storageService';
 import { EventService } from '../../../services/eventService';
-import { saveErrorMessage } from '../../../utils/errorMessages';
+import { ERROR_MESSAGES, saveErrorMessage } from '../../../utils/errorMessages';
 import { withSkill } from '../skillUtils';
 import { useToast } from '../../../contexts/ToastContext';
 import { useUser } from '../../../contexts/UserContext';
@@ -60,12 +60,15 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             let loaded: CustomSkill[];
             do {
                 changes = changesRef.current;
-                loaded = await Storage.getSkills();
+                loaded = await Storage.getSkills(true);
             } while (isCurrent && changes !== changesRef.current);
             if (isCurrent) setSkills(loaded);
         };
         load()
-            .catch(err => console.error("Failed to load skills:", err))
+            .catch(err => {
+                console.error("Failed to load skills:", err);
+                if (isCurrent) showError(ERROR_MESSAGES.SKILLS_NOT_LOADED);
+            })
             .finally(() => {
                 if (!isCurrent) return;
                 setIsLoading(false);
@@ -77,7 +80,7 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             setIsLoading(true);
             setSettledFor(undefined);
         };
-    }, [userId]);
+    }, [userId, showError]);
 
     const handleInterviewComplete = useCallback(async (evidence: string, skillNameOverride?: string) => {
         const skillToUpdate = skillNameOverride || interviewSkill;

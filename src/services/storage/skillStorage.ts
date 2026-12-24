@@ -3,6 +3,7 @@ import { Vault, getUserId } from './storageCore';
 import { requireUserId } from './session';
 import { STORAGE_KEYS } from '../../constants';
 import { withTimeout } from '../../utils/promiseUtils';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { CustomSkill } from '../../types';
 import { canonicalSkillKey, canonicalSkillName, mergeSkillRecords } from '../../modules/skills/skillUtils';
 
@@ -48,8 +49,13 @@ const write = async (name: string, changes?: SkillChanges): Promise<CustomSkill>
 };
 
 export const SkillStorage = {
-    async getSkills(): Promise<CustomSkill[]> {
+    /**
+     * Throws when the account's skills couldn't be loaded and this browser has none to show, so that
+     * never looks like having none. Pass `signedIn` when someone is, in case the session can't be read.
+     */
+    async getSkills(signedIn = false): Promise<CustomSkill[]> {
         const userId = await getUserId();
+        let failed = signedIn && !userId;
         // Undefined when this browser's copy can't be read. The database has the skills, and replaces it below.
         let skills: CustomSkill[] = await Vault.getSecure<CustomSkill[]>(STORAGE_KEYS.SKILLS) || [];
 
@@ -65,6 +71,7 @@ export const SkillStorage = {
 
                 if (error) {
                     console.error("Cloud Sync Error (Get Skills):", error);
+                    failed = true;
                 } else if (data) {
                     const cloudSkills: CustomSkill[] = data.map(row => ({
                         id: row.id,
@@ -85,8 +92,10 @@ export const SkillStorage = {
                 }
             } catch (err) {
                 console.warn("Exception during cloud skills fetch:", err);
+                failed = true;
             }
         }
+        if (failed && skills.length === 0) throw new Error(ERROR_MESSAGES.SKILLS_NOT_LOADED);
         return skills;
     },
 

@@ -3,7 +3,7 @@ import type { SavedJob } from '../types';
 
 const writes = vi.hoisted(() => vi.fn());
 const session = vi.hoisted(() => vi.fn());
-const server = vi.hoisted(() => ({ down: true }));
+const server = vi.hoisted(() => ({ down: true, hangs: false }));
 const cache = vi.hoisted(() => ({ skills: null as unknown }));
 vi.mock('./storage/storageCore', () => ({
     getUserId: async () => 'user',
@@ -18,7 +18,7 @@ vi.mock('./storage/storageCore', () => ({
 }));
 vi.mock('../lib/auth-client', () => ({ authClient: { getSession: session } }));
 vi.mock('../lib/data-client', () => {
-    const read: Record<string, unknown> = { then: (done: (r: unknown) => unknown) => Promise.resolve({ data: null, error: server.down ? new Error('offline') : null }).then(done) };
+    const read: Record<string, unknown> = { then: (done: (r: unknown) => unknown) => (server.hangs ? new Promise(() => {}) : Promise.resolve({ data: null, error: server.down ? new Error('offline') : null })).then(done) };
     for (const method of ['select', 'eq', 'limit', 'maybeSingle']) read[method] = () => read;
     return { dataClient: { from: () => ({ ...read, insert: writes, upsert: writes }) } };
 });
@@ -62,4 +62,15 @@ it('saves edits that are only on screen first, and says so when they could not b
     expect(save).toHaveBeenCalledTimes(2);
     stop();
     sendJobs.mockRestore();
+});
+
+it('gives up on a server that never answers, so the rest of the app can load', async () => {
+    vi.useFakeTimers();
+    server.hangs = true;
+    const done = vi.fn();
+    void Storage.syncLocalToCloud().then(done);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(done).toHaveBeenCalled();
+    server.hangs = false;
+    vi.useRealTimers();
 });

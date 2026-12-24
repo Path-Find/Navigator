@@ -5,15 +5,21 @@ import { ROUTES } from '../../constants';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { GPACalculator } from './GPACalculator';
 import { Storage } from '../../services/storageService';
+import { useToast } from '../../contexts/ToastContext';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { Transcript } from './types';
 
 export const GPACalculatorPage: React.FC = () => {
     const navigate = useNavigate();
+    const { showError } = useToast();
     const [transcript, setTranscript] = useState<Transcript | null>(null);
 
     useEffect(() => {
-        Storage.getTranscript().then(setTranscript);
-    }, []);
+        Storage.getTranscript().then(setTranscript).catch(err => {
+            console.error('Failed to load transcript:', err);
+            showError(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
+        });
+    }, [showError]);
 
     return (
         <SharedPageLayout maxWidth="full" className="relative theme-edu" spacing="compact">

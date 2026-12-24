@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const profile = vi.hoisted(() => ({ saved: null as string | null, update: vi.fn() }));
 const showError = vi.hoisted(() => vi.fn());
+const getTranscript = vi.hoisted(() => vi.fn());
 vi.mock('../../../contexts/UserContext', async () => {
     const { useState } = await import('react');
     // As the real one: shows the new value at once, and puts the old one back if saving fails.
@@ -21,8 +22,9 @@ vi.mock('../../../contexts/UserContext', async () => {
 vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => ({ showSuccess: vi.fn(), showError }) }));
 const resumes = vi.hoisted(() => ({ resumes: [], handleUpdateResume: vi.fn(), isLoading: false }));
 vi.mock('../../resume/context/ResumeContext', () => ({ useResumeContext: () => resumes }));
-vi.mock('../../../services/storageService', () => ({ Storage: { getTranscript: async () => null } }));
+vi.mock('../../../services/storageService', () => ({ Storage: { getTranscript } }));
 
+import { ERROR_MESSAGES } from '../../../utils/errorMessages';
 import { CandidateProfileContextManager } from './CandidateProfileContextManager';
 
 const box = () => screen.getByPlaceholderText(/^e.g. Keep letters concise/) as HTMLTextAreaElement;
@@ -32,6 +34,7 @@ const leave = () => act(async () => { fireEvent.blur(box()); });
 beforeEach(async () => {
     vi.clearAllMocks();
     profile.saved = null;
+    getTranscript.mockResolvedValue(null);
     profile.update.mockResolvedValue(undefined);
 });
 const open = () => act(async () => { render(<CandidateProfileContextManager />); });
@@ -85,4 +88,11 @@ it('asks before leaving the page while a change is unsaved', async () => {
     expect(asks()).toBe(false);
     fireEvent.change(screen.getByPlaceholderText('e.g. Toronto'), { target: { value: 'Springfield' } });
     expect(asks()).toBe(true);
+});
+
+it("says when the transcript couldn't be loaded", async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    getTranscript.mockRejectedValue(new Error('offline'));
+    await open();
+    expect(showError).toHaveBeenCalledWith(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
 });

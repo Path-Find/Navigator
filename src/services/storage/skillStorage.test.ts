@@ -89,6 +89,16 @@ describe('getSkills', () => {
         expect(await SkillStorage.getSkills()).toEqual([]);
     });
 
+    it("says when the account can't be read, unless this browser has a copy", async () => {
+        world.unreadable = true;
+        await expect(SkillStorage.getSkills()).rejects.toThrow(ERROR_MESSAGES.SKILLS_NOT_LOADED);
+        world.cache = [makeSkill('SQL')];
+        expect(await SkillStorage.getSkills()).toEqual([makeSkill('SQL')]);
+        world.cache = null;
+        world.session = undefined;
+        await expect(SkillStorage.getSkills(true)).rejects.toThrow(ERROR_MESSAGES.SKILLS_NOT_LOADED);
+    });
+
     it('drops a cached skill removed from the account, and keeps ones never uploaded', async () => {
         const offline = makeSkill('SQL', { user_id: 'anonymous' });
         world.cache = [makeSkill('Python'), offline];

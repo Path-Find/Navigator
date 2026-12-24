@@ -3,7 +3,7 @@ import type { AppState, RoleModelProfile, TargetJob, Transcript, GapAnalysisResu
 import { Storage } from '../../../services/storageService';
 import { parseRoleModel, analyzeGap, analyzeRoleModelGap, generateRoadmap } from '../../../services/geminiService';
 import { ScraperService } from '../../../services/scraperService';
-import { saveErrorMessage } from '../../../utils/errorMessages';
+import { ERROR_MESSAGES, saveErrorMessage } from '../../../utils/errorMessages';
 import { useToast } from '../../../contexts/ToastContext';
 import { checkRoleModelLimit } from '../../../services/usageLimits';
 import { authClient } from '../../../lib/auth-client';
@@ -26,7 +26,12 @@ export const useCoachManager = () => {
                 const [loadedRoleModels, loadedTargetJobs, loadedTranscript] = await Promise.all([
                     Storage.getRoleModels(),
                     Storage.getTargetJobs(),
-                    Storage.getTranscript()
+                    // On its own, so the models and goals still show without it.
+                    Storage.getTranscript().catch(err => {
+                        console.error("Failed to load transcript:", err);
+                        if (mounted) showError(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
+                        return null;
+                    })
                 ]);
                 if (mounted) {
                     setRoleModels(loadedRoleModels);
@@ -100,14 +105,16 @@ export const useCoachManager = () => {
         if (showInfo) showInfo("AI Coach is analyzing your skill gap in the background...");
 
         try {
+            // Empty can also mean it didn't load, and that must not count as having none.
+            const currentSkills = skills.length > 0 ? skills : await Storage.getSkills(true);
             const analysisPromise = (targetJob.type === 'role_model' && targetJob.roleModelId)
                 ? (() => {
                     const rm = roleModels.find(r => r.id === targetJob.roleModelId);
                     return rm
-                        ? analyzeRoleModelGap(rm, resumes, skills)
+                        ? analyzeRoleModelGap(rm, resumes, currentSkills)
                         : Promise.reject(new Error("Role Model not found"));
                 })()
-                : analyzeGap(roleModels, resumes, skills, transcript);
+                : analyzeGap(roleModels, resumes, currentSkills, transcript ?? await Storage.getTranscript());
 
             const analysis: GapAnalysisResult = await analysisPromise;
 

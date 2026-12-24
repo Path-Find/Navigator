@@ -271,8 +271,13 @@ const queuePush = (userId: string, job: LocalJob) => {
 };
 
 export const JobStorage = {
-    async getJobs(): Promise<SavedJob[]> {
+    /**
+     * Throws when the account's jobs couldn't be loaded and this browser has none to show, so that
+     * never looks like having none. Pass `signedIn` when someone is, in case the session can't be read.
+     */
+    async getJobs(signedIn = false): Promise<SavedJob[]> {
         const userId = await getUserId();
+        let failed = signedIn && !userId;
         // Empty when this browser's copy can't be read. The database has the jobs, and replaces it below.
         const localJobs = await readLocal();
         let jobs = localJobs;
@@ -309,13 +314,16 @@ export const JobStorage = {
                             return [...cloudJobs, ...unsyncedLocalJobs].sort((a, b) => b.dateAdded - a.dateAdded);
                         });
                     }
+                    failed = true;
                     return localJobs;
                 });
                 jobs.filter(isUnsaved).forEach(job => queuePush(userId, job));
             } catch (err) {
                 console.warn("Exception during cloud job fetch:", err);
+                failed = true;
             }
         }
+        if (failed && jobs.length === 0) throw new Error(ERROR_MESSAGES.JOBS_NOT_LOADED);
         const loaded = jobs.map(job => toSafeJob(withoutBase(job)));
         loaded.forEach(job => lastSeen.set(versionKey(job), job));
         return loaded;

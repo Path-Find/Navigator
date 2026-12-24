@@ -5,6 +5,7 @@ import { useToast } from '../../../contexts/ToastContext';
 import { useUser } from '../../../contexts/UserContext';
 import { useResumeContext } from '../../resume/context/ResumeContext';
 import { Storage } from '../../../services/storageService';
+import { ERROR_MESSAGES } from '../../../utils/errorMessages';
 import { watchEdits } from '../../../services/storage/unsavedEdits';
 import { createCandidateEducationContext, deriveCandidateProfileInsights, getCandidateProfileSourceVersion } from '../../../services/candidateProfileContext';
 import type { CandidateAvailability, CandidateEmploymentType, CandidateProfileSignal, CandidateRelocationPreference, CandidateStartTiming, CandidateStory, CandidateWorkArrangement, CandidateProfileFact } from '../../resume/types';
@@ -113,9 +114,12 @@ export const CandidateProfileContextManager: React.FC = () => {
         let mounted = true;
         void Storage.getTranscript().then(savedTranscript => {
             if (mounted) setTranscript(savedTranscript);
+        }).catch(err => {
+            console.error('Failed to load transcript:', err);
+            if (mounted) showError(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
         });
         return () => { mounted = false; };
-    }, []);
+    }, [showError]);
 
     React.useEffect(() => {
         const saved = primaryResume?.candidateProfile?.availability;

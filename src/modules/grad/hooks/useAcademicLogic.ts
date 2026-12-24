@@ -30,6 +30,7 @@ export const useAcademicLogic = () => {
     const unfinished = useRef(0);
     const stored = useRef<Transcript | null>(null);
     const editing = useRef(false);
+    const loadFailed = useRef(false);
 
     const show = useCallback((next: Transcript | null) => {
         const previous = latest.current;
@@ -61,8 +62,12 @@ export const useAcademicLogic = () => {
         Storage.getTranscript()
             // An upload made while this was loading is the newer one.
             .then(loaded => { if (!latest.current) { latest.current = loaded; setTranscriptState(loaded); } })
-            .catch(err => console.error('Failed to load transcript:', err));
-    }, []);
+            .catch(err => {
+                console.error('Failed to load transcript:', err);
+                loadFailed.current = true;
+                showError(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
+            });
+    }, [showError]);
 
     const setTranscript = useCallback(async (newTranscript: Transcript | null, { replace = false } = {}) => {
         const previous = latest.current;
@@ -87,6 +92,12 @@ export const useAcademicLogic = () => {
 
         if (!file.type.includes('pdf')) {
             setParseError('Please upload a PDF transcript.');
+            return;
+        }
+
+        // An upload replaces the saved transcript, and there may be one that isn't on screen.
+        if (loadFailed.current) {
+            showError(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
             return;
         }
 
@@ -115,7 +126,7 @@ export const useAcademicLogic = () => {
         } finally {
             setIsParsing(false);
         }
-    }, [setTempTranscript, setShowVerification]);
+    }, [setTempTranscript, setShowVerification, showError]);
 
     const toTitleCase = (str: string) => {
         if (!str) return str;

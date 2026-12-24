@@ -13,6 +13,9 @@ import { withTimeout } from '../utils/promiseUtils';
 import type { CustomSkill, RoleModelProfile, TargetJob } from '../types';
 import type { Transcript } from '../modules/grad/types';
 
+/** A read that fails, or never answers, comes back as an error, so nothing waits for it forever. */
+const settled = <T>(read: PromiseLike<T>) => withTimeout(read).catch((error: unknown) => ({ data: null, error }));
+
 export const Storage = {
     ...JobStorage,
     ...ResumeStorage,
@@ -40,10 +43,10 @@ export const Storage = {
             Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS),
             Vault.getSecure<TargetJob[]>(STORAGE_KEYS.TARGET_JOBS),
             Vault.getSecure<Transcript>(STORAGE_KEYS.TRANSCRIPT_CACHE),
-            dataClient.from('user_skills').select('name').eq('user_id', userId),
-            dataClient.from('role_models').select('id').eq('user_id', userId),
-            dataClient.from('target_jobs').select('id').eq('user_id', userId),
-            dataClient.from('transcripts').select('id').eq('user_id', userId).limit(1).maybeSingle()
+            settled(dataClient.from('user_skills').select('name').eq('user_id', userId)),
+            settled(dataClient.from('role_models').select('id').eq('user_id', userId)),
+            settled(dataClient.from('target_jobs').select('id').eq('user_id', userId)),
+            settled(dataClient.from('transcripts').select('id').eq('user_id', userId).limit(1).maybeSingle())
         ]);
 
         const syncTasks: (Promise<any> | PromiseLike<any>)[] = [];
@@ -68,7 +71,7 @@ export const Storage = {
                     evidence: skill.evidence,
                     updated_at: new Date().toISOString()
                 }));
-                syncTasks.push(dataClient.from('user_skills').upsert(payload, { onConflict: 'user_id,name' }).then(({ error }) => {
+                syncTasks.push(withTimeout(dataClient.from('user_skills').upsert(payload, { onConflict: 'user_id,name' })).then(({ error }) => {
                     if (error) {
                         console.error("Cloud Sync Error (Sync Skills):", error);
                         throw new Error(`Sync Skills failed: ${error.message}`);
@@ -93,7 +96,7 @@ export const Storage = {
                     name: model.name,
                     content: model
                 }));
-                syncTasks.push(dataClient.from('role_models').insert(payload).then(({ error }) => {
+                syncTasks.push(withTimeout(dataClient.from('role_models').insert(payload)).then(({ error }) => {
                     if (error) {
                         console.error("Cloud Sync Error (Sync Role Models):", error);
                         throw new Error(`Sync Role Models failed: ${error.message}`);
@@ -120,7 +123,7 @@ export const Storage = {
                     strict_mode: target.strictMode ?? true,
                     date_added: new Date(target.dateAdded || Date.now()).toISOString()
                 }));
-                syncTasks.push(dataClient.from('target_jobs').upsert(payload).then(({ error }) => {
+                syncTasks.push(withTimeout(dataClient.from('target_jobs').upsert(payload)).then(({ error }) => {
                     if (error) {
                         console.error("Cloud Sync Error (Sync Target Jobs):", error);
                         throw new Error(`Sync Target Jobs failed: ${error.message}`);

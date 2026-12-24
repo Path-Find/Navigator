@@ -114,3 +114,13 @@ it('is only settled once the list belongs to whoever is signed in, or could not 
     await waitFor(() => expect(view.result.current.hasSettled).toBe(true));
     expect(names(view)).toEqual([]);
 });
+
+it("says when the skills couldn't be loaded, instead of only showing none", async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    getSkills.mockRejectedValue(new Error('offline'));
+    world.user = { id: 'sam' };
+    const view = open();
+    await waitFor(() => expect(toast.showError).toHaveBeenCalledWith(ERROR_MESSAGES.SKILLS_NOT_LOADED));
+    expect(getSkills).toHaveBeenCalledWith(true);
+    expect(view.result.current.isLoading).toBe(false);
+});
