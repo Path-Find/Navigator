@@ -41,6 +41,24 @@ const withChanges = (list: ResumeProfile[], changed: ResumeProfile[]) => {
     ];
 };
 
+/** Puts back the stored items missing from the list, in their place. Items added or changed since stay as they are. */
+const withDeleted = <T extends { id: string; key?: string }>(list: T[] | undefined, stored: T[] | undefined): T[] | undefined => {
+    if (!stored?.length) return list;
+    // There is one signal and one insight per key, and replacing one gives it a new ID.
+    const keyOf = (item: T) => item.key ?? item.id;
+    const current = new Map((list ?? []).map(item => [keyOf(item), item]));
+    const storedKeys = new Set(stored.map(keyOf));
+    return [...stored.map(item => current.get(keyOf(item)) ?? item), ...(list ?? []).filter(item => !storedKeys.has(keyOf(item)))];
+};
+
+const withDeletedContext = (context: ResumeProfile['candidateProfile'], stored: ResumeProfile['candidateProfile']): ResumeProfile['candidateProfile'] => stored && {
+    ...stored,
+    ...context,
+    signals: withDeleted(context?.signals, stored.signals) ?? [],
+    stories: withDeleted(context?.stories, stored.stories) ?? [],
+    insights: withDeleted(context?.insights, stored.insights),
+};
+
 const ResumeContext = createContext<ResumeContextType | undefined>(undefined);
 
 export const useResumeContext = () => {
@@ -226,14 +244,21 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             await enqueue(() => store(changed.map(({ id }) => id)));
             return true;
         } catch (err) {
-            // Keep the edit on screen so it is not lost. Form answers go back to what is stored:
-            // their editor holds its own draft, and a delete must not look done.
+            // Keep the edit on screen so it is not lost, but a delete must not look done. Form answers
+            // go back to what is stored: their editor holds its own draft.
             console.error("Failed to save resumes:", err);
             setResumes(resumesRef.current.map(resume => {
                 const tried = changed.find(({ id }) => id === resume.id);
                 const synced = syncedRef.current.find(({ id }) => id === resume.id);
-                const failed = tried && synced && resume.formAnswers === tried.formAnswers && tried.formAnswers !== synced.formAnswers;
-                return failed ? { ...resume, formAnswers: synced.formAnswers } : resume;
+                if (!tried || !synced) return resume;
+                // Anything edited since has its own save, which sends all of it.
+                const answersFailed = resume.formAnswers === tried.formAnswers && tried.formAnswers !== synced.formAnswers;
+                const contextFailed = resume.candidateProfile === tried.candidateProfile && tried.candidateProfile !== synced.candidateProfile;
+                return {
+                    ...resume,
+                    ...(answersFailed && { formAnswers: synced.formAnswers }),
+                    ...(contextFailed && { candidateProfile: withDeletedContext(resume.candidateProfile, synced.candidateProfile) ?? resume.candidateProfile }),
+                };
             }));
             showError(getUserFriendlyError(err));
             return false;

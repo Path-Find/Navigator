@@ -216,15 +216,7 @@ export const CandidateProfileContextManager: React.FC = () => {
                 || storedFacts.length
                 || educationContext
                 || context?.availability
-                ? {
-                    signals,
-                    stories,
-                    facts: storedFacts,
-                    education: context?.education,
-                    availability: context?.availability,
-                    currentBlockIds,
-                    completedAt: context?.completedAt,
-                }
+                ? { ...context, signals, stories, insights: undefined }
                 : undefined,
         });
         if (isSaved) showSuccess('Saved observation choices cleared.');
@@ -247,16 +239,7 @@ export const CandidateProfileContextManager: React.FC = () => {
         const isSaved = await handleUpdateResume({
             ...primaryResume,
             candidateProfile: nextSignals.length || nextStories.length || nextFacts.length || educationContext || context?.availability || context?.insights?.length
-                ? {
-                    signals: nextSignals,
-                    stories: nextStories,
-                    facts: nextFacts,
-                    education: context?.education,
-                    availability: context?.availability,
-                    currentBlockIds,
-                    insights: context?.insights,
-                    completedAt: context?.completedAt,
-                }
+                ? { ...context, signals: nextSignals, stories: nextStories, ...(context?.facts && { facts: nextFacts }) }
                 : undefined,
         });
         if (isSaved) showSuccess('Removed from your reusable profile.');

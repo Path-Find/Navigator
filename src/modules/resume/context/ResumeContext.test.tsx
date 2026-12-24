@@ -85,3 +85,28 @@ it('counts resumes as loaded only for the account they came from, and not after 
     expect(result.current.hasLoaded).toBe(true);
     expect(result.current.resumes[0].name).toBe('loaded');
 });
+
+it('brings back a deleted story when the delete fails, and keeps what was added or changed', async () => {
+    const story = (id: string) => ({ id, text: id, tags: [], source: 'general_interview' as const, approvedAt: 1 });
+    const signal = (id: string, value: string) => ({ id, key: 'boundary' as const, value, source: 'user_setting' as const, approvedAt: 1 });
+    const stored = { signals: [signal('old', 'Before')], stories: [story('a'), story('b')] };
+    storage.getResumes.mockResolvedValue([{ ...profile('loaded'), candidateProfile: stored }]);
+    storage.saveResumes.mockRejectedValue(new Error('offline'));
+    const result = await open();
+    const save = (candidateProfile: ResumeProfile['candidateProfile']) => act(async () => {
+        await result.current.handleUpdateResume({ ...result.current.resumes[0], candidateProfile });
+    });
+
+    await save({ ...stored, stories: [story('b')] });
+    expect(result.current.resumes[0].candidateProfile).toEqual(stored);
+    // Nothing is waiting to be saved, so leaving the page doesn't ask.
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+
+    await save(undefined);
+    expect(result.current.resumes[0].candidateProfile).toEqual(stored);
+
+    await save({ signals: [signal('new', 'After')], stories: [story('b'), story('c')] });
+    expect(result.current.resumes[0].candidateProfile).toEqual({ signals: [signal('new', 'After')], stories: [story('a'), story('b'), story('c')] });
+});

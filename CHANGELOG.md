@@ -39,6 +39,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Kept the end of long job postings**: anything past 25,000 characters was deleted without a word, and the Posting tab stopped at 12,000. The whole posting is now saved and shown.
 - **Waited for your resume before scoring a job**: opening one while the resume was still loading, or couldn't load, used an analysis and saved it as "Resume required".
 - **Said so when your jobs, skills or transcript can't be loaded**: the pages looked as if nothing was saved. You now see an error, and nothing is scored or replaced until they load.
+- **Brought back a saved example when deleting it fails**: it disappeared from Application Preferences, then returned after a refresh.
 - **Told you when a job isn't deleted because your session ended**: it disappeared, then came back the next time you signed in. It now stays in the list.
 - **Course credits can be cleared and retyped**: the box jumped to 0.5, so typing 6 gave 0.56.
 - **An incomplete AI reply no longer replaces a good score or breaks a page**: scoring a job again could wipe its score, and a transcript upload could crash. You now see an error and keep what you had.
