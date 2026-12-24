@@ -540,7 +540,7 @@ describe('parse and score call boundaries', () => {
 
         const result = await analyzeJobFit(posting, [resume]);
 
-        expect(result.distilledJob).toMatchObject({ isAiBanned: true, aiBanReason: 'Do not use AI' });
+        expect(result.distilledJob).toMatchObject({ isAiBanned: true, aiBanReason: 'Do not use AI to write your application.' });
         expect(result.cleanedDescription).toHaveLength(MAX_AI_POSTING_LENGTH);
     });
 
