@@ -88,6 +88,21 @@ describe('loadInitialJobsAndUsage', () => {
         expect(result.jobs).toEqual([]);
     });
 
+    it('loads the jobs without waiting for a sync that never answers', async () => {
+        const jobs = [mockJob('job-1')];
+        vi.mocked(Storage.syncLocalToCloud).mockReturnValue(new Promise(() => {}));
+        vi.mocked(Storage.getJobs).mockResolvedValue(jobs);
+
+        const result = await loadInitialJobsAndUsage({
+            userId: 'user-123',
+            canSyncToCloud: true,
+            onShowError,
+            onShowInfo,
+        });
+
+        expect(result.jobs).toEqual(jobs);
+    });
+
     it('shows info banner when stats come back as fallback', async () => {
         vi.mocked(Storage.syncLocalToCloud).mockResolvedValue(undefined);
         vi.mocked(Storage.getJobs).mockResolvedValue([]);

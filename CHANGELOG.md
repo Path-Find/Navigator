@@ -38,7 +38,8 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 - **Clearing a cover letter now leaves it empty**: "Sincerely" and your name were saved as the letter.
 - **Kept the end of long job postings**: anything past 25,000 characters was deleted without a word, and the Posting tab stopped at 12,000. The whole posting is now saved and shown.
 - **Waited for your resume before scoring a job**: opening one while the resume was still loading, or couldn't load, used an analysis and saved it as "Resume required".
-- **Said so when your jobs, skills or transcript can't be loaded**: the pages looked as if nothing was saved. You now see an error, and nothing is scored or replaced until they load.
+- **Said so when your jobs, skills or transcript can't be loaded**: the pages looked as if nothing was saved. You now see an error, and a job isn't scored without your courses or a stored transcript replaced until it loads.
+- **Loaded your jobs even when something else never answers**: one stuck request, such as for skills, left the list empty and jobs unscored.
 - **Brought back a saved example when deleting it fails**: it disappeared from Application Preferences, then returned after a refresh.
 - **Kept goals and role models deleted when you remove them on another device**: this browser's saved copy could bring them back. A skill saved here as "sql" is also no longer added next to "SQL".
 - **Kept a deleted job deleted when you refresh right away**: on a slow connection it could come back.

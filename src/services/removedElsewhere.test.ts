@@ -4,7 +4,7 @@ import type { CustomSkill, RoleModelProfile, TargetJob } from '../types';
 
 type Row = Record<string, unknown>;
 /** The account's tables, and this browser's copy. */
-const account = vi.hoisted(() => ({ tables: {} as Record<string, Row[]> }));
+const account = vi.hoisted(() => ({ tables: {} as Record<string, Row[]>, hangs: '' }));
 const browser = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('./storage/storageCore', () => ({
     getUserId: async () => 'me',
@@ -29,7 +29,7 @@ vi.mock('../lib/data-client', () => ({
             const query = {
                 select: () => query, eq: () => query, order: () => query, limit: () => query, insert: add, upsert: add,
                 maybeSingle: () => { run = () => ({ data: null, error: null }); return query; },
-                then: (done: (answer: unknown) => unknown, failed: (error: unknown) => unknown) => Promise.resolve().then(() => run()).then(done, failed),
+                then: (done: (answer: unknown) => unknown, failed: (error: unknown) => unknown) => (account.hangs === table ? new Promise<never>(() => {}) : Promise.resolve()).then(() => run()).then(done, failed),
             };
             return query;
         },
@@ -53,6 +53,7 @@ const removeElsewhere = (...removed: string[]) => {
 
 beforeEach(() => {
     browser.clear();
+    account.hangs = '';
     account.tables = {
         target_jobs: [{ id: 'goal', title: 'goal', date_added: '2026-01-01T00:00:00Z' }],
         role_models: [{ id: 'model', name: 'model', content: { name: 'model' } }],
@@ -101,4 +102,14 @@ it('does not upload a skill the account has under another spelling, and uploads 
     expect(account.tables.user_skills.map(row => row.name)).toEqual(['SQL', 'Microsoft Excel', 'Python']);
     await Storage.syncLocalToCloud();
     expect(account.tables.user_skills).toHaveLength(3);
+});
+
+it('still uploads the rest when one table never answers', async () => {
+    vi.useFakeTimers();
+    account.hangs = 'user_skills';
+    browser.set(STORAGE_KEYS.TARGET_JOBS, [goal('only here')]);
+    void Storage.syncLocalToCloud();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ids('target_jobs')).toEqual(['goal', 'only here']);
+    vi.useRealTimers();
 });

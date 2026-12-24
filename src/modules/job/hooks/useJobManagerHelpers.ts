@@ -17,7 +17,8 @@ export const loadInitialJobsAndUsage = async (
 
     try {
         if (canSyncToCloud) {
-            await Storage.syncLocalToCloud().catch(err => {
+            // Not waited for: loading the jobs sends any still waiting, and the rest isn't on this list.
+            void Storage.syncLocalToCloud().catch(err => {
                 console.error("Initial sync failed:", err);
                 onShowError("Cloud Sync Error: Some items haven't been backed up. Check your connection.");
             });
