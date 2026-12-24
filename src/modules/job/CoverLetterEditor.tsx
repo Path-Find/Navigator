@@ -43,7 +43,10 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
         handleGenerateCoverLetter,
         handleSelectVariant,
         handleRejectVariants,
+        shownLetter,
+        handleTypeCoverLetter,
         handleEditCoverLetter,
+        saveTyped,
         generationStatus,
         generationProgress,
         isGenerating,
@@ -157,17 +160,18 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                             handleSelectVariant={handleSelectVariant}
                             handleRejectVariants={handleRejectVariants}
                         />
-                    ) : localJob.coverLetter ? (
+                    ) : shownLetter ? (
                         <div
                             className="flex-1 text-neutral-800 dark:text-neutral-200 leading-relaxed text-sm whitespace-pre-wrap selection:bg-neutral-100 dark:selection:bg-neutral-500/30 outline-none transition-colors border-none p-2 min-h-[500px]"
                             contentEditable
                             suppressContentEditableWarning
+                            onInput={(e) => handleTypeCoverLetter(e.currentTarget.innerText)}
                             onBlur={(e) => handleEditCoverLetter(e.currentTarget.innerText)}
                             role="textbox"
                             aria-label="Cover Letter Content"
                             spellCheck={false}
                         >
-                            {localJob.coverLetter}
+                            {shownLetter}
                         </div>
                     ) : isAiBanned && !acknowledgedAiBan ? (
                         <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6 py-20 animate-in fade-in duration-700">
@@ -255,6 +259,7 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                     contextNotes={localJob.contextNotes}
                     generating={generating}
                     handleUpdateContext={handleUpdateContext}
+                    onBlur={saveTyped}
                     handleGenerateCoverLetter={handleGenerateCoverLetter}
                     setShowContextInput={setShowContextInput}
                     hasCoverLetter={!!localJob.coverLetter}

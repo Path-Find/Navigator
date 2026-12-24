@@ -6,6 +6,7 @@ interface CoverLetterContextSectionProps {
     contextNotes?: string;
     generating: boolean;
     handleUpdateContext: (value: string) => void;
+    onBlur: () => void;
     handleGenerateCoverLetter: () => void;
     setShowContextInput: (show: boolean) => void;
     hasCoverLetter: boolean;
@@ -15,6 +16,7 @@ export const CoverLetterContextSection: React.FC<CoverLetterContextSectionProps>
     contextNotes,
     generating,
     handleUpdateContext,
+    onBlur,
     handleGenerateCoverLetter,
     setShowContextInput,
     hasCoverLetter
@@ -35,6 +37,7 @@ export const CoverLetterContextSection: React.FC<CoverLetterContextSectionProps>
                     placeholder="Share unique details (e.g., your connection to their mission or specific product experience)"
                     value={contextNotes || ''}
                     onChange={(e) => handleUpdateContext(e.target.value)}
+                    onBlur={onBlur}
                     autoFocus
                 />
                 <button

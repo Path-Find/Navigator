@@ -24,6 +24,7 @@ export const CoverLetterTab: React.FC<CoverLetterTabProps> = ({
     return (
         <div className="pb-8">
             <CoverLetterEditor
+                key={job.id}
                 job={job}
                 analysis={job.analysis}
                 bestResume={bestResume}

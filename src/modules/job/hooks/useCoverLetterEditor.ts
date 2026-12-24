@@ -1,5 +1,5 @@
 import { getUserFriendlyError } from '../../../utils/errorMessages';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { SavedJob, ResumeProfile, JobAnalysis, TargetJob, CoverLetterCritique, CoverLetterVariant } from '../../../types';
 import { Logger } from '../../../utils/logger';
 import { Storage } from '../../../services/storageService';
@@ -20,6 +20,10 @@ import { useSkillContext } from '../../skills/context/SkillContext';
 import { focusResume, getFitNote, stringifyFocusedResume } from '../../../services/ai/coverLetterContext';
 import { finalizeCoverLetterOutput, getHardEligibilityRequirements } from '../../../services/ai/jobAiService';
 
+const AUTOSAVE_MS = 800;
+
+type TypedText = Partial<Pick<SavedJob, 'coverLetter' | 'contextNotes'>>;
+
 interface UseCoverLetterEditorProps {
     job: SavedJob;
     analysis: JobAnalysis;
@@ -29,6 +33,7 @@ interface UseCoverLetterEditorProps {
     onJobUpdate: (job: SavedJob) => void;
 }
 
+/** For one job at a time: give the component a key, so that another job starts fresh. */
 export const useCoverLetterEditor = ({
     job,
     analysis,
@@ -45,6 +50,8 @@ export const useCoverLetterEditor = ({
     const [analysisProgress, setAnalysisProgress] = useState<string | null>(null);
     const [comparisonVersions, setComparisonVersions] = useState<CoverLetterVariant[] | null>(null);
     const [localJob, setLocalJob] = useState(job);
+    // The letter on screen while it is being typed in. Changing it then would move the cursor.
+    const [letterBeforeEdit, setLetterBeforeEdit] = useState<string | null>(null);
     const [generationStatus, setGenerationStatus] = useState<string | null>(null);
     const [generationProgress, setGenerationProgress] = useState(0);
     const isGenerating = generating;
@@ -60,6 +67,45 @@ export const useCoverLetterEditor = ({
         setAcknowledgedHardEligibility(false);
     }, [job.id, hardEligibilityKey]);
 
+    // Typed text that isn't saved yet.
+    const typedRef = useRef<TypedText>({});
+    const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const jobRef = useRef(job);
+    const onJobUpdateRef = useRef(onJobUpdate);
+    useEffect(() => { jobRef.current = job; }, [job]);
+    useEffect(() => { onJobUpdateRef.current = onJobUpdate; });
+
+    /** False if it couldn't be saved. */
+    const saveTyped = useCallback(async (): Promise<boolean> => {
+        clearTimeout(timerRef.current);
+        const typed = { ...typedRef.current };
+        const fields = Object.keys(typed) as (keyof TypedText)[];
+        if (fields.length === 0) return true;
+        // Onto the job as it is now, so nothing else changed since is put back.
+        const updated = { ...jobRef.current, ...typed };
+        jobRef.current = updated;
+        onJobUpdateRef.current(updated);
+        try {
+            await Storage.updateJob(updated);
+        } catch {
+            showError('coverLetter' in typed ? 'Failed to save cover letter edits' : 'Failed to save context notes');
+            return false;
+        }
+        fields.forEach(field => { if (typedRef.current[field] === typed[field]) delete typedRef.current[field]; });
+        return true;
+    }, [showError]);
+
+    const saveSoon = useCallback((typed: TypedText) => {
+        Object.assign(typedRef.current, typed);
+        clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(saveTyped, AUTOSAVE_MS);
+    }, [saveTyped]);
+
+    // Leaving the page or opening another job cancels the timer, so save here.
+    const saveTypedRef = useRef(saveTyped);
+    useEffect(() => { saveTypedRef.current = saveTyped; }, [saveTyped]);
+    useEffect(() => () => { void saveTypedRef.current(); }, []);
+
     // Sync with parent when job prop changes. Tidying the letter is for display only: saving it
     // from here would replace a newer letter without the user having edited anything.
     useEffect(() => {
@@ -69,7 +115,7 @@ export const useCoverLetterEditor = ({
         const normalizedJob = normalizedCoverLetter && normalizedCoverLetter !== job.coverLetter
             ? { ...job, coverLetter: normalizedCoverLetter }
             : job;
-        setLocalJob(normalizedJob);
+        setLocalJob({ ...normalizedJob, ...typedRef.current });
     }, [analysis.distilledJob, job, fullName]);
 
     const handleCopy = useCallback(async (text: string) => {
@@ -95,16 +141,10 @@ export const useCoverLetterEditor = ({
         }
     }, [analysis.distilledJob?.canonicalTitle, fullName, isNextGen, localJob, user, showError]);
 
-    const handleUpdateContext = useCallback(async (value: string) => {
-        const updated = { ...job, contextNotes: value };
-        setLocalJob({ ...localJob, contextNotes: value });
-        onJobUpdate(updated);
-        try {
-            await Storage.updateJob(updated);
-        } catch {
-            showError('Failed to save context notes');
-        }
-    }, [job, localJob, onJobUpdate, showError]);
+    const handleUpdateContext = useCallback((value: string) => {
+        setLocalJob(current => ({ ...current, contextNotes: value }));
+        saveSoon({ contextNotes: value });
+    }, [saveSoon]);
 
     const handleGenerateCoverLetter = useCallback(async (critiqueContext?: string) => {
         if (hasUnacknowledgedHardEligibility) {
@@ -120,6 +160,9 @@ export const useCoverLetterEditor = ({
         setGenerating(true);
         setAnalysisProgress("Generating cover letter...");
         try {
+            // First, so it can't land on top of the new letter.
+            await saveTyped();
+            setLetterBeforeEdit(null);
             // Build the smallest job context needed for writing. The parser already
             // extracted the job signal, so do not resend the raw posting by default.
             const transcript = await Storage.getTranscript();
@@ -231,6 +274,7 @@ export const useCoverLetterEditor = ({
                     analysis.distilledJob
                 );
 
+                await saveTyped();
                 const updated = await Storage.patchJob(localJob, () => ({
                     coverLetter: result.text,
                     initialCoverLetter: result.text,
@@ -285,6 +329,7 @@ export const useCoverLetterEditor = ({
                     analysis.distilledJob
                 );
 
+                await saveTyped();
                 const updated = await Storage.patchJob(localJob, () => ({
                     coverLetter: letter,
                     initialCoverLetter: letter,
@@ -306,7 +351,7 @@ export const useCoverLetterEditor = ({
             setGenerationStatus(null);
             setGenerationProgress(0);
         }
-    }, [bestResume, analysis, localJob, targetJobs, userTier, onJobUpdate, showError, isNextGen, user, fullName, coverLetterPreferences, journey, skills, hasUnacknowledgedHardEligibility]);
+    }, [bestResume, analysis, localJob, targetJobs, userTier, onJobUpdate, showError, isNextGen, user, fullName, coverLetterPreferences, journey, skills, hasUnacknowledgedHardEligibility, saveTyped]);
 
     const handleSelectVariant = useCallback(async (variant: CoverLetterVariant) => {
         const other = comparisonVersions?.find(v => v.promptVersion !== variant.promptVersion);
@@ -380,36 +425,37 @@ export const useCoverLetterEditor = ({
         setAnalysisProgress(null);
     }, []);
 
-    const handleEditCoverLetter = useCallback(async (newText: string) => {
-        const finalizedText = finalizeCoverLetterOutput(newText, fullName || undefined, analysis.distilledJob);
-        if (finalizedText !== localJob.coverLetter) {
-            const updated = { ...localJob, coverLetter: finalizedText };
-            setLocalJob(updated);
-            onJobUpdate(updated);
-            try {
-                await Storage.updateJob(updated);
+    /** Saves the letter while it is being typed. */
+    const handleTypeCoverLetter = useCallback((newText: string) => {
+        setLetterBeforeEdit(before => before ?? localJob.coverLetter ?? '');
+        saveSoon({ coverLetter: finalizeCoverLetterOutput(newText, fullName || undefined, analysis.distilledJob) });
+    }, [analysis, fullName, localJob.coverLetter, saveSoon]);
 
-                if (isNextGen && user && localJob.coverLetter) {
-                    RdFeedbackService.captureSignal(user.id, {
-                        roleModelId: analysis.distilledJob?.canonicalTitle,
-                        signalType: 'explicit_correction',
-                        context: 'cover_letter',
-                        inputPromptVersion: localJob.promptVersion,
-                        outputContent: localJob.initialCoverLetter || localJob.coverLetter,
-                        userCorrection: newText,
-                        impactScore: 2, // Manual edit implies the AI was close but needed refinement
-                        metadata: {
-                            job_id: localJob.id,
-                            ...(localJob.coverLetterStyle ? { style_category: localJob.coverLetterStyle } : {}),
-                            ...(localJob.coverLetterStyleLabel ? { style_label: localJob.coverLetterStyleLabel } : {}),
-                        }
-                    }, [fullName, localJob.company, analysis.distilledJob?.canonicalTitle]);
+    const handleEditCoverLetter = useCallback(async (newText: string) => {
+        // Clicking in and out changes nothing, and the letter may have been replaced elsewhere since.
+        if (letterBeforeEdit === null) return;
+        const finalizedText = finalizeCoverLetterOutput(newText, fullName || undefined, analysis.distilledJob);
+        setLetterBeforeEdit(null);
+        setLocalJob(current => ({ ...current, coverLetter: finalizedText }));
+        saveSoon({ coverLetter: finalizedText });
+        const saved = await saveTyped();
+        if (saved && finalizedText !== letterBeforeEdit && isNextGen && user && letterBeforeEdit) {
+            RdFeedbackService.captureSignal(user.id, {
+                roleModelId: analysis.distilledJob?.canonicalTitle,
+                signalType: 'explicit_correction',
+                context: 'cover_letter',
+                inputPromptVersion: localJob.promptVersion,
+                outputContent: localJob.initialCoverLetter || letterBeforeEdit,
+                userCorrection: newText,
+                impactScore: 2, // Manual edit implies the AI was close but needed refinement
+                metadata: {
+                    job_id: localJob.id,
+                    ...(localJob.coverLetterStyle ? { style_category: localJob.coverLetterStyle } : {}),
+                    ...(localJob.coverLetterStyleLabel ? { style_label: localJob.coverLetterStyleLabel } : {}),
                 }
-            } catch {
-                showError('Failed to save cover letter edits');
-            }
+            }, [fullName, localJob.company, analysis.distilledJob?.canonicalTitle]);
         }
-    }, [localJob, onJobUpdate, showError, isNextGen, user, analysis, fullName]);
+    }, [letterBeforeEdit, localJob, saveSoon, saveTyped, isNextGen, user, analysis, fullName]);
 
     return {
         generating,
@@ -424,7 +470,10 @@ export const useCoverLetterEditor = ({
         handleGenerateCoverLetter,
         handleSelectVariant,
         handleRejectVariants,
+        shownLetter: letterBeforeEdit ?? localJob.coverLetter,
+        handleTypeCoverLetter,
         handleEditCoverLetter,
+        saveTyped,
         generationStatus,
         generationProgress,
         isGenerating,

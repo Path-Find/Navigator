@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobAnalysis, ResumeProfile, SavedJob } from '../../../types';
 
 const generateCoverLetter = vi.hoisted(() => vi.fn());
@@ -51,9 +51,77 @@ describe('useCoverLetterEditor', () => {
         const written = { ...job, coverLetter: 'Letter' };
         const { result } = renderHook(() => useCoverLetterEditor({ job: written, analysis, bestResume: resume, userTier: 'free', targetJobs, onJobUpdate }));
         expect(result.current.localJob.coverLetter).toBe('Letter\nSam Lee');
-        await act(async () => { await result.current.handleUpdateContext('Note'); });
+        await act(async () => { result.current.handleUpdateContext('Note'); await result.current.saveTyped(); });
         me.fullName = '';
         expect(Storage.updateJob).toHaveBeenCalledOnce();
         expect(Storage.updateJob).toHaveBeenCalledWith(expect.objectContaining({ contextNotes: 'Note', coverLetter: 'Letter' }));
+    });
+});
+
+describe('saving while typing', () => {
+    const written = { ...job, coverLetter: 'Old letter' };
+    const props = (current: SavedJob) => ({ job: current, analysis, bestResume: resume, userTier: 'free' as const, targetJobs, onJobUpdate });
+    // Like the job page: a saved job comes straight back as the new prop.
+    const open = (start: SavedJob = written) => {
+        const hook = renderHook((current: SavedJob) => useCoverLetterEditor(props(current)), { initialProps: start });
+        onJobUpdate.mockImplementation(updated => hook.rerender(updated));
+        return hook;
+    };
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const saves = () => vi.mocked(Storage.updateJob).mock.calls.map(([saved]) => saved);
+
+    beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); });
+    afterEach(() => { vi.useRealTimers(); onJobUpdate.mockReset(); });
+
+    it('saves the letter and notes once typing pauses, without touching the letter on screen', async () => {
+        const { result } = open();
+        for (const text of ['N', 'Ne', 'New']) { act(() => result.current.handleTypeCoverLetter(text)); await wait(300); }
+        act(() => result.current.handleUpdateContext('Note'));
+        expect(saves()).toEqual([]);
+        await wait(1000);
+        expect(saves()).toEqual([{ ...written, coverLetter: 'New', contextNotes: 'Note' }]);
+        expect(result.current.shownLetter).toBe('Old letter');
+        expect(result.current.localJob).toMatchObject({ coverLetter: 'New', contextNotes: 'Note' });
+        await act(() => result.current.handleEditCoverLetter('New'));
+        expect(result.current.shownLetter).toBe('New');
+    });
+
+    it('saves what was just typed when the editor closes', async () => {
+        const { result, unmount } = open();
+        act(() => result.current.handleTypeCoverLetter('New'));
+        onJobUpdate.mockReset();
+        unmount();
+        expect(onJobUpdate).toHaveBeenCalledOnce();
+        expect(saves()).toEqual([{ ...written, coverLetter: 'New' }]);
+        await wait(2000);
+        expect(saves()).toHaveLength(1);
+    });
+
+    it('does not put an old letter back when nothing was typed', async () => {
+        const { result, rerender } = open();
+        rerender({ ...written, coverLetter: 'Letter from elsewhere' });
+        await act(() => result.current.handleEditCoverLetter('Old letter'));
+        await wait(2000);
+        expect(saves()).toEqual([]);
+        expect(result.current.shownLetter).toBe('Letter from elsewhere');
+    });
+
+    it('keeps other changes to the job, and typed notes, when either is saved', async () => {
+        const { result, rerender } = open();
+        act(() => result.current.handleUpdateContext('Note'));
+        rerender({ ...written, status: 'applied' });
+        expect(result.current.localJob.contextNotes).toBe('Note');
+        await wait(1000);
+        expect(saves()).toEqual([{ ...written, status: 'applied', contextNotes: 'Note' }]);
+    });
+
+    it('saves typed text before writing a new letter, never after it', async () => {
+        const { result } = open();
+        act(() => result.current.handleTypeCoverLetter('Typed'));
+        await act(async () => { await result.current.handleGenerateCoverLetter(); });
+        await wait(2000);
+        expect(saves()).toHaveLength(1);
+        expect(vi.mocked(Storage.updateJob).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(Storage.patchJob).mock.invocationCallOrder[0]);
+        expect(result.current.shownLetter).toBe('Letter');
     });
 });
