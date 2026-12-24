@@ -563,7 +563,12 @@ const splitSignOff = (lines: string[], name: string): { body: string[]; signOff:
     });
     // A P.S. can end with "regards," too, so one with the name wins.
     const closing = closings.filter(({ nameAt }) => nameAt >= 0).pop() ?? closings.pop();
-    if (!closing) return { body: lines, signOff: `Sincerely,\n${name}` };
+    if (!closing) {
+        // Sign above a P.S. This one needs its punctuation: "PS 118 was my school" is part of the letter.
+        const postscript = lines.findIndex((line, i) => i > 0 && !lines[i - 1].trim() && /^\s*(?:p\.?\s?){1,2}s[.:]/i.test(line));
+        const end = postscript < 0 ? lines.length : postscript;
+        return { body: lines.slice(0, end), signOff: ['Sincerely,', name, ...(postscript < 0 ? [] : ['', ...lines.slice(end)])].join('\n') };
+    }
 
     const { index, phrase, next, nameAt } = closing;
     const body = lines.slice(0, index);

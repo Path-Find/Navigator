@@ -572,6 +572,8 @@ it('keeps a P.S. in a saved letter, with one sign-off', async () => {
     const { coverLetter } = await call('save_cover_letter', { id, text: 'I plan routes.\n\nRegards,\nJohn Doe\n\nP.S. I start in May.' });
     expect(coverLetter).toMatch(/I plan routes\.\n\nSincerely,\n[^\n]+\n\nP\.S\. I start in May\.$/);
     expect(coverLetter).not.toContain('John Doe');
+    const unsigned = await call('save_cover_letter', { id, replace: true, text: 'I plan routes.\n\nP.S. I start in May.' });
+    expect(unsigned.coverLetter).toBe(coverLetter);
 });
 
 it('gives a letter every entry picked for the job, and never offers the summary as one', async () => {

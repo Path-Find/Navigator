@@ -155,6 +155,8 @@ describe('a letter the user has edited', () => {
     it.each([
         ['no closing', 'Dear Ms. Chen,\n\nI plan routes.', signed],
         ['a body line that starts like a closing, and no closing', 'Dear Ms. Chen,\n\nI plan routes.\nRegards for safety shaped my work.', 'Dear Ms. Chen,\n\nI plan routes.\nRegards for safety shaped my work.\n\nSincerely,\nSam Lee'],
+        ['a P.S. and no closing', 'Dear Ms. Chen,\n\nI plan routes.\n\nP.S. I start in May.', letter('Sincerely,\nSam Lee\n\nP.S. I start in May.')],
+        ['a paragraph about PS 118, and no closing', 'Dear Ms. Chen,\n\nI plan routes.\n\nPS 118 was my school.', 'Dear Ms. Chen,\n\nI plan routes.\n\nPS 118 was my school.\n\nSincerely,\nSam Lee'],
         ['a closing with no name', letter('Sincerely,'), signed],
         ['a P.S. with the name deleted', letter('Sincerely,\n\nP.S. I start in May.'), letter('Sincerely,\nSam Lee\n\nP.S. I start in May.')],
         ['a placeholder', letter('Sincerely,\n[Your Name]\n\nP.S. Hi'), letter('Sincerely,\nSam Lee\n\nP.S. Hi')],
@@ -195,6 +197,10 @@ describe('a letter the AI wrote', () => {
     it('keeps a P.S. and a body line that starts like a closing', () => {
         const text = finalizeGeneratedCoverLetter('Dear Ms. Chen,\n\nRespectfully, I think routes matter.\n\nRegards,\nJohn Doe\n\nP.S. I start in May.', 'Sam Lee');
         expect(text).toBe('Dear Ms. Chen,\n\nRespectfully, I think routes matter.\n\nSincerely,\nSam Lee\n\nP.S. I start in May.');
+    });
+
+    it('signs above a P.S. when the AI left out the closing', () => {
+        expect(finalizeGeneratedCoverLetter('I plan routes.\n\nPS: I start in May.', 'Sam Lee')).toBe('Dear Hiring Manager,\n\nI plan routes.\n\nSincerely,\nSam Lee\n\nPS: I start in May.');
     });
 
     it('has no sign-off until there is a name to sign with', () => {
