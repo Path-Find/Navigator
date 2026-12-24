@@ -75,4 +75,20 @@ describe('resumeAiService', () => {
         expect(index2).not.toBe(-1);
         expect(index1).toBeLessThan(index2);
     });
+
+    const reply = (text: string) => vi.mocked(aiCore.getModel).mockResolvedValue({
+        generateContent: vi.fn().mockResolvedValue({ response: { text: () => text } }),
+    } as unknown as Awaited<ReturnType<typeof aiCore.getModel>>);
+
+    it('makes incomplete entries in the reply safe to use', async () => {
+        reply('[null, {"type": "work", "title": "Baker"}]');
+        expect(await parseResumeFile('x', 'image/png')).toEqual([
+            { id: 'test-uuid', type: 'work', title: 'Baker', organization: '', dateRange: '', bullets: [], isVisible: true },
+        ]);
+    });
+
+    it('fails when the reply is not a list, so the import does not look done', async () => {
+        reply('{"blocks": []}');
+        await expect(parseResumeFile('x', 'image/png')).rejects.toThrow();
+    });
 });

@@ -10,6 +10,8 @@ import { AI_MODELS } from "../../constants";
 import { extractPdfText } from "../../utils/pdfExtractor";
 import { AI_CONTEXT_BUDGETS } from './contextBudgets';
 import { serializeResumeBlocks } from './resumeContext';
+import { toSafeBlocks } from '../storage/blockUtils';
+import { ERROR_MESSAGES } from '../../utils/errorMessages';
 
 const stringifyProfile = (profile: ResumeProfile): string =>
     serializeResumeBlocks(profile, '', AI_CONTEXT_BUDGETS.broadResumeBlocks);
@@ -34,7 +36,8 @@ export const parseResumeFile = async (
         const response = await model.generateContent({ contents: [{ role: "user", parts: promptParts }] });
         metadata.token_usage = response.response.usageMetadata;
         const parsed = JSON.parse(cleanJsonOutput(response.response.text()));
-        return (parsed as ExperienceBlock[]).map((p) => ({ ...p, id: crypto.randomUUID(), isVisible: true }));
+        if (!Array.isArray(parsed)) throw new Error(ERROR_MESSAGES.UNKNOWN_ERROR);
+        return toSafeBlocks(parsed).map((p) => ({ ...p, id: crypto.randomUUID(), isVisible: true }));
     }, { event_type: 'parsing', prompt, model: AI_MODELS.EXTRACTION });
 };
 

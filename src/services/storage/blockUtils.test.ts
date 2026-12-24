@@ -1,5 +1,28 @@
 import { describe, it, expect } from 'vitest';
-import { areBlocksEqual } from './blockUtils';
+import { areBlocksEqual, toSafeBlocks } from './blockUtils';
+
+describe('toSafeBlocks', () => {
+    const complete = { id: 'b1', type: 'work', title: 'Baker', organization: 'Sample Bakery', dateRange: '2020', bullets: ['Baked bread', ''], isVisible: false, start: '2020-01' };
+
+    it('leaves complete entries as they are', () => {
+        expect(toSafeBlocks([complete])).toEqual([complete]);
+    });
+
+    it('drops empty entries, fills in missing fields, and gives the same result on every read', () => {
+        const stored = [null, { type: 'work', title: 'Baker', organization: null, dateRange: 2020 }, { ...complete, type: 'job', bullets: [null, 'Baked bread'] }];
+        const safe = toSafeBlocks(stored);
+        expect(safe).toEqual([
+            { id: 'entry-1', type: 'work', title: 'Baker', organization: '', dateRange: '2020', bullets: [], isVisible: true },
+            { ...complete, type: 'other', bullets: ['Baked bread'] },
+        ]);
+        expect(toSafeBlocks(stored)).toEqual(safe);
+        expect(toSafeBlocks(safe)).toEqual(safe);
+    });
+
+    it.each([null, undefined, {}, 'text'])('gives an empty list for %j', blocks => {
+        expect(toSafeBlocks(blocks)).toEqual([]);
+    });
+});
 
 describe('areBlocksEqual', () => {
     describe('Type matching', () => {

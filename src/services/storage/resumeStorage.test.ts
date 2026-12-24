@@ -48,6 +48,15 @@ describe('getResumes', () => {
         db.read = { data: null, error: { message: 'offline' } };
         await expect(ResumeStorage.getResumes()).rejects.toThrow('offline');
     });
+
+    it('makes malformed entries safe to show, and still keeps the others when one is edited', async () => {
+        const { bullets: _bullets, ...noBullets } = { ...block, id: 'b2', title: 'Chef' };
+        stored(profile('primary', { blocks: [null, noBullets, block] as unknown as ResumeProfile['blocks'] }));
+        const loaded = await ResumeStorage.getResumes();
+        expect(loaded[0].blocks).toEqual([{ ...noBullets, bullets: [] }, block]);
+        await ResumeStorage.saveResumes([{ ...loaded[0], blocks: [loaded[0].blocks[0], { ...block, title: 'Lead' }] }], loaded);
+        expect(written()[0].blocks.map(b => b.title)).toEqual(['Chef', 'Lead']);
+    });
 });
 
 describe('saveResumes', () => {

@@ -1,5 +1,6 @@
 import { dataClient } from '../../lib/data-client';
 import { getUserId, invalidateUserIdCache, areBlocksEqual } from './storageCore';
+import { toSafeBlocks } from './blockUtils';
 import { withTimeout } from '../../utils/promiseUtils';
 import { ERROR_MESSAGES } from '../../utils/errorMessages';
 import type { ExperienceBlock, ResumeProfile } from '../../types';
@@ -94,8 +95,8 @@ const readStored = async (userId: string): Promise<ResumeProfile[]> => {
     if (error) throw new Error(`Failed to fetch resumes: ${error.message}`);
 
     return (data ?? []).map(row => {
-        const p = typeof row.content === 'string' ? JSON.parse(row.content) : row.content;
-        return p as ResumeProfile;
+        const p = (typeof row.content === 'string' ? JSON.parse(row.content) : row.content) as ResumeProfile;
+        return { ...p, blocks: toSafeBlocks(p.blocks) };
     });
 };
 
