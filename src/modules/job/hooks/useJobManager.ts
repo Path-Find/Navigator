@@ -132,7 +132,6 @@ export const useJobManager = (): UseJobManagerReturn => {
     }, [showError, isNextGen, user]);
 
     const handleAnalyzeJob = useCallback(async (job: SavedJob, { resumes, skills }: { resumes: AppState['resumes'], skills: AppState['skills'] }) => {
-        const MAX_DESCRIPTION_CHARS = 25_000;
         let textToAnalyze = job.description || '';
 
         try {
@@ -142,10 +141,6 @@ export const useJobManager = (): UseJobManagerReturn => {
             }
 
             if (!textToAnalyze) throw new Error("No job description found.");
-
-            if (textToAnalyze.length > MAX_DESCRIPTION_CHARS) {
-                textToAnalyze = textToAnalyze.slice(0, MAX_DESCRIPTION_CHARS);
-            }
 
             const analysis = await analyzeJobFit(
                 textToAnalyze,

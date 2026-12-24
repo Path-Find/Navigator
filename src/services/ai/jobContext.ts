@@ -408,7 +408,11 @@ export const checkKnownEmployerBan = (companyName: string): { isBanned: boolean;
         : { isBanned: false, reason: null };
 };
 
-export const preCleanJobText = (text: string): string => {
+/** How much of a posting is sent to the AI. The whole posting is stored. */
+export const MAX_AI_POSTING_LENGTH = 12000;
+
+/** The whole posting, without page labels. For the AI, use `preCleanJobText`. */
+export const cleanJobText = (text: string): string => {
     // Remove common website navigation/boilerplate labels that often get caught in clippings
     const junkPatterns = [
         /^ontario\.ca homepage/i,
@@ -476,9 +480,10 @@ export const preCleanJobText = (text: string): string => {
 
             return !isLabel || !junkPatterns.some(pattern => pattern.test(trimmed));
         })
-        .join('\n')
-        .substring(0, 12000);
+        .join('\n');
 };
+
+export const preCleanJobText = (text: string): string => cleanJobText(text).substring(0, MAX_AI_POSTING_LENGTH);
 
 export const cleanCoverLetterOutput = (text: string): string => {
     let cleaned = text.trim();

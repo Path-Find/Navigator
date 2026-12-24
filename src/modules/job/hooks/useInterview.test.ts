@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { analyzeAndFollowUp, generateGeneralBehavioralQuestions } from '../../../services/geminiService';
+import type { SavedJob } from '../types';
 import { getInterviewJobContext, getInterviewResumes, useInterview } from './useInterview';
+import { MAX_AI_POSTING_LENGTH } from '../../../services/ai/jobContext';
 
 vi.mock('../../../services/geminiService', () => ({
     analyzeAndFollowUp: vi.fn(),
@@ -32,6 +34,7 @@ describe('getInterviewJobContext', () => {
         const rawDescription = 'LEGACY RAW JOB DESCRIPTION';
 
         expect(getInterviewJobContext({ description: rawDescription } as any)).toBe(rawDescription);
+        expect(getInterviewJobContext({ description: 'Plan routes. '.repeat(5000) } as unknown as SavedJob)).toHaveLength(MAX_AI_POSTING_LENGTH);
     });
 
     it('passes only the best resume and recommended visible blocks to tailored interviews', () => {

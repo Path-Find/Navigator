@@ -49,7 +49,7 @@ export type Query = (text: string, params?: unknown[]) => Promise<Record<string,
 
 const STATUSES = ['saved', 'applied', 'interview', 'offer', 'rejected', 'ghosted'] as const;
 const APPLIED_STATUSES = STATUSES.filter(status => status !== 'saved');
-const MAX_DESCRIPTION = 25_000;
+const MAX_DESCRIPTION = 100_000;
 const NOTION_UNREACHABLE = "Couldn't reach Notion, so statuses here are Navigator's own and may be out of date.";
 
 /** The statuses kept in Notion for this user, or null if they keep none there. Throws if unreachable. */

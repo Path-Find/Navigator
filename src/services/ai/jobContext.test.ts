@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DistilledJob, ResumeProfile, Transcript } from '../../types';
-import { buildJobCandidateContext, deriveCoverLetterSignals, detectAiBan, findEducationRequirements, normalizeJobRequirements, preCleanJobText } from './jobContext';
+import { buildJobCandidateContext, deriveCoverLetterSignals, detectAiBan, findEducationRequirements, normalizeJobRequirements, preCleanJobText, cleanJobText, MAX_AI_POSTING_LENGTH } from './jobContext';
 
 describe('preCleanJobText', () => {
     it('keeps duties and long paragraphs that mention email, logos or a link', () => {
@@ -18,6 +18,12 @@ describe('preCleanJobText', () => {
     it('still drops page labels', () => {
         expect(preCleanJobText('Menu\nShare on LinkedIn\nEmail\nCompany logo\nApply now\n© 2026 City\nPlan routes')).toBe('Plan routes');
     });
+});
+
+it('trims a long posting for the AI, but not for reading', () => {
+    const posting = `Menu\n${'Plan bus routes for the region.\n'.repeat(1000)}Apply by Friday`;
+    expect(preCleanJobText(posting)).toHaveLength(MAX_AI_POSTING_LENGTH);
+    expect(cleanJobText(posting)).toMatch(/^Plan bus[^]*Apply by Friday$/);
 });
 
 describe('detectAiBan', () => {

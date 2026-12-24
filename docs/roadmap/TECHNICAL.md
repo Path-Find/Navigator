@@ -103,7 +103,7 @@ Earlier evaluation: **DeepSeek** was considered for extraction and not adopted, 
 - [x] **Incomplete `JobAnalysis` return**: Initializing defaults for all object fields (Mar 2026).
 - [x] **Toast ID collision**: Replaced `Date.now()` with `crypto.randomUUID()` (Mar 2026).
 - [x] **Case-sensitive bullet deduplication**: Normalized before dedup (Mar 2026).
-- [x] **No max length on job description**: Added 25,000 character limit (Mar 2026).
+- [x] **No max length on job description**: The whole posting is stored (Dec 2026); only the first 12,000 characters go to the AI.
 - [x] **Suppressed linter in `useResumeEditor.ts`**: Fixed dep array with `onSaveRef` pattern (Mar 2026).
 - [x] **Missing transcript data validation**: Implemented course filtering and title/credit validation (Apr 2026).
 

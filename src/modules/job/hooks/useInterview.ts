@@ -16,6 +16,7 @@ import type { ResumeProfile } from '../../resume/types';
 import type { CustomSkill } from '../../skills/types';
 import { Storage } from '../../../services/storageService';
 import { createCandidateEducationContext, formatCandidateProfileContext, formatVerifiedSkills } from '../../../services/candidateProfileContext';
+import { MAX_AI_POSTING_LENGTH } from '../../../services/ai/jobContext';
 import { formatInterviewBlocks } from '../../../services/ai/interviewContext';
 
 const MAX_FOLLOW_UPS = 2;
@@ -39,7 +40,7 @@ export const getInterviewJobContext = (job: SavedJob): string => {
             job.analysis.selectedAcademicEvidence || []
         );
     }
-    return job.description;
+    return job.description.slice(0, MAX_AI_POSTING_LENGTH);
 };
 
 /** Keep tailored interview calls focused on the job-relevant resume evidence. */

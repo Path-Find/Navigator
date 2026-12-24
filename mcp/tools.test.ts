@@ -482,6 +482,15 @@ describe('saving jobs', () => {
         expect(full.analysis).toMatchObject({ awaitingClaude: true, analysisVersion: 1 });
     });
 
+    it('keeps the end of a long posting', async () => {
+        const posting = `${'Plan bus routes for the region. '.repeat(1000)}Apply by Friday.`;
+        const { job: { id } } = await save({ posting });
+        expect((await call('get_job', { id })).posting).toBe(posting);
+        expect(await call('prepare_scoring', { id })).not.toContain('Apply by Friday');
+        await call('update_job', { id, posting: `${posting} Bring a map.` });
+        expect((await call('get_job', { id })).posting).toMatch(/Bring a map\.$/);
+    });
+
     it('returns the existing job for the same link, or the same title and company', async () => {
         const first = await save({ url: 'https://example.com/1' });
         expect(await save({ url: 'https://example.com/1', position: 'Renamed' })).toMatchObject({ alreadySaved: true, job: { id: first.job.id } });

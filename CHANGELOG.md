@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept the end of long job postings**: anything past 25,000 characters was deleted without a word, and the Posting tab stopped at 12,000. The whole posting is now saved and shown.
 - **Waited for your resume before scoring a job**: opening one while the resume was still loading, or couldn't load, used an analysis and saved it as "Resume required".
 - **Told you when a job isn't deleted because your session ended**: it disappeared, then came back the next time you signed in. It now stays in the list.
 - **Told you when a career goal or role model isn't saved**: when your session had ended it looked saved or deleted, then changed back the next time you signed in.

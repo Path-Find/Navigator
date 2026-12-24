@@ -113,3 +113,11 @@ it('keeps an edit made while a first analysis was failing', async () => {
     await act(async () => { fail(new Error('busy')); await run; });
     expect(result.current.jobs[0]).toMatchObject({ status: 'error', contextNotes: 'Note' });
 });
+
+it('stores the whole posting, however long', async () => {
+    const description = `${'Plan bus routes for the region. '.repeat(1000)}Apply by Friday.`;
+    s.analyze.mockResolvedValue({ compatibilityScore: 90, distilledJob: {} });
+    const result = await open({ ...scored, description });
+    await act(async () => { await result.current.handleAnalyzeJob({ ...scored, description }, { resumes: [], skills: [] }); });
+    expect(s.update.mock.calls[0][0].description).toBe(description);
+});
