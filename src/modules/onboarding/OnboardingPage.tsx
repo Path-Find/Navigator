@@ -9,6 +9,7 @@ import { PlansOnboardingStep } from './PlansOnboardingStep';
 import type { ExperienceBlock } from '../resume/types';
 import { ROUTES, STORAGE_KEYS } from '../../constants';
 import { LocalStorage } from '../../utils/localStorage';
+import { clearPendingProfile, savePendingProfile } from '../../services/storage/browserData';
 
 export type JourneyStage = 'student' | 'job-hunter' | 'employed' | 'career-changer' | 'exploring';
 
@@ -60,7 +61,7 @@ export const OnboardingPage: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const { resumes, handleImportResume, isParsingResume } = useResumeContext();
-    const { updateProfile } = useUser();
+    const { user, updateProfile } = useUser();
     const { showError } = useToast();
 
     const [parsingSnapshot, setParsingSnapshot] = useState<{ skills: number, roles: number, education: boolean } | null>(null);
@@ -182,7 +183,9 @@ export const OnboardingPage: React.FC = () => {
         // Store in localStorage/Session
         LocalStorage.set(STORAGE_KEYS.PRIVACY_ACCEPTED, 'true');
         LocalStorage.set(STORAGE_KEYS.USER_JOURNEY, primaryJourney);
-        sessionStorage.setItem('pending_user_meta', JSON.stringify(userData));
+        // Without an account to save to yet, the name waits for the next sign-in.
+        if (user) clearPendingProfile();
+        else savePendingProfile(userData);
 
         // Signed out, this only remembers the journey.
         const fullName = applicationName.trim();

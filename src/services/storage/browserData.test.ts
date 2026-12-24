@@ -14,11 +14,13 @@ beforeEach(async () => {
 it('clears the data on the next visit when the page closed while signing out', () => {
     localStorage.setItem('navigator_jobs_history', 'jobs');
     localStorage.setItem('navigator_theme', 'dark');
+    sessionStorage.setItem('pending_user_meta', '{}');
     data.finishSigningOut();
     expect(localStorage.getItem('navigator_jobs_history')).toBe('jobs');
     data.startSigningOut();
     data.finishSigningOut();
     expect(localStorage.getItem('navigator_jobs_history')).toBeNull();
+    expect(sessionStorage.getItem('pending_user_meta')).toBeNull();
     expect(localStorage.getItem('navigator_theme')).toBe('dark');
     localStorage.setItem('navigator_jobs_history', 'new jobs');
     data.finishSigningOut();

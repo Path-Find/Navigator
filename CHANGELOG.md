@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept the name you give while setting up before signing in**: it was dropped, as it could be when coming back from checkout. It's saved when you sign in, unless your account already has a name.
 - **Stopped treating an unscored job as a poor match in its cover letter**: the AI was told the fit was 0 out of 100.
 - **Kept your cover letter when its review comes back incomplete**: a review with no feedback list made the whole letter fail.
 - **Kept the Resume tab working when tailoring comes back wrong**: a reply that wasn't a list of bullets crashed the tab every time that job was opened, and the error followed you to other tabs. It now says tailoring failed, and jobs it already happened to show your original bullets.

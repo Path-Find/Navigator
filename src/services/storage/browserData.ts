@@ -7,6 +7,32 @@ const OWNER = 'jobfit_data_owner';
 /** Set while signing out, so the data still goes if the page closes before that finishes. */
 const SIGNING_OUT = 'jobfit_signing_out';
 
+/** What was entered in onboarding before signing in. Kept in this tab, for whoever signs in next. */
+const PENDING_PROFILE = 'pending_user_meta';
+
+export const savePendingProfile = (profile: { applicationName: string; journey: string; intent: string }) => {
+    try {
+        sessionStorage.setItem(PENDING_PROFILE, JSON.stringify(profile));
+    } catch {
+        // Ignore (e.g. storage turned off)
+    }
+};
+export const clearPendingProfile = () => {
+    try {
+        sessionStorage.removeItem(PENDING_PROFILE);
+    } catch {
+        // Ignore
+    }
+};
+export const getPendingName = (): string | null => {
+    try {
+        const { applicationName } = JSON.parse(sessionStorage.getItem(PENDING_PROFILE) || '{}');
+        return typeof applicationName === 'string' ? applicationName.trim() || null : null;
+    } catch {
+        return null;
+    }
+};
+
 /** Who this tab has been working for: it holds their data in memory too. */
 let tabOwner: string | null = null;
 let reloading = false;
@@ -30,6 +56,7 @@ export const clearBrowserData = () => {
         'navigator_test_user',
         'navigator_user_tier',
     ].forEach(key => LocalStorage.remove(key));
+    clearPendingProfile();
 };
 
 /** Only once everything is saved: from here on, reopening the app clears this browser's copy. */
@@ -55,6 +82,7 @@ export const isSomeoneElses = (userId: string): boolean => {
     if (otherOwner || (tabOwner && tabOwner !== userId)) {
         // Again on the way back in, in case something was still being written.
         if (otherOwner) startSigningOut();
+        clearPendingProfile();
         reloading = true;
         leaveWithoutAsking();
         window.location.reload();

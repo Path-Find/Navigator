@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import type { User } from '@supabase/supabase-js';
 import { authClient, getAccessToken } from '../lib/auth-client';
 import { Storage } from '../services/storageService';
-import { cancelSigningOut, clearBrowserData, isSomeoneElses, startSigningOut } from '../services/storage/browserData';
+import { cancelSigningOut, clearBrowserData, clearPendingProfile, getPendingName, isSomeoneElses, startSigningOut } from '../services/storage/browserData';
 import { leaveWithoutAsking } from '../services/storage/unsavedEdits';
 import { getDeviceFingerprint } from '../utils/fingerprint';
 import { STORAGE_KEYS } from '../constants';
@@ -131,6 +131,8 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
         }).catch((err: unknown) => console.warn("Device fingerprint failed:", err));
 
+        // Read here too: when this runs twice at once, the other run may save and clear it first.
+        const pendingName = getPendingName();
         try {
             const profileData = await fetchProfile();
 
@@ -145,10 +147,11 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const metadataName = typeof currentUser.user_metadata?.full_name === 'string'
                     ? currentUser.user_metadata.full_name.trim()
                     : '';
-                const resolvedFullName = profileData.full_name || metadataName || null;
+                const resolvedFullName = profileData.full_name || metadataName || pendingName || getPendingName();
                 setFullName(resolvedFullName);
-                if (!profileData.full_name && resolvedFullName) {
-                    patchProfile({ full_name: resolvedFullName }).catch((err: unknown) => {
+                if (profileData.full_name) clearPendingProfile();
+                else if (resolvedFullName) {
+                    patchProfile({ full_name: resolvedFullName }).then(clearPendingProfile).catch((err: unknown) => {
                         console.warn('Initial application name sync failed:', err);
                     });
                 }
