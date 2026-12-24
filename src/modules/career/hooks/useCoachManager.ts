@@ -232,7 +232,7 @@ export const useCoachManager = () => {
 
     const handleUpdateTargetJob = useCallback(async (targetJob: TargetJob) => {
         try {
-            const updatedList = await Storage.saveTargetJob(targetJob);
+            const updatedList = await Storage.patchTargetJob(targetJob, () => targetJob);
             setTargetJobs(updatedList);
         } catch (err) {
             console.error("Failed to update target job:", err);

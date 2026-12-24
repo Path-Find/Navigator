@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept a goal deleted on another device from returning when it's edited in a tab that was still open**: it now leaves the list instead.
 - **Said when your transcript couldn't be loaded because your sign-in couldn't be checked**: the page looked as if you had none, and asked you to upload one.
 - **Said when goals or role models couldn't be loaded**: the page looked as if you had none.
 - **Kept accounts apart when someone else signs in from another tab**: a job or transcript saved from a tab still open for the first person could end up in the second person's account. That tab now reloads for the new account instead of saving.

@@ -153,16 +153,20 @@ export const CoachStorage = {
         return targetJobs.map(withoutSynced);
     },
 
+    /** Adds a goal. To change one, use `patchTargetJob`. */
     saveTargetJob(targetJob: TargetJob) {
-        return CoachStorage.patchTargetJob(targetJob, () => targetJob);
+        return afterLastGoalSave(() => CoachStorage.writeTargetJob(targetJob, () => targetJob, true));
     },
 
-    /** Changes only the given fields, on the goal as it is once earlier saves finish. */
+    /**
+     * Changes only the given fields, on the goal as it is once earlier saves finish. One removed
+     * elsewhere stays removed, and is gone from the list this returns.
+     */
     patchTargetJob(targetJob: TargetJob, change: (current: TargetJob) => Partial<TargetJob>) {
         return afterLastGoalSave(() => CoachStorage.writeTargetJob(targetJob, change));
     },
 
-    async writeTargetJob(original: TargetJob, change: (current: TargetJob) => Partial<TargetJob>) {
+    async writeTargetJob(original: TargetJob, change: (current: TargetJob) => Partial<TargetJob>, isNew = false) {
         const localResult = await Vault.getSecure<LocalCopy<TargetJob>[]>(STORAGE_KEYS.TARGET_JOBS);
         if (localResult === undefined) {
              console.error("[CoachStorage] Decryption error. Aborting saveTargetJob.");
@@ -183,22 +187,28 @@ export const CoachStorage = {
 
         const userId = await requireUserId();
 
+        const row = {
+            id: targetJob.id,
+            user_id: userId,
+            title: targetJob.title,
+            description: targetJob.description,
+            role_model_id: targetJob.roleModelId,
+            gap_analysis: targetJob.gapAnalysis,
+            roadmap: targetJob.roadmap,
+            type: targetJob.type || 'goal',
+            strict_mode: targetJob.strictMode ?? true,
+            date_added: new Date(targetJob.dateAdded).toISOString()
+        };
+        // Only one the account never had may be added.
+        const canAdd = index === -1 ? isNew : !existing[index]._synced;
+        const table = dataClient.from('target_jobs');
+
         // Server first: a change kept only here is undone by the next load.
-        const { error } = await withTimeout(
-            dataClient.from('target_jobs').upsert({
-                id: targetJob.id,
-                user_id: userId,
-                title: targetJob.title,
-                description: targetJob.description,
-                role_model_id: targetJob.roleModelId,
-                gap_analysis: targetJob.gapAnalysis,
-                roadmap: targetJob.roadmap,
-                type: targetJob.type || 'goal',
-                strict_mode: targetJob.strictMode ?? true,
-                date_added: new Date(targetJob.dateAdded).toISOString()
-            })
+        const { data, error } = await withTimeout<{ data: unknown[] | null; error: unknown }>(
+            canAdd ? table.upsert(row) : table.update(row).eq('id', row.id).eq('user_id', userId).select('id')
         );
         if (error) throw error;
+        if (!canAdd && !data?.length) updated = existing.filter(tj => tj.id !== targetJob.id);
         await Vault.setSecure(STORAGE_KEYS.TARGET_JOBS, updated);
 
         return updated.map(withoutSynced);

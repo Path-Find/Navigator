@@ -26,8 +26,17 @@ vi.mock('../lib/data-client', () => ({
                 run = () => { account.tables[table] = [...rows(), ...[added].flat()]; return { data: null, error: null }; };
                 return query;
             };
+            let wanted: unknown;
+            const change = (changes: Row) => {
+                run = () => {
+                    const row = rows().find(item => item.id === wanted);
+                    if (row) Object.assign(row, structuredClone(changes));
+                    return { data: row ? [{ id: row.id }] : [], error: null };
+                };
+                return query;
+            };
             const query = {
-                select: () => query, eq: () => query, order: () => query, limit: () => query, insert: add, upsert: add,
+                select: () => query, eq: (column: string, value: unknown) => { if (column === 'id') wanted = value; return query; }, update: change, order: () => query, limit: () => query, insert: add, upsert: add,
                 maybeSingle: () => { run = () => ({ data: null, error: null }); return query; },
                 then: (done: (answer: unknown) => unknown, failed: (error: unknown) => unknown) => (account.hangs === table ? new Promise<never>(() => {}) : Promise.resolve()).then(() => run()).then(done, failed),
             };
@@ -74,6 +83,29 @@ it('does not bring back ones added here, once removed on another device', async 
     expect(await visit()).toEqual(['goal', 'model', 'new goal', 'new model']);
     removeElsewhere('new goal', 'new model');
     expect(await visit()).toEqual(['goal', 'model']);
+});
+
+it.each([
+    ['this tab', () => {}],
+    ['this tab, when another one has dropped its copy', () => browser.set(STORAGE_KEYS.TARGET_JOBS, [])],
+])('does not bring back a goal removed on another device when it is edited in %s', async (_where, meanwhile) => {
+    await Storage.saveTargetJob(goal('kept'));
+    await visit();
+    const shown = (await Storage.getTargetJobs()).find(item => item.id === 'goal')!;
+    removeElsewhere('goal');
+    meanwhile();
+    expect((await Storage.patchTargetJob(shown, () => ({ roadmap: [] }))).map(item => item.id)).not.toContain('goal');
+    expect(ids('target_jobs')).toEqual(['kept']);
+    expect(await visit()).toEqual(['kept', 'model']);
+});
+
+it('saves an edit to a goal the account has, and one to a goal it never got', async () => {
+    await visit();
+    const [stored] = await Storage.getTargetJobs();
+    await Storage.patchTargetJob(stored, () => ({ strictMode: false }));
+    browser.set(STORAGE_KEYS.TARGET_JOBS, [goal('only here')]);
+    await Storage.patchTargetJob(goal('only here'), () => ({ strictMode: false }));
+    expect(account.tables.target_jobs).toMatchObject([{ id: 'goal', strict_mode: false }, { id: 'only here', strict_mode: false }]);
 });
 
 it('uploads ones that never reached the account, and does not bring those back later either', async () => {
