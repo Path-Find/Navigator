@@ -68,7 +68,14 @@ export const ResumeEditor: React.FC = () => {
         handleApplySuggestion,
         handleDismissSuggestion,
         toggleCurrentBlock,
+        saveIfChanged,
     } = useResumeEditor(initialResume, resumes, onSave);
+
+    const importFile = (file: File) => {
+        // The import replaces what is on screen, so an edit still waiting to autosave goes first.
+        saveIfChanged();
+        void onImport(file);
+    };
 
     const [hasStartedManually, setHasStartedManually] = useState(false);
     const [addingSection, setAddingSection] = useState<SectionType | null>(null);
@@ -112,7 +119,7 @@ export const ResumeEditor: React.FC = () => {
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        onImport(file);
+        importFile(file);
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
@@ -226,7 +233,7 @@ export const ResumeEditor: React.FC = () => {
             <div id="resume-preview-print-target" className="hidden print-only bg-white">
                 <ResumePreview blocks={blocks} currentBlockIds={initialResume.candidateProfile?.currentBlockIds} header={header} />
             </div>
-            <GlobalDragOverlay onDrop={(files) => onImport(files[0])} />
+            <GlobalDragOverlay onDrop={(files) => importFile(files[0])} />
 
             <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10">
                 <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-neutral-500/5 blur-[120px] rounded-full animate-pulse" />
@@ -305,7 +312,7 @@ export const ResumeEditor: React.FC = () => {
                         <UnifiedUploadHero
                             title="Upload"
                             description="Drop your resume to begin analysis"
-                            onUpload={(files) => onImport(files[0])}
+                            onUpload={(files) => importFile(files[0])}
                             onManualEntry={() => setHasStartedManually(true)}
                             themeColor="indigo"
                             cards={{

@@ -204,5 +204,6 @@ export function useResumeEditor(
         handleApplySuggestion,
         handleDismissSuggestion,
         toggleCurrentBlock,
+        saveIfChanged,
     };
 }

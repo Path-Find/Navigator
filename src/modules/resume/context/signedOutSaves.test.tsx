@@ -137,3 +137,29 @@ it('still gives a signed-out visitor a blank profile without an error', async ()
     expect(context.current.resumes).toMatchObject([{ id: 'primary', blocks: [] }]);
     expect(toast.showError).not.toHaveBeenCalled();
 });
+
+it('saves an edit whose save failed before importing a file', async () => {
+    const context = await open();
+    setSession(null);
+    expect(await save(context, edited)).toBe(false);
+
+    // Still failing: the import stops and the edit stays on screen.
+    expect(await upload(context)).toBe(false);
+    expect(context.current.resumes[0].blocks[0].title).toBe('Senior Planner');
+    expect(storedProfile()).toEqual(real);
+
+    setSession('user-1');
+    expect(await upload(context)).toBe(true);
+    for (const { blocks } of [storedProfile(), context.current.resumes[0]]) {
+        expect(blocks.map(({ title }) => title)).toEqual(['Senior Planner', 'Analyst', 'Editor']);
+    }
+});
+
+it('keeps both an import and an edit made while it was being stored', async () => {
+    const context = await open();
+    let editing: Promise<boolean> | undefined;
+    world.onCall = () => { editing ??= context.current.handleUpdateResume(edited); };
+    expect(await upload(context)).toBe(true);
+    await act(async () => { expect(await editing).toBe(true); });
+    expect(storedProfile().blocks.map(({ title }) => title)).toEqual(['Senior Planner', 'Analyst', 'Editor']);
+});

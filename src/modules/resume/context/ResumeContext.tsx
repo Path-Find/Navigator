@@ -5,6 +5,7 @@ import { Storage } from '../../../services/storageService';
 import { parseResumeFile } from '../../../services/geminiService';
 import { useToast } from '../../../contexts/ToastContext';
 import { useUser } from '../../../contexts/UserContext';
+import { sameValue } from '../../../services/storage/jobMerge';
 
 interface ResumeContextType {
     resumes: ResumeProfile[];
@@ -25,6 +26,15 @@ interface ResumeContextType {
 
 // The formats the AI service can read. Word files are not among them.
 const IMPORT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'text/plain'];
+
+const withChanges = (list: ResumeProfile[], changed: ResumeProfile[]) => {
+    const changedById = new Map(changed.map(resume => [resume.id, resume]));
+    const existingIds = new Set(list.map(resume => resume.id));
+    return [
+        ...list.map(resume => changedById.get(resume.id) ?? resume),
+        ...changed.filter(resume => !existingIds.has(resume.id)),
+    ];
+};
 
 const ResumeContext = createContext<ResumeContextType | undefined>(undefined);
 
@@ -51,6 +61,26 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         resumesRef.current = next;
         setResumesState(next);
     }, []);
+    /** One at a time: each save compares against what the one before it stored. */
+    const enqueue = useCallback((task: () => Promise<void>): Promise<void> => {
+        // With nothing waiting it starts right away, so an edit made while leaving the page still saves.
+        const run = saveQueueRef.current ? saveQueueRef.current.then(task) : task();
+        const settled: Promise<void> = run.catch(() => undefined).then(() => {
+            if (saveQueueRef.current === settled) saveQueueRef.current = null;
+        });
+        saveQueueRef.current = settled;
+        return run;
+    }, []);
+    /** Saves these resumes as they are now, since an import may have changed them while this waited. */
+    const store = useCallback(async (ids: string[]) => {
+        const latest = resumesRef.current.filter(({ id }) => ids.includes(id));
+        await Storage.saveResumes(latest, syncedRef.current);
+        syncedRef.current = withChanges(syncedRef.current, latest);
+    }, []);
+    /** Resumes on screen with changes that are not stored, for example because a save failed. */
+    const unsavedIds = useCallback((): string[] => !hasLoadedRef.current ? [] : resumesRef.current
+        .filter(resume => !sameValue(resume, syncedRef.current.find(({ id }) => id === resume.id)))
+        .map(({ id }) => id), []);
     const [isParsingResume, setIsParsingResume] = useState(false);
     const [importError, setImportError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -107,10 +137,17 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                             blocks
                         };
 
-                        const updatedResumes = await Storage.addResume(newResume);
-                        hasLoadedRef.current = true;
-                        syncedRef.current = updatedResumes;
-                        setResumes(updatedResumes);
+                        await enqueue(async () => {
+                            // The import builds on the stored copy, so an edit that isn't there yet goes first.
+                            const unsaved = unsavedIds();
+                            if (unsaved.length > 0) await store(unsaved);
+                            const updatedResumes = await Storage.addResume(newResume);
+                            // Something was edited meanwhile: keep it on screen. Its own save keeps the import.
+                            if (unsavedIds().length > 0) return;
+                            hasLoadedRef.current = true;
+                            syncedRef.current = updatedResumes;
+                            setResumes(updatedResumes);
+                        });
                         resolve();
                     } catch (err) {
                         reject(err);
@@ -129,35 +166,16 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } finally {
             setIsParsingResume(false);
         }
-    }, [setResumes, showError]);
+    }, [enqueue, setResumes, showError, store, unsavedIds]);
 
     const handleUpdateResumes = useCallback(async (changed: ResumeProfile[]) => {
         if (!hasLoadedRef.current) {
             showError("Your resume hasn't loaded, so changes can't be saved. Please refresh.");
             return false;
         }
-        const withChanges = (list: ResumeProfile[]) => {
-            const changedById = new Map(changed.map(resume => [resume.id, resume]));
-            const existingIds = new Set(list.map(resume => resume.id));
-            return [
-                ...list.map(resume => changedById.get(resume.id) ?? resume),
-                ...changed.filter(resume => !existingIds.has(resume.id)),
-            ];
-        };
-        setResumes(withChanges(resumesRef.current));
-        // One at a time: each save compares against what the one before it stored.
-        const store = async () => {
-            await Storage.saveResumes(changed, syncedRef.current);
-            syncedRef.current = withChanges(syncedRef.current);
-        };
-        // With nothing waiting it starts right away, so an edit made while leaving the page still saves.
-        const save = saveQueueRef.current ? saveQueueRef.current.then(store) : store();
-        const settled: Promise<void> = save.catch(() => undefined).then(() => {
-            if (saveQueueRef.current === settled) saveQueueRef.current = null;
-        });
-        saveQueueRef.current = settled;
+        setResumes(withChanges(resumesRef.current, changed));
         try {
-            await save;
+            await enqueue(() => store(changed.map(({ id }) => id)));
             return true;
         } catch (err) {
             // Keep the edit on screen so it is not lost. Form answers go back to what is stored:
@@ -172,7 +190,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             showError(getUserFriendlyError(err));
             return false;
         }
-    }, [setResumes, showError]);
+    }, [enqueue, setResumes, showError, store]);
 
     const handleUpdateResume = useCallback(
         (updatedResume: ResumeProfile) => handleUpdateResumes([updatedResume]),

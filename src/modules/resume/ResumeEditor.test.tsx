@@ -237,6 +237,17 @@ describe('ResumeEditor — block editing', () => {
         expect(titleInputs.length).toBeGreaterThan(1);
     });
 
+    it('saves an edit still waiting to autosave before importing a file', () => {
+        vi.mocked(useResumeContext).mockReturnValue(makeContext(withWorkBlock));
+        render(<ResumeEditor />);
+        fireEvent.change(screen.getAllByPlaceholderText('Role / Title')[0], { target: { value: 'Lead' } });
+        fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'cv.pdf', { type: 'application/pdf' })] } });
+
+        expect(mockOnSave).toHaveBeenCalledOnce();
+        expect(mockOnSave.mock.calls[0][0][0].blocks[0].title).toBe('Lead');
+        expect(mockOnSave.mock.invocationCallOrder[0]).toBeLessThan(mockOnImport.mock.invocationCallOrder[0]);
+    });
+
     it('does not add a second summary block when summary already exists', () => {
         vi.mocked(useResumeContext).mockReturnValue(makeContext({
             resumes: [{
