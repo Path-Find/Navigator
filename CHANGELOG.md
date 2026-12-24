@@ -28,6 +28,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Showed your skills right after signing in**: the list looked empty until you refreshed.
 - **Stopped the Resume page from erasing your resume**: if an entry couldn't be shown, just opening the page could save an empty resume. Now only your own edits are saved.
 - **Resume entries with missing details open normally**: one without bullet points, dates or an organization no longer breaks the Resume page, whether it was saved that way or came from an import.
 - **One stuck request no longer blocks saving your resume**: after 10 seconds you're told, and later changes save as usual.

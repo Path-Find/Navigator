@@ -7,6 +7,7 @@ import { Card } from '../../../components/ui/Card';
 import { ROUTES } from '../../../constants';
 import { Storage } from '../../../services/storageService';
 import { useToast } from '../../../contexts/ToastContext';
+import { withSkill } from '../../skills/skillUtils';
 import { useSkillDiscovery } from '../hooks/useSkillDiscovery';
 
 interface ResumeDiscoverySidebarProps {
@@ -15,7 +16,7 @@ interface ResumeDiscoverySidebarProps {
     skills: CustomSkill[];
     onApplySuggestion: (suggestion: ResumeSuggestion) => void;
     onDismissSuggestion: (id: string) => void;
-    onSkillsUpdated: (skills: CustomSkill[]) => void;
+    onSkillsUpdated: (change: (current: CustomSkill[]) => CustomSkill[]) => void;
 }
 
 export const ResumeDiscoverySidebar: React.FC<ResumeDiscoverySidebarProps> = ({
@@ -142,7 +143,7 @@ export const ResumeDiscoverySidebar: React.FC<ResumeDiscoverySidebarProps> = ({
                                             name: s,
                                             proficiency: 'learning'
                                         });
-                                        onSkillsUpdated([...skills, newSkill]);
+                                        onSkillsUpdated(current => withSkill(current, newSkill));
                                     } catch (err) {
                                         console.error('Failed to add keyword as a skill:', err);
                                         showError(`Failed to add ${s}. Please try again.`);

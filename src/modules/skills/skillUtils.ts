@@ -46,6 +46,10 @@ export const canonicalSkillKey = (name: string): string =>
 export const canonicalSkillName = (name: string): string =>
     SKILL_ALIASES.get(normalizeSkillLabel(name))?.name || name.trim();
 
+/** The list with this saved skill in it, in place of its earlier version. */
+export const withSkill = (skills: CustomSkill[], saved: CustomSkill): CustomSkill[] =>
+    [...skills.filter(skill => skill.id !== saved.id), saved];
+
 export const mergeSkillRecords = (skills: CustomSkill[]): CustomSkill[] => {
     const groups = new Map<string, CustomSkill[]>();
     skills.forEach(skill => {

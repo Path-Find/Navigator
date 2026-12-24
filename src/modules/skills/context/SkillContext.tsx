@@ -1,10 +1,11 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import type { CustomSkill } from '../../../types';
 import { TRACKING_EVENTS } from '../../../constants';
 import { Storage } from '../../../services/storageService';
 import { EventService } from '../../../services/eventService';
-import { canonicalSkillKey } from '../skillUtils';
+import { withSkill } from '../skillUtils';
 import { useToast } from '../../../contexts/ToastContext';
+import { useUser } from '../../../contexts/UserContext';
 
 interface SkillContextType {
     skills: CustomSkill[];
@@ -14,7 +15,8 @@ interface SkillContextType {
     // Actions
     setInterviewSkill: (skill: string | null) => void;
     handleInterviewComplete: (proficiency: CustomSkill['proficiency'], evidence: string, skillNameOverride?: string) => Promise<void>;
-    updateSkills: (skills: CustomSkill[]) => void;
+    /** Changes the list on screen, once the change is saved. */
+    updateSkills: (change: (current: CustomSkill[]) => CustomSkill[]) => void;
 }
 
 const SkillContext = createContext<SkillContextType | undefined>(undefined);
@@ -32,21 +34,39 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const [interviewSkill, setInterviewSkill] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const { showError } = useToast();
+    const { user } = useUser();
 
-    // Initial Load
-    useEffect(() => {
-        let mounted = true;
-        Storage.getSkills().then(loadedSkills => {
-            if (mounted) {
-                setSkills(loadedSkills);
-                setIsLoading(false);
-            }
-        }).catch(err => {
-            console.error("Failed to load skills:", err);
-            if (mounted) setIsLoading(false);
-        });
-        return () => { mounted = false; };
+    /** Counts changes to the list, so a read that began before one can't undo it. */
+    const changesRef = useRef(0);
+
+    const updateSkills = useCallback((change: (current: CustomSkill[]) => CustomSkill[]) => {
+        changesRef.current += 1;
+        setSkills(change);
     }, []);
+
+    // Loads again whenever someone else is signed in
+    const userId = user?.id;
+    useEffect(() => {
+        if (!userId) return;
+        let isCurrent = true;
+        const load = async () => {
+            let changes: number;
+            let loaded: CustomSkill[];
+            do {
+                changes = changesRef.current;
+                loaded = await Storage.getSkills();
+            } while (isCurrent && changes !== changesRef.current);
+            if (isCurrent) setSkills(loaded);
+        };
+        load()
+            .catch(err => console.error("Failed to load skills:", err))
+            .finally(() => { if (isCurrent) setIsLoading(false); });
+        return () => {
+            isCurrent = false;
+            setSkills([]);
+            setIsLoading(true);
+        };
+    }, [userId]);
 
     const handleInterviewComplete = useCallback(async (proficiency: CustomSkill['proficiency'], evidence: string, skillNameOverride?: string) => {
         const skillToUpdate = skillNameOverride || interviewSkill;
@@ -56,13 +76,7 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         try {
             const updatedSkill = await Storage.saveSkill({ name: skillToUpdate, proficiency, evidence });
             EventService.trackUsage(TRACKING_EVENTS.SKILLS);
-            setSkills(prev => {
-                // Storage may tidy the name ("Excel" becomes "Microsoft Excel").
-                const key = canonicalSkillKey(skillToUpdate);
-                return prev.some(s => canonicalSkillKey(s.name) === key)
-                    ? prev.map(s => canonicalSkillKey(s.name) === key ? updatedSkill : s)
-                    : [...prev, updatedSkill];
-            });
+            updateSkills(current => withSkill(current, updatedSkill));
 
             if (!skillNameOverride) {
                 setInterviewSkill(null);
@@ -71,12 +85,7 @@ export const SkillProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             console.error("Failed to save skill:", err);
             showError("Failed to save skill. Please try again.");
         }
-    }, [interviewSkill, showError]);
-
-    const updateSkills = useCallback((newSkills: CustomSkill[]) => {
-        setSkills(newSkills);
-        // Storage sync if needed? Usually we save individual updates.
-    }, []);
+    }, [interviewSkill, showError, updateSkills]);
 
     return (
         <SkillContext.Provider value={{

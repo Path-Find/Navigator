@@ -19,7 +19,7 @@ import { useNavigate } from 'react-router';
 import { useSkillContext } from '../../modules/skills/context/SkillContext';
 import { useResumeContext } from '../../modules/resume/context/ResumeContext';
 import { useJobContext } from '../../modules/job/context/JobContext';
-import { canonicalSkillKey, canonicalSkillName, mergeSkillRecords } from '../../modules/skills/skillUtils';
+import { canonicalSkillKey, canonicalSkillName, mergeSkillRecords, withSkill } from '../../modules/skills/skillUtils';
 
 export const SkillsView: React.FC = () => {
     const navigate = useNavigate();
@@ -62,7 +62,7 @@ export const SkillsView: React.FC = () => {
                 name: canonicalSkillName(newSkillName),
                 proficiency: 'learning'
             });
-            onSkillsUpdated([...skills, newSkill]);
+            onSkillsUpdated(current => withSkill(current, newSkill));
             setIsAdding(false);
         } catch (err) {
             console.error("Add Skill Failed", err);
@@ -79,7 +79,7 @@ export const SkillsView: React.FC = () => {
             showError(`Failed to remove ${name}. Please try again.`);
             return;
         }
-        onSkillsUpdated(skills.filter(s => !matchingNames.includes(s.name)));
+        onSkillsUpdated(current => current.filter(s => !matchingNames.includes(s.name)));
         showSuccess(`Removed ${name}`);
     };
 
@@ -127,7 +127,7 @@ export const SkillsView: React.FC = () => {
                 proficiency: 'learning',
                 description
             });
-            onSkillsUpdated([...skills, newSkill]);
+            onSkillsUpdated(current => withSkill(current, newSkill));
         } catch (err) {
             console.error("Add Suggested Skill Failed", err);
             showError(`Failed to add ${name}. Please try again.`);
