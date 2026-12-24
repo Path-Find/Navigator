@@ -38,6 +38,7 @@ import { getBestResume, getTailoredBlocks } from '../src/modules/job/utils/jobUt
 import { canonicalSkillKey, canonicalSkillName } from '../src/modules/skills/skillUtils';
 import { getCourseCompletionStatus, type Course, type Semester } from '../src/modules/grad/types';
 import { newestFirst } from '../src/modules/grad/utils/gpaUtils';
+import { comparable, termKey } from '../src/modules/grad/utils/termKey';
 import { isCurrentEntry } from '../src/modules/resume/utils/currentEntry';
 import type { CustomSkill, DistilledJob, ExperienceBlock, FormAnswer, JobAnalysis, JobQuestion, ResumeProfile, SavedJob, Transcript } from '../src/types';
 import { pdfFileName, refuseExisting, resolveOutputFolder, writePdf } from './pdfFiles';
@@ -201,13 +202,6 @@ const courseTerm = z.object({
 });
 type CourseTerm = z.infer<typeof courseTerm>;
 interface TranscriptDetails { university?: string; program?: string; credentialType?: string; cgpa?: number }
-
-const comparable = (value: unknown): string => String(value ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-/** Matches "Fall", "fall term" and "Fall 2024" for the same year. */
-const termKey = (term: unknown, year: unknown): string => {
-    const name = comparable(String(term ?? '').replace(/\d{4}|\b(term|semester|session)\b/gi, '')).replace('autumn', 'fall');
-    return `${name === 'fw' ? 'fallwinter' : name} ${Number(year)}`;
-};
 
 /** Adds or updates courses by term and code. Everything not mentioned is kept as it was. */
 const mergeCourses = (saved: Semester[], incoming: CourseTerm[]): { semesters: Semester[]; added: number; updated: number } => {

@@ -165,7 +165,8 @@ export const Storage = {
 
         // 6. Sync Transcripts
         if (!transcriptError && localTranscript && !cloudTranscript) {
-            syncTasks.push(this.saveTranscript(localTranscript));
+            // Passed as unchanged, so it can't overwrite a copy saved meanwhile.
+            syncTasks.push(this.saveTranscript(localTranscript, localTranscript));
         }
 
         const results = await Promise.allSettled(syncTasks);

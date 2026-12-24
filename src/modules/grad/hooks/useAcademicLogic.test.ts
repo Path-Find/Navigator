@@ -3,6 +3,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { useAcademicLogic } from './useAcademicLogic';
 import type { Transcript } from '../types';
+import { Storage } from '../../../services/storageService';
 
 vi.mock('../../../contexts/ToastContext', () => ({
     useToast: () => ({
@@ -144,5 +145,67 @@ describe('useAcademicLogic', () => {
         expect(result.current.programRequirements).toEqual({ probability: 'High' });
         act(() => { result.current.handleVerificationSave(JSON.parse(JSON.stringify(mockTranscript))); });
         expect(result.current.programRequirements).toBeNull();
+    });
+
+    const twoCourses = (): Transcript => JSON.parse(JSON.stringify(mockTranscript));
+    const codes = (transcript: Transcript | null) => transcript?.semesters[0].courses.map(course => course.code);
+    /** A save that finishes when told to, with what the database ended up with. */
+    const slowSave = () => {
+        const waiting: ((saved: Transcript) => void)[] = [];
+        const save = vi.spyOn(Storage, 'saveTranscript').mockImplementation(() => new Promise<Transcript>(done => { waiting.push(done); }));
+        // Oldest save first.
+        return { save, finish: (saved: Transcript) => act(async () => waiting.shift()!(saved)) };
+    };
+    const withOutsideCourse = (): Transcript => {
+        const saved = twoCourses();
+        saved.semesters[0].courses.unshift({ code: 'PLAN300', title: 'Added elsewhere', grade: '', credits: 0.5 });
+        return saved;
+    };
+
+    it('builds quick edits on each other, then shows what was stored', async () => {
+        vi.spyOn(Storage, 'getTranscript').mockResolvedValue(twoCourses());
+        const { result } = renderHook(() => useAcademicLogic());
+        await waitFor(() => expect(result.current.transcript).not.toBeNull());
+        const { save, finish } = slowSave();
+
+        act(() => {
+            result.current.addCourse(0);
+            result.current.addCourse(0);
+        });
+
+        expect(codes(result.current.transcript)).toEqual(['CS101', 'MATH101', 'NEW 100', 'NEW 100']);
+        // Each save is told what it changed from.
+        expect(save.mock.calls[1][1]).toBe(save.mock.calls[0][0]);
+        const storedCopy = withOutsideCourse();
+        storedCopy.semesters[0].courses.push(...save.mock.calls[1][0]!.semesters[0].courses.slice(2));
+        await finish(withOutsideCourse());
+        // The second save is still going, so the first result isn't shown.
+        expect(codes(result.current.transcript)).toEqual(['CS101', 'MATH101', 'NEW 100', 'NEW 100']);
+        await finish(storedCopy);
+        expect(codes(result.current.transcript)).toEqual(['PLAN300', 'CS101', 'MATH101', 'NEW 100', 'NEW 100']);
+        vi.restoreAllMocks();
+    });
+
+    it('keeps the open course in place until it is closed, when a save brings in changes', async () => {
+        vi.spyOn(Storage, 'getTranscript').mockResolvedValue(twoCourses());
+        const { result } = renderHook(() => useAcademicLogic());
+        await waitFor(() => expect(result.current.transcript).not.toBeNull());
+        const { finish } = slowSave();
+
+        act(() => { result.current.addCourse(0); });
+        act(() => { result.current.setEditingCourse({ semIndex: 0, courseIndex: 1, course: twoCourses().semesters[0].courses[1] }); });
+        await finish(withOutsideCourse());
+        expect(codes(result.current.transcript)).toEqual(['CS101', 'MATH101', 'NEW 100']);
+        act(() => { result.current.setEditingCourse(null); });
+        expect(codes(result.current.transcript)).toEqual(['PLAN300', 'CS101', 'MATH101']);
+        vi.restoreAllMocks();
+    });
+
+    it('saves an uploaded transcript as a replacement', () => {
+        const save = vi.spyOn(Storage, 'saveTranscript').mockResolvedValue(twoCourses());
+        const { result } = renderHook(() => useAcademicLogic());
+        act(() => { result.current.handleVerificationSave(twoCourses()); });
+        expect(save.mock.calls[0][1]).toBeUndefined();
+        vi.restoreAllMocks();
     });
 });

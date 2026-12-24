@@ -6,8 +6,10 @@ const cache = vi.hoisted(() => ({ skills: null as unknown }));
 vi.mock('./storage/storageCore', () => ({
     getUserId: async () => 'user',
     Vault: {
-        getSecure: async (key: string) => key === 'navigator_user_skills' && cache.skills
-            ? cache.skills : [{ id: '1', name: 'SQL', title: 'Old copy', dateAdded: 1 }],
+        getSecure: async (key: string) => {
+            if (key === 'NAVIGATOR_TRANSCRIPT_CACHE') return null;
+            return key === 'navigator_user_skills' && cache.skills ? cache.skills : [{ id: '1', name: 'SQL', title: 'Old copy', dateAdded: 1 }];
+        },
         modifySecure: async (_key: string, change: (current: unknown) => unknown) => { cache.skills = change(cache.skills); },
     },
 }));

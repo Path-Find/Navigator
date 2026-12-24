@@ -27,6 +27,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Transcript edits reach your other devices**: a change made on one now shows on the others, and saving from an older tab or after being offline no longer wipes out newer courses or grades.
 - **Stopped losing parts of job postings**: any line mentioning email, LinkedIn or a word like "geological" was thrown away before scoring, along with long paragraphs that had a link.
 - **Stopped mistaking an employer's own AI policy for a ban**: "we do not use AI to screen applicants" was read as a rule against AI-written applications.
 - **Kept preferred qualifications optional**: some were counted a second time as required.

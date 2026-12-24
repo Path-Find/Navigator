@@ -1,5 +1,5 @@
 import { getUserFriendlyError } from '../../../utils/errorMessages';
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import { Storage } from '../../../services/storageService';
 import { getCourseCompletionStatus, type Transcript, type Course, type AdmissionEligibility } from '../types';
@@ -13,7 +13,7 @@ export const useAcademicLogic = () => {
 
     const [tempTranscript, setTempTranscript] = useState<Transcript | null>(null);
     const [showVerification, setShowVerification] = useState(false);
-    const [editingCourse, setEditingCourse] = useState<{
+    const [editingCourse, setEditingCourseState] = useState<{
         semIndex: number;
         courseIndex: number;
         course: Course
@@ -25,21 +25,60 @@ export const useAcademicLogic = () => {
     const [parseError, setParseError] = useState<string | null>(null);
     const { showError } = useToast();
 
-    // Initial load from Storage (Local + Cloud Sync)
-    useEffect(() => {
-        Storage.getTranscript().then(setTranscriptState).catch(err => console.error('Failed to load transcript:', err));
-    }, []);
+    // The latest transcript, so quick edits build on each other before the screen redraws.
+    const latest = useRef<Transcript | null>(null);
+    const unfinished = useRef(0);
+    const stored = useRef<Transcript | null>(null);
+    const editing = useRef(false);
 
-    const setTranscript = useCallback(async (newTranscript: Transcript | null) => {
-        setTranscriptState(newTranscript);
+    const show = useCallback((next: Transcript | null) => {
+        const previous = latest.current;
+        latest.current = next;
+        setTranscriptState(next);
         // Requirements belong to one program, so a different one starts over.
-        if (newTranscript?.program !== transcript?.program || newTranscript?.university !== transcript?.university) {
+        if (next?.program !== previous?.program || next?.university !== previous?.university) {
             setProgramRequirements(null);
         }
-        if (newTranscript) {
-            await Storage.saveTranscript(newTranscript).catch(err => console.error('Failed to sync transcript:', err));
+    }, [setProgramRequirements]);
+
+    // The saved copy can hold changes made elsewhere. It waits while a save is still going, and while
+    // a course is open, because the open course is found by its position.
+    const showStored = useCallback(() => {
+        if (unfinished.current > 0 || editing.current || !stored.current) return;
+        const next = stored.current;
+        stored.current = null;
+        show(next);
+    }, [show]);
+
+    const setEditingCourse = useCallback((course: Parameters<typeof setEditingCourseState>[0]) => {
+        editing.current = course !== null;
+        setEditingCourseState(course);
+        showStored();
+    }, [showStored]);
+
+    // Initial load from Storage (Local + Cloud Sync)
+    useEffect(() => {
+        Storage.getTranscript()
+            // An upload made while this was loading is the newer one.
+            .then(loaded => { if (!latest.current) { latest.current = loaded; setTranscriptState(loaded); } })
+            .catch(err => console.error('Failed to load transcript:', err));
+    }, []);
+
+    const setTranscript = useCallback(async (newTranscript: Transcript | null, { replace = false } = {}) => {
+        const previous = latest.current;
+        stored.current = null;
+        show(newTranscript);
+        if (!newTranscript) return;
+        unfinished.current += 1;
+        try {
+            stored.current = await Storage.saveTranscript(newTranscript, replace ? undefined : previous ?? undefined);
+        } catch (err) {
+            console.error('Failed to sync transcript:', err);
+        } finally {
+            unfinished.current -= 1;
+            showStored();
         }
-    }, [transcript, setProgramRequirements]);
+    }, [show, showStored]);
 
 
     const handleFileUpload = useCallback(async (files: File[]) => {
@@ -116,13 +155,14 @@ export const useAcademicLogic = () => {
             return;
         }
 
-        setTranscript(cleaned);
+        setTranscript(cleaned, { replace: true });
 
         setTempTranscript(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [setTranscript]);
 
     const handleCourseUpdate = useCallback((updated: Course, targetSemIndex?: number) => {
+        const transcript = latest.current;
         if (!transcript || !editingCourse) return;
 
         const { semIndex: sourceSemIndex, courseIndex } = editingCourse;
@@ -150,9 +190,10 @@ export const useAcademicLogic = () => {
 
         setTranscript({ ...transcript, semesters: newSemesters });
         setEditingCourse(null);
-    }, [transcript, editingCourse, setTranscript]);
+    }, [editingCourse, setEditingCourse, setTranscript]);
 
     const handleCourseDelete = useCallback(() => {
+        const transcript = latest.current;
         if (!transcript || !editingCourse) return;
 
         const newSemesters = transcript.semesters.map((sem, idx) => {
@@ -164,7 +205,7 @@ export const useAcademicLogic = () => {
 
         setTranscript({ ...transcript, semesters: newSemesters });
         setEditingCourse(null);
-    }, [transcript, editingCourse, setTranscript]);
+    }, [editingCourse, setEditingCourse, setTranscript]);
 
     const fetchRequirements = useCallback(async () => {
         if (!transcript || !transcript.program || !transcript.university) return;
@@ -188,6 +229,7 @@ export const useAcademicLogic = () => {
     }, [transcript, setProgramRequirements, setTargetCredits, showError]);
 
     const addSemester = useCallback(() => {
+        const transcript = latest.current;
         if (!transcript) return;
         const newSemesters = [...transcript.semesters];
 
@@ -215,18 +257,20 @@ export const useAcademicLogic = () => {
         });
 
         setTranscript({ ...transcript, semesters: newSemesters });
-    }, [transcript, setTranscript]);
+    }, [setTranscript]);
 
     const deleteSemester = useCallback((semIndex: number) => {
+        const transcript = latest.current;
         if (!transcript) return;
         if (!confirm('Are you sure you want to delete this semester and all its courses?')) return;
 
         const newSemesters = [...transcript.semesters];
         newSemesters.splice(semIndex, 1);
         setTranscript({ ...transcript, semesters: newSemesters });
-    }, [transcript, setTranscript]);
+    }, [setTranscript]);
 
     const addCourse = useCallback((semIndex: number) => {
+        const transcript = latest.current;
         if (!transcript) return;
 
         const newCourse: Course = {
@@ -238,7 +282,7 @@ export const useAcademicLogic = () => {
         const newSemesters = transcript.semesters.map((sem, i) => i === semIndex ? { ...sem, courses: [...sem.courses, newCourse] } : sem);
 
         setTranscript({ ...transcript, semesters: newSemesters });
-    }, [transcript, setTranscript]);
+    }, [setTranscript]);
 
     const totalCredits = useMemo(() => transcript
         ? transcript.semesters.reduce((acc, s) => acc + s.courses.reduce((cAcc, c) => {
