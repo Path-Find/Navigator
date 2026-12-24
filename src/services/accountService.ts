@@ -1,5 +1,6 @@
 import { authClient, getAccessToken } from '../lib/auth-client';
 import { Vault } from './storage/storageCore';
+import { startSigningOut } from './storage/browserData';
 import { withTimeout } from '../utils/promiseUtils';
 
 // The app's own browser keys. `jobfit_*` is left out: it holds encryption seeds and API keys.
@@ -69,6 +70,7 @@ export async function exportMyData(): Promise<void> {
 
 export async function deleteMyAccount(): Promise<void> {
     await request('/api/account', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) });
+    startSigningOut();
     // The auth server may refuse: the account it would sign out no longer exists.
     await withTimeout(authClient.signOut(), 5000).catch(() => {});
     // Last, so nothing still running can write data back.

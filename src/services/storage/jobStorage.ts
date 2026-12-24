@@ -212,18 +212,11 @@ const queuePush = (userId: string, job: LocalJob) => {
 
 export const JobStorage = {
     async getJobs(): Promise<SavedJob[]> {
-        const localResult = await Vault.getSecure<SavedJob[]>(STORAGE_KEYS.JOBS_HISTORY);
-        
-        // If undefined, decryption failed. We must NOT merge or overwrite because we'd lose the local history.
-        if (localResult === undefined) {
-             console.error("[JobStorage] Failed to decrypt local history. Aborting cloud sync to prevent data loss.");
-             return [];
-        }
-
-        const localJobs: SavedJob[] = localResult || [];
+        const userId = await getUserId();
+        // Empty when this browser's copy can't be read. The database has the jobs, and replaces it below.
+        const localJobs = await readLocal();
         let jobs = localJobs;
 
-        const userId = await getUserId();
         if (userId) {
             try {
                 // Between writes, so an edit is either in what this reads or still waiting.

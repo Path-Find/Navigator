@@ -7,17 +7,10 @@ import { canonicalSkillName } from '../../modules/skills/skillUtils';
 
 export const SkillStorage = {
     async getSkills(): Promise<CustomSkill[]> {
-        const localResult = await Vault.getSecure<CustomSkill[]>(STORAGE_KEYS.SKILLS);
-        
-        // If undefined, it means decryption failed. DO NOT overwrite with empty array.
-        if (localResult === undefined) {
-             console.error("[SkillStorage] Failed to decrypt local skills. Aborting cloud sync to prevent data loss.");
-             return [];
-        }
-
-        let skills: CustomSkill[] = localResult || [];
-
         const userId = await getUserId();
+        // Undefined when this browser's copy can't be read. The database has the skills, and replaces it below.
+        let skills: CustomSkill[] = await Vault.getSecure<CustomSkill[]>(STORAGE_KEYS.SKILLS) || [];
+
         if (userId) {
             try {
                 const { data, error } = await withTimeout(

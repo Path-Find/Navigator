@@ -205,3 +205,35 @@ it('does not bring a deleted job back when its analysis finishes', async () => {
     await reopen();
     expect((await JobStorage.getJobs()).map(j => j.id)).toEqual(['2']);
 });
+
+it("loads jobs from the database when this browser's copy can't be read, and can read it from then on", async () => {
+    await JobStorage.getJobs();
+    localStorage.removeItem('jobfit_vault_seed');
+    await reopen();
+    expect(await JobStorage.getJobs()).toHaveLength(2);
+    db.user = undefined;
+    await reopen();
+    expect(await JobStorage.getJobs()).toHaveLength(2);
+});
+
+it("leaves a copy it can't read alone until the database has answered", async () => {
+    await JobStorage.getJobs();
+    localStorage.setItem('jobfit_vault_seed', 'other');
+    const stored = localStorage.getItem('navigator_jobs_history');
+    await reopen();
+    db.fail = offline;
+    expect(await JobStorage.getJobs()).toEqual([]);
+    expect(localStorage.getItem('navigator_jobs_history')).toBe(stored);
+});
+
+it('stays readable after another tab signs out and in again', async () => {
+    const [job] = await JobStorage.getJobs();
+    localStorage.removeItem('jobfit_vault_seed');
+    localStorage.removeItem('navigator_jobs_history');
+    db.fail = offline;
+    await JobStorage.updateJob({ ...job, status: 'applied' });
+    await settle();
+    db.user = undefined;
+    await reopen();
+    expect(await JobStorage.getJobs()).toMatchObject([{ id: job.id, status: 'applied' }]);
+});

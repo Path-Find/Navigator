@@ -2,6 +2,7 @@ import { authClient } from '../../lib/auth-client';
 import { encryptionService } from '../encryptionService';
 import { Logger } from '../../utils/logger';
 import { OperationQueue } from '../../utils/promiseUtils';
+import { isSomeoneElses } from './browserData';
 
 // Helper: Get User ID if logged in — cached for 30s to avoid repeated session reads
 let cachedUserIdPromise: Promise<string | undefined> | null = null;
@@ -12,7 +13,10 @@ const vaultQueue = new OperationQueue();
 export const getUserId = async (): Promise<string | undefined> => {
     if (!cachedUserIdPromise) {
         cachedUserIdPromise = authClient.getSession()
-            .then(({ data: { session } }) => session?.user?.id)
+            .then(({ data: { session } }) => {
+                const userId = session?.user?.id;
+                return userId && isSomeoneElses(userId) ? undefined : userId;
+            })
             .catch(() => undefined);
         setTimeout(() => { cachedUserIdPromise = null; }, 5_000);
     }
@@ -85,12 +89,19 @@ async function migrateVaultData(): Promise<void> {
 export const Vault = {
     initialized: false,
     initPromise: null as Promise<void> | null,
+    seed: null as string | null,
 
     async ensureInit() {
+        // Signing out in another tab replaces the seed. Data saved with the old one couldn't be read again.
+        const seed = getVaultSeed();
+        if (this.seed !== seed) {
+            this.seed = seed;
+            this.initialized = false;
+            this.initPromise = null;
+        }
         if (this.initialized) return;
         if (!this.initPromise) {
             this.initPromise = (async () => {
-                const seed = getVaultSeed();
                 await encryptionService.init(seed);
                 if (encryptionService.needsMigration()) {
                     await migrateVaultData();

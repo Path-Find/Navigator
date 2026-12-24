@@ -6,6 +6,7 @@ import App from './App';
 import { UserProvider } from './contexts/UserContext';
 import { UserPreferencesProvider } from './contexts/UserPreferencesContext';
 import { ToastProvider } from './contexts/ToastContext';
+import { finishSigningOut } from './services/storage/browserData';
 
 import { ErrorBoundary } from './components/ErrorBoundary';
 
@@ -62,6 +63,9 @@ function EnvErrorPage({ errors }: { errors: string[] }) {
 }
 
 import { BrowserRouter } from 'react-router';
+
+// Before anything reads this browser's data.
+finishSigningOut();
 
 const root = ReactDOM.createRoot(rootElement);
 

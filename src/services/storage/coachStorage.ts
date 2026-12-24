@@ -14,14 +14,9 @@ const afterLastGoalSave = <T>(save: () => Promise<T>): Promise<T> => {
 
 export const CoachStorage = {
     async getRoleModels(): Promise<RoleModelProfile[]> {
-        const localResult = await Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS);
-        if (localResult === undefined) {
-             console.error("[CoachStorage] Failed to decrypt role models. Skipping sync.");
-             return [];
-        }
-
-        let roleModels: RoleModelProfile[] = localResult || [];
         const userId = await getUserId();
+        // Undefined when this browser's copy can't be read. The database has them, and replaces it below.
+        let roleModels: RoleModelProfile[] = await Vault.getSecure<RoleModelProfile[]>(STORAGE_KEYS.ROLE_MODELS) || [];
         if (userId) {
             try {
                 const { data, error } = await withTimeout(
@@ -122,14 +117,9 @@ export const CoachStorage = {
     },
 
     async getTargetJobs(): Promise<TargetJob[]> {
-        const localResult = await Vault.getSecure<TargetJob[]>(STORAGE_KEYS.TARGET_JOBS);
-        if (localResult === undefined) {
-             console.error("[CoachStorage] Failed to decrypt target jobs. Skipping sync.");
-             return [];
-        }
-
-        let targetJobs: TargetJob[] = localResult || [];
         const userId = await getUserId();
+        // Undefined when this browser's copy can't be read. The database has them, and replaces it below.
+        let targetJobs: TargetJob[] = await Vault.getSecure<TargetJob[]>(STORAGE_KEYS.TARGET_JOBS) || [];
         if (userId) {
             try {
                 const { data, error } = await withTimeout(

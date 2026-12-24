@@ -4,6 +4,8 @@ import { X } from 'lucide-react';
 import { getUserFriendlyError } from '../utils/errorMessages';
 import { ROUTES } from '../constants';
 import { useUser } from '../contexts/UserContext';
+import { isSomeoneElses } from '../services/storage/browserData';
+import { invalidateUserIdCache } from '../services/storage/storageCore';
 import type { FeatureDefinition } from '../featureRegistry';
 
 // Extracted components
@@ -106,8 +108,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, featureCo
                 if (error) throw error;
                 setSuccessMessage("Account created! Please check your email to confirm.");
             } else {
-                const { error } = await authClient.signInWithPassword({ email, password });
+                const { data, error } = await authClient.signInWithPassword({ email, password });
                 if (error) throw error;
+                if (data.user && isSomeoneElses(data.user.id)) return;
+                invalidateUserIdCache();
                 await import('../services/storageService').then(m => m.Storage.syncLocalToCloud());
                 // signInWithPassword() doesn't broadcast to onAuthStateChange in this
                 // tab (see comment above) — refresh UserContext's user state directly

@@ -114,15 +114,11 @@ const sync = async (userId: string): Promise<Transcript | null> => {
 
 export const TranscriptStorage = {
     async getTranscript(): Promise<Transcript | null> {
-        const local = await readCache();
-
-        if (local === undefined) {
-             console.error("[TranscriptStorage] Failed to decrypt transcript.");
-             return null;
-        }
-
         const userId = await getUserId();
-        if (!userId) return local && withoutBase(local);
+        if (!userId) {
+            const local = await readCache();
+            return local ? withoutBase(local) : null;
+        }
 
         return cloudQueue.enqueue(() => sync(userId)).catch(async err => {
             console.error('[TranscriptStorage] Sync failed:', err);

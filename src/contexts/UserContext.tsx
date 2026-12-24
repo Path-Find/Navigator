@@ -1,13 +1,15 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { authClient, getAccessToken } from '../lib/auth-client';
-import { Storage } from '../services/storageService';
+import { cancelSigningOut, clearBrowserData, isSomeoneElses, startSigningOut } from '../services/storage/browserData';
 import { getDeviceFingerprint } from '../utils/fingerprint';
 import { STORAGE_KEYS } from '../constants';
 import { LocalStorage } from '../utils/localStorage';
 import { invalidateUserIdCache } from '../services/storage/storageCore';
 import { useUserPreferences, type UserPreferencesContextType } from './UserPreferencesContext';
 import { useToast } from './ToastContext';
+import { ERROR_MESSAGES } from '../utils/errorMessages';
+import { withTimeout } from '../utils/promiseUtils';
 
 import type { UserTier } from '../types';
 
@@ -95,9 +97,12 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [isEmailVerified, setIsEmailVerified] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
 
+    const isSigningOut = useRef(false);
+
     const userTier = simulatedTier ?? actualTier;
 
     const processUser = async (currentUser: User | null) => {
+        if (currentUser && currentUser.id !== getTestUser()?.id && isSomeoneElses(currentUser.id)) return;
         setUser(currentUser);
         setIsEmailVerified(!!currentUser?.email_confirmed_at);
 
@@ -191,14 +196,22 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, []);
 
     const signOut = async () => {
-        await Storage.clearAllData();
-        const { error } = await authClient.signOut({ scope: 'local' });
-        if (error && !error.message?.includes('Auth session missing')) {
-            console.error('Sign out failed:', error);
-            showError('Sign out failed. Please try again.');
-            return;
+        if (isSigningOut.current) return;
+        isSigningOut.current = true;
+        try {
+            startSigningOut();
+            const error = await withTimeout(authClient.signOut({ scope: 'local' })).then(result => result.error, (err: Error) => err);
+            if (error && !error.message?.includes('Auth session missing')) {
+                console.error('Sign out failed:', error);
+                cancelSigningOut();
+                showError(ERROR_MESSAGES.SIGN_OUT_FAILED);
+                return;
+            }
+            clearBrowserData();
+            window.location.href = '/';
+        } finally {
+            isSigningOut.current = false;
         }
-        window.location.href = '/';
     };
 
     const updateProfile = async (updates: Partial<{ first_name: string; last_name: string; full_name: string; device_id: string; journey: string; last_archetype_update: number; accepted_tos_version: number; next_gen_enabled: boolean; cover_letter_preferences: string | null }>) => {

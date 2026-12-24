@@ -9,7 +9,6 @@ import { CoachStorage } from './storage/coachStorage';
 import { TranscriptStorage } from './storage/transcriptStorage';
 import { STORAGE_KEYS } from '../constants';
 
-import { LocalStorage } from '../utils/localStorage';
 import type { SavedJob, CustomSkill, RoleModelProfile, TargetJob } from '../types';
 import type { Transcript } from '../modules/grad/types';
 
@@ -179,27 +178,6 @@ export const Storage = {
 
     async signOut() {
         await authClient.signOut();
-    },
-
-    async clearAllData() {
-        // Wipe localStorage only. This runs on every sign-out, which users do
-        // routinely and expect to be harmless — it must never delete persisted
-        // cloud data (previously deleted the user's cloud resume here, silently
-        // destroying real resume content on a normal sign-out).
-        const userKeys = [
-            STORAGE_KEYS.RESUMES,
-            STORAGE_KEYS.JOBS_HISTORY,
-            STORAGE_KEYS.SKILLS,
-            STORAGE_KEYS.ROLE_MODELS,
-            STORAGE_KEYS.TARGET_JOBS,
-            STORAGE_KEYS.TRANSCRIPT_CACHE,
-            'NAVIGATOR_PROGRAM_REQUIREMENTS',
-            'NAVIGATOR_TARGET_CREDITS',
-            'jobfit_vault_seed',
-            'navigator_test_user',
-            'navigator_user_tier'
-        ];
-        userKeys.forEach(key => LocalStorage.remove(key));
     },
 
     // Legacy support for feedback and optimization logging if needed

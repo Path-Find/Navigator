@@ -32,6 +32,7 @@ export const ERROR_MESSAGES = {
   AUTH_WEAK_PASSWORD: "Password should be at least 6 characters.",
   AUTH_EMAIL_UNVERIFIED: "Please verify your email address first.",
   SESSION_UNCONFIRMED: "We couldn't confirm you're signed in, so that didn't go through. Check your connection or sign in again in another tab, then retry.",
+  SIGN_OUT_FAILED: "You're still signed in, because signing out didn't go through. Check your connection and try again.",
   AUTH_INVALID_INVITE: "Invalid or expired invite code. If you're having trouble, please contact support.",
 
   // Generic errors
