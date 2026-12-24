@@ -161,7 +161,7 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                             handleSelectVariant={handleSelectVariant}
                             handleRejectVariants={handleRejectVariants}
                         />
-                    ) : shownLetter ? (
+                    ) : shownLetter || (isAiBanned && acknowledgedAiBan) ? (
                         <div
                             className="flex-1 text-neutral-800 dark:text-neutral-200 leading-relaxed text-sm whitespace-pre-wrap selection:bg-neutral-100 dark:selection:bg-neutral-500/30 outline-none transition-colors border-none p-2 min-h-[500px]"
                             contentEditable
@@ -174,7 +174,7 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                         >
                             {shownLetter}
                         </div>
-                    ) : isAiBanned && !acknowledgedAiBan ? (
+                    ) : isAiBanned ? (
                         <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6 py-20 animate-in fade-in duration-700">
                             <div className="w-24 h-24 bg-amber-50 dark:bg-amber-950/40 rounded-full flex items-center justify-center">
                                 <ShieldAlert className="w-10 h-10 text-amber-500" />
@@ -192,7 +192,7 @@ export const CoverLetterEditor: React.FC<CoverLetterEditorProps> = (props) => {
                                 <Button
                                     variant="accent"
                                     size="lg"
-                                    onClick={() => { setAcknowledgedAiBan(true); handleGenerateCoverLetter(); }}
+                                    onClick={() => handleGenerateCoverLetter()}
                                     className="px-8 bg-amber-500 hover:bg-amber-600 border-amber-500 hover:border-amber-600"
                                     icon={<Sparkles className="w-4 h-4" />}
                                 >
