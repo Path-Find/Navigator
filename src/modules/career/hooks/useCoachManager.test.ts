@@ -33,16 +33,15 @@ it("still shows goals when the transcript couldn't be loaded, and says so", asyn
     expect(toast.showError).toHaveBeenCalledWith(ERROR_MESSAGES.TRANSCRIPT_NOT_LOADED);
 });
 
-it("doesn't analyze a goal as if there were no courses or skills when those can't be loaded", async () => {
+it("reads skills and courses again before analyzing a goal, and goes ahead without them if that fails", async () => {
     storage.getTranscript.mockRejectedValue(new Error('offline'));
     storage.getSkills.mockRejectedValue(new Error('offline'));
     const result = await open();
     const run = () => act(() => result.current.handleRunGapAnalysis('goal', { resumes: [], skills: [] }));
     await run();
-    storage.getSkills.mockResolvedValue([]);
+    expect(analyzeGap).toHaveBeenLastCalledWith([], [], [], null);
+    storage.getSkills.mockResolvedValue([{ name: 'SQL' }]);
+    storage.getTranscript.mockResolvedValue({ semesters: [] });
     await run();
-    expect(analyzeGap).not.toHaveBeenCalled();
-    storage.getTranscript.mockResolvedValue(null);
-    await run();
-    expect(analyzeGap).toHaveBeenCalledWith([], [], [], null);
+    expect(analyzeGap).toHaveBeenLastCalledWith([], [], [{ name: 'SQL' }], { semesters: [] });
 });

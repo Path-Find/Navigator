@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { AppState, RoleModelProfile, TargetJob, Transcript, GapAnalysisResult } from '../../../types';
 import { Storage } from '../../../services/storageService';
 import { parseRoleModel, analyzeGap, analyzeRoleModelGap, generateRoadmap } from '../../../services/geminiService';
+import { loadTranscriptForScoring } from '../../job/utils/scoringTranscript';
 import { ScraperService } from '../../../services/scraperService';
 import { ERROR_MESSAGES, saveErrorMessage } from '../../../utils/errorMessages';
 import { useToast } from '../../../contexts/ToastContext';
@@ -105,8 +106,8 @@ export const useCoachManager = () => {
         if (showInfo) showInfo("AI Coach is analyzing your skill gap in the background...");
 
         try {
-            // Empty can also mean it didn't load, and that must not count as having none.
-            const currentSkills = skills.length > 0 ? skills : await Storage.getSkills(true);
+            // Empty can also mean it didn't load, so this tries once more, then goes ahead without.
+            const currentSkills = skills.length > 0 ? skills : await Storage.getSkills(true).catch(() => skills);
             const analysisPromise = (targetJob.type === 'role_model' && targetJob.roleModelId)
                 ? (() => {
                     const rm = roleModels.find(r => r.id === targetJob.roleModelId);
@@ -114,7 +115,7 @@ export const useCoachManager = () => {
                         ? analyzeRoleModelGap(rm, resumes, currentSkills)
                         : Promise.reject(new Error("Role Model not found"));
                 })()
-                : analyzeGap(roleModels, resumes, currentSkills, transcript ?? await Storage.getTranscript());
+                : analyzeGap(roleModels, resumes, currentSkills, transcript ?? await loadTranscriptForScoring());
 
             const analysis: GapAnalysisResult = await analysisPromise;
 

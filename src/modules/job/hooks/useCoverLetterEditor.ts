@@ -18,6 +18,7 @@ import { RdStyleService } from '../../../services/ai/rd/styleService';
 import { createCandidateEducationContext, formatCandidateProfileContext, formatJourneyContext, formatVerifiedSkills } from '../../../services/candidateProfileContext';
 import { useUser } from '../../../contexts/UserContext';
 import { useSkillContext } from '../../skills/context/SkillContext';
+import { loadTranscriptForScoring } from '../utils/scoringTranscript';
 import { hasResumeEvidence } from '../../../services/ai/jobContext';
 import { focusResume, getFitNote, stringifyFocusedResume } from '../../../services/ai/coverLetterContext';
 import { finalizeCoverLetterOutput, getHardEligibilityRequirements } from '../../../services/ai/jobAiService';
@@ -171,7 +172,7 @@ export const useCoverLetterEditor = ({
             setLetterBeforeEdit(null);
             // Build the smallest job context needed for writing. The parser already
             // extracted the job signal, so do not resend the raw posting by default.
-            const transcript = await Storage.getTranscript();
+            const transcript = await loadTranscriptForScoring();
             const liveAcademicEvidence = transcript && analysis.distilledJob
                 ? buildJobCandidateContext([bestResume], skills, transcript, analysis.distilledJob).academicEvidence
                 : analysis.selectedAcademicEvidence || [];

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { analyzeAndFollowUp, generateGeneralBehavioralQuestions } from '../../../services/geminiService';
+import { analyzeAndFollowUp, generateGeneralBehavioralQuestions, generateTailoredInterviewQuestions } from '../../../services/geminiService';
+import { Storage } from '../../../services/storageService';
 import type { SavedJob } from '../types';
 import { toSafeJob } from '../../../services/storage/safeRecords';
 import { getInterviewJobContext, getInterviewResumes, useInterview } from './useInterview';
@@ -81,4 +82,15 @@ it('lets you answer again when the feedback fails', async () => {
     await act(async () => { ok = await result.current.submitResponse('q', 'Because'); });
     expect(ok).toBe(false);
     expect(result.current.responses).toEqual({});
+});
+
+it('still prepares a tailored interview when the transcript cannot be loaded', async () => {
+    vi.spyOn(Storage, 'getTranscript').mockRejectedValueOnce(new Error('offline'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const questions = [{ id: 'q1', question: 'Why planning?' }] as Awaited<ReturnType<typeof generateTailoredInterviewQuestions>>;
+    vi.mocked(generateTailoredInterviewQuestions).mockResolvedValue(questions);
+    const { result } = renderHook(() => useInterview());
+    await act(() => result.current.loadTailoredQuestions({ id: '1', position: 'Planner', description: 'Plan routes' } as SavedJob, []));
+    expect(result.current.questions).toEqual(questions);
+    expect(result.current.error).toBeNull();
 });

@@ -14,7 +14,7 @@ import type {
 } from '../types';
 import type { ResumeProfile } from '../../resume/types';
 import type { CustomSkill } from '../../skills/types';
-import { Storage } from '../../../services/storageService';
+import { loadTranscriptForScoring } from '../utils/scoringTranscript';
 import { createCandidateEducationContext, formatCandidateProfileContext, formatVerifiedSkills } from '../../../services/candidateProfileContext';
 import { MAX_AI_POSTING_LENGTH } from '../../../services/ai/jobContext';
 import { formatInterviewBlocks } from '../../../services/ai/interviewContext';
@@ -83,7 +83,7 @@ export const useInterview = () => {
         setIsLoading(true);
         setError(null);
         try {
-            const transcript = await Storage.getTranscript();
+            const transcript = await loadTranscriptForScoring();
             const interviewResumes = getInterviewResumes(job, resumes);
             const resumesWithEducation = transcript && interviewResumes.length > 0
                 ? interviewResumes.map((resume, index) => index === 0

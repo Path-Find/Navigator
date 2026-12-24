@@ -47,6 +47,15 @@ describe('useCoverLetterEditor', () => {
         expect(generateCoverLetter).toHaveBeenCalledOnce();
     });
 
+    it('still writes a letter when the transcript cannot be loaded', async () => {
+        vi.mocked(Storage.getTranscript).mockRejectedValueOnce(new Error('offline'));
+        vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+        const { result } = renderHook(() => useCoverLetterEditor({ job, analysis, bestResume: resume, userTier: 'free', targetJobs, onJobUpdate }));
+        await act(async () => { await result.current.handleGenerateCoverLetter(); });
+        expect(generateCoverLetter).toHaveBeenCalledOnce();
+        expect(showError).not.toHaveBeenCalled();
+    });
+
     it('asks for a resume instead of writing a letter from an empty one', async () => {
         const { result } = renderHook(() => useCoverLetterEditor({ job, analysis, bestResume: { ...resume, blocks: [] }, userTier: 'free', targetJobs, onJobUpdate }));
         await act(async () => { await result.current.handleGenerateCoverLetter(); });
