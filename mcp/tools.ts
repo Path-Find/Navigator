@@ -37,7 +37,7 @@ import {
     formatStory,
     formatVerifiedSkills,
 } from '../src/services/candidateProfileContext';
-import { toSafeJob, toSafeTranscript } from '../src/services/storage/safeRecords';
+import { toSafeJob, toSafeProfile, toSafeTranscript } from '../src/services/storage/safeRecords';
 import { fromCloudAnalysis } from '../src/services/storage/tailoredText';
 import { getBestResume, getTailoredBlocks } from '../src/modules/job/utils/jobUtils';
 import { canonicalSkillKey, canonicalSkillName } from '../src/modules/skills/skillUtils';
@@ -440,6 +440,9 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
         });
     };
 
+    /** The same with damaged details filled in, for prompts and for finding proof. */
+    const getSafeResumes = async (userId: string): Promise<ResumeProfile[]> => (await getResumes(userId)).map(toSafeProfile);
+
     /** The first resume's form answers, or null when there is no resume to hold them. */
     const getFormAnswers = async (userId: string): Promise<{ profileId: string; answers: FormAnswer[] } | null> => {
         const [row] = await query(
@@ -561,7 +564,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                     candidateProfile: {
                         ...resume.candidateProfile,
                         stories: resume.candidateProfile.stories.map(story =>
-                            story.from && isOriginMissing(story.from, resume.blocks, courses) ? { ...story, originMissing: true } : story),
+                            story?.from && isOriginMissing(story.from, resume.blocks, courses) ? { ...story, originMissing: true } : story),
                     },
                 } : resume;
                 return {
@@ -609,7 +612,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
             run: async ({ jobId: id, topic }: { jobId?: string; topic?: string }) => {
                 const me = await owner();
                 const [resumes, job, skills, transcript] = await Promise.all([
-                    getResumes(me.id), id ? getJob(me.id, id) : null, getSkills(me.id), getTranscript(me.id),
+                    getSafeResumes(me.id), id ? getJob(me.id, id) : null, getSkills(me.id), getTranscript(me.id),
                 ]);
                 const [resume] = resumes;
                 if (!resume) throw new Error('Navigator has no resume to talk about yet. Add one in the app first.');
@@ -653,7 +656,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                 const [[resume], transcript] = await Promise.all([getResumes(me.id), getTranscript(me.id)]);
                 if (!resume) throw new Error('Navigator has no resume yet, so there is no profile to add to. Add one in the app first.');
                 const courses = coursesOf(transcript);
-                const known = new Set((resume.candidateProfile?.stories ?? []).map(story => story.id));
+                const known = new Set((resume.candidateProfile?.stories ?? []).map(story => story?.id));
                 const changes: Record<string, object> = {};
                 const added: { id: string }[] = [];
                 for (const { id, text: words, tags, result, skills, from } of stories) {
@@ -1189,7 +1192,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
             run: async ({ id }: { id: string }) => {
                 const me = await owner();
                 const [job, resumes, skills, transcript, reactions] = await Promise.all([
-                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id), getReactions(me.id),
+                    getJob(me.id, id), getSafeResumes(me.id), getSkills(me.id), getTranscript(me.id), getReactions(me.id),
                 ]);
                 const wants = (resumes[0]?.candidateProfile?.facts ?? [])
                     .filter(fact => fact.status === 'confirmed' && ['direction', 'preference'].includes(fact.category))
@@ -1241,7 +1244,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
             run: async ({ id, job: parsed, result, matches: matched, questions: listed, interest: wanted }: { id: string; job: z.infer<typeof parsedJob>; result: z.infer<typeof scoreResult>; matches?: z.infer<typeof requirementMatch>[]; questions: JobQuestion[]; interest?: z.infer<typeof interest> }) => {
                 const me = await owner();
                 const [row, resumes, skills, transcript] = await Promise.all([
-                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id),
+                    getJob(me.id, id), getSafeResumes(me.id), getSkills(me.id), getTranscript(me.id),
                 ]);
                 const cleaned = preCleanJobText(posting(row));
                 // The whole posting, since a ban is often at the end.
@@ -1316,7 +1319,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
             run: async ({ id }: { id: string }) => {
                 const me = await owner();
                 const [job, resumes, skills, transcript] = await Promise.all([
-                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id),
+                    getJob(me.id, id), getSafeResumes(me.id), getSkills(me.id), getTranscript(me.id),
                 ]);
                 const analysis = job.analysis;
                 if (analysis?.compatibilityScore == null) throw new Error('Score this job first: prepare_scoring, then save_score.');
@@ -1397,7 +1400,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
             run: async ({ id, style, notes }: { id: string; style: string; notes?: string }) => {
                 const me = await owner();
                 const [job, resumes, skills, transcript] = await Promise.all([
-                    getJob(me.id, id), getResumes(me.id), getSkills(me.id), getTranscript(me.id),
+                    getJob(me.id, id), getSafeResumes(me.id), getSkills(me.id), getTranscript(me.id),
                 ]);
                 const analysis = job.analysis;
                 if (analysis?.compatibilityScore == null) throw new Error('Score this job first: prepare_scoring, then save_score.');

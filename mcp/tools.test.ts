@@ -709,13 +709,16 @@ describe('matching requirements to proof', () => {
         for (const brief of await briefs(id)) expect(brief).toContain('Resume entry award (Award at City): Best route map');
     });
 
-    it('points to the answer for a requirement only an answer settles', async () => {
+    it('points to the answer for a requirement one settles, with or without proof', async () => {
         const { job: { id } } = await save();
-        await score(id, matching({}));
-        await call('save_form_answers', { jobId: id, answers: [{ question: 'Licence?', answer: 'Yes, class G', settles: [gate] }] });
+        await score(id, matching({ [council]: [{ type: 'entry', id: 'work-1' }] }, 'partial'), { questions: [{ requirement: council, question: 'Council reports?' }] });
+        await call('save_form_answers', { jobId: id, answers: [
+            { question: 'Licence?', answer: 'Yes, class G', settles: [gate] }, { question: 'Council reports?', answer: 'No', settles: [council] },
+        ] });
         for (const brief of await briefs(id)) {
-            expect(brief).toContain(`- [hard_gate] ${gate} (see WHAT THE USER ANSWERED)`);
-            expect(brief).toContain(`- [required] ${council}\n`);
+            expect(brief).toContain(`- [hard_gate] ${gate} (the user answered this: go by WHAT THE USER ANSWERED)`);
+            expect(brief).toContain(`- [required, partial] ${council} (the user answered this: go by WHAT THE USER ANSWERED)\n`);
+            expect(brief).toContain(`- [required] ${routes}\n`);
             expect(brief).toContain('Answer: Yes, class G');
         }
     });
@@ -736,6 +739,18 @@ describe('matching requirements to proof', () => {
             for (const text of [council, french, gate]) expect(brief).toContain(`] ${text} (its proof was deleted since)`);
             expect(brief).not.toContain('Mapped stops');
         }
+    });
+
+    it('works when saved stories are damaged', async () => {
+        const stories = [null, { id: 's', text: 'Mapped stops' }];
+        await query('UPDATE resumes SET content = $1', [JSON.stringify({ ...resume, candidateProfile: { stories } })]);
+        expect((await call('get_profile')).resumes[0].candidateProfile.stories).toEqual(stories);
+        const { job: { id } } = await save();
+        expect(await call('prepare_scoring', { id })).toContain('- [s] Mapped stops');
+        await score(id, matching({ [routes]: [{ type: 'story', id: 's' }] }));
+        for (const brief of await briefs(id)) expect(brief).toContain('Story 1: Mapped stops\n');
+        expect(await call('start_interview', { jobId: id })).toContain('- [s] Mapped stops');
+        expect((await call('save_stories', { stories: [{ id: 's', result: 'Fixed 40' }] })).saved).toMatchObject([{ id: 's', text: 'Mapped stops', result: 'Fixed 40' }]);
     });
 
     it('copes with matches worded differently from the job the app has read again', async () => {
