@@ -24,6 +24,7 @@ vi.mock('../lib/data-client', () => {
 });
 
 import { Storage } from './storageService';
+import { watchEdits } from './storage/unsavedEdits';
 
 it('does not overwrite server data with old local copies when the server list cannot be read', async () => {
     await Storage.syncLocalToCloud();
@@ -46,4 +47,19 @@ it.each([['is still valid', { user: {} }, true], ['has ended on the server', nul
     session.mockResolvedValue({ data: { session: current } });
     expect(await Storage.sendUnsaved()).toEqual({ what: 'Planner at Example Works', isJob: true, signedIn });
     expect(session).toHaveBeenLastCalledWith({ forceFetch: true });
+});
+
+it('saves edits that are only on screen first, and says so when they could not be saved', async () => {
+    const { JobStorage } = await import('./storage/jobStorage');
+    const sendJobs = vi.spyOn(JobStorage, 'sendWaitingJobs').mockResolvedValue({ id: '1', position: 'Planner', company: 'Example Works' } as SavedJob);
+    session.mockResolvedValue({ data: { session: null } });
+    let unsaved = true;
+    const save = vi.fn();
+    const stop = watchEdits({ isUnsaved: () => unsaved, save, what: 'your resume' });
+    expect(await Storage.sendUnsaved()).toEqual({ what: 'your resume', isJob: false, signedIn: false, onlyOnScreen: true });
+    save.mockImplementation(async () => { unsaved = false; });
+    expect(await Storage.sendUnsaved()).toMatchObject({ what: 'Planner at Example Works' });
+    expect(save).toHaveBeenCalledTimes(2);
+    stop();
+    sendJobs.mockRestore();
 });

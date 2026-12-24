@@ -6,6 +6,7 @@ import { ResumeStorage } from './storage/resumeStorage';
 import { SkillStorage } from './storage/skillStorage';
 import { CoachStorage } from './storage/coachStorage';
 import { TranscriptStorage } from './storage/transcriptStorage';
+import { saveEdits } from './storage/unsavedEdits';
 import { STORAGE_KEYS } from '../constants';
 import { withTimeout } from '../utils/promiseUtils';
 
@@ -142,16 +143,21 @@ export const Storage = {
         }
     },
 
-    /** Sends job and transcript edits still waiting. Says what is left, or null when all of it is saved. */
-    async sendUnsaved(): Promise<{ what: string; isJob: boolean; signedIn: boolean } | null> {
+    /**
+     * Sends resume, job and transcript edits still waiting. Says what is left, or null when all of
+     * it is saved. `onlyOnScreen` means this browser doesn't keep it for signing in again.
+     */
+    async sendUnsaved(): Promise<{ what: string; isJob: boolean; signedIn: boolean; onlyOnScreen?: boolean } | null> {
         invalidateUserIdCache();
+        const onScreen = await saveEdits();
         const job = await JobStorage.sendWaitingJobs();
         const transcriptSaved = await TranscriptStorage.sendWaitingTranscript();
-        if (!job && transcriptSaved) return null;
+        if (!onScreen && !job && transcriptSaved) return null;
 
         // Asks the server: the remembered session can outlast the real one.
         const signedIn = await withTimeout(authClient.getSession({ forceFetch: true }))
             .then(({ data }) => Boolean(data.session), () => false);
+        if (onScreen) return { what: onScreen, isJob: false, signedIn, onlyOnScreen: true };
         if (job) return { what: [job.position, job.company].filter(Boolean).join(' at '), isJob: true, signedIn };
         return { what: 'your transcript', isJob: false, signedIn };
     },

@@ -3,6 +3,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import type { ExperienceBlock, ResumeProfile, ResumeSuggestion } from '../types';
 import { EventService } from '../../../services/eventService';
 import { TRACKING_EVENTS } from '../../../constants';
+import { watchEdits } from '../../../services/storage/unsavedEdits';
 
 type SectionType = ExperienceBlock['type'];
 
@@ -46,12 +47,15 @@ export function useResumeEditor(
     const blocksRef = useRef(blocks);
     useEffect(() => { blocksRef.current = blocks; });
 
+    // The blocks last passed to onSave, whether or not that worked.
+    const passedOnRef = useRef(loaded);
     const saveIfChanged = useCallback(() => {
         const resume = initialResumeRef.current;
         if (!resume || blocksRef.current === savedBlocksRef.current) return;
         const previous = savedBlocksRef.current;
         const saving = blocksRef.current;
         savedBlocksRef.current = saving;
+        passedOnRef.current = saving;
         void onSaveRef.current([{ ...resume, blocks: saving }]).then(saved => {
             // Still unsaved, so the next edit or leaving the page tries again.
             if (!saved && savedBlocksRef.current === saving) savedBlocksRef.current = previous;
@@ -66,6 +70,13 @@ export function useResumeEditor(
 
     // Leaving the page cancels the timer above, so save any last edit here.
     useEffect(() => saveIfChanged, [saveIfChanged]);
+
+    // Only until the edit is passed on: ResumeContext watches it from there, also when saving fails.
+    useEffect(() => watchEdits({
+        what: 'your resume',
+        isUnsaved: () => blocksRef.current !== savedBlocksRef.current && blocksRef.current !== passedOnRef.current,
+        save: saveIfChanged,
+    }), [saveIfChanged]);
 
     const addBlock = useCallback((type: SectionType, initial?: { title?: string; organization?: string; dateRange?: string; credentialType?: ExperienceBlock['credentialType'] }) => {
         if (type === 'summary' && blocks.some(b => b.type === 'summary')) return;

@@ -110,6 +110,16 @@ it('stays signed in with unsaved changes when offline, where the session cannot 
     expect(localStorage.getItem(JOBS)).toBe('jobs');
 });
 
+it.each([[true, /^You're still signed in, because changes to your resume/], [false, ERROR_MESSAGES.SESSION_UNCONFIRMED]])('never leaves behind edits that are only on screen (session still valid: %s)', async (signedIn, message) => {
+    sendUnsaved.mockResolvedValue({ what: 'your resume', isJob: false, signedIn, onlyOnScreen: true });
+    await open();
+    await signOut();
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    screen.getByText('Signed in');
+    expect(auth.signOut).not.toHaveBeenCalled();
+    expect(localStorage.getItem(JOBS)).toBe('jobs');
+});
+
 it('lets the made-up test user sign out without an account to save to', async () => {
     localStorage.setItem('navigator_test_user', 'true');
     auth.session = null;

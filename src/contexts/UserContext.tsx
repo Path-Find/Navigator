@@ -201,8 +201,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isSigningOut.current = true;
         try {
             const unsaved = getTestUser() ? null : await Storage.sendUnsaved();
-            if (unsaved?.signedIn) {
-                showError(notSignedOut(unsaved));
+            // Edits that are only on screen would be gone after signing in again, so those always stay.
+            if (unsaved && (unsaved.signedIn || unsaved.onlyOnScreen)) {
+                showError(unsaved.signedIn ? notSignedOut(unsaved) : ERROR_MESSAGES.SESSION_UNCONFIRMED);
                 return;
             }
             // With changes left and no session to save them with, this tells an ended session from a lost connection.

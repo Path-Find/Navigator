@@ -13,6 +13,7 @@ vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: { id: 'us
 
 import { ResumeProvider, useResumeContext } from './context/ResumeContext';
 import { useResumeEditor } from './hooks/useResumeEditor';
+import { saveEdits } from '../../services/storage/unsavedEdits';
 
 const block = (id: string, title: string) => ({ id, type: 'work' as const, title, organization: 'City', dateRange: '2024', bullets: ['Did work'], isVisible: true });
 const primary: ResumeProfile = { id: 'primary', name: 'Primary', blocks: [block('a', 'Planner')] };
@@ -96,6 +97,28 @@ describe('resume autosave', () => {
         await wait(100);
         unmount();
         expect(storage.saveResumes).toHaveBeenCalledOnce();
+    });
+
+    it('is saved before signing out, whether just typed, being saved or failed before', async () => {
+        storage.getResumes.mockResolvedValue([primary]);
+        open();
+        await wait(0);
+        expect(await saveEdits()).toBeUndefined();
+        expect(storage.saveResumes).not.toHaveBeenCalled();
+
+        storage.saveResumes.mockRejectedValue(new Error('offline'));
+        act(() => screen.getByText('edit').click());
+        await act(async () => { expect(await saveEdits()).toBe('your resume'); });
+        expect(screen.getByRole('status')).toHaveTextContent('Senior Planner');
+
+        let finish = () => {};
+        storage.saveResumes.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+        let left: string | undefined = 'still waiting';
+        await act(async () => { void saveEdits().then(result => { left = result; }); });
+        expect(left).toBe('still waiting');
+        await act(async () => { finish(); });
+        expect(left).toBeUndefined();
+        expect(storage.saveResumes.mock.lastCall?.[0][0].blocks[0].title).toBe('Senior Planner');
     });
 
     it.each(['once', 'every time'])('never saves because rendering the loaded resume failed %s', async times => {
