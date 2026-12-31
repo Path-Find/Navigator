@@ -1610,17 +1610,31 @@ describe('where an application stands', () => {
         vi.restoreAllMocks();
     });
 
-    it("refuses another user's job, and never returns a saved form answer", async () => {
+    it("refuses another user's job, and returns no unlinked form answer", async () => {
         const theirs = '33333333-3333-4333-8333-333333333333';
         await query('INSERT INTO jobs (id, user_id) VALUES ($1, $2)', [theirs, OTHER]);
         await expect(check(theirs)).rejects.toThrow('No job with that ID');
         await expect(createTools(query, renderPdfs, undefined, OTHER).prepare_application.run({ id: theirs })).rejects.toThrow('no access');
 
         const id = await scored(questions, job2);
-        await call('save_form_answers', { jobId: id, answers: [{ question: 'QUESTIONMARKER?', answer: 'ANSWERMARKER', note: 'NOTEMARKER', settles: [gate] }] });
+        await call('save_form_answers', { answers: [{ question: 'QUESTIONMARKER?', answer: 'ANSWERMARKER', note: 'NOTEMARKER' }] });
+        const before = await check(id);
+        expect(before).not.toHaveProperty('answered');
+        expect(before.next).not.toContain('`answered`');
+
+        await call('save_form_answers', { jobId: id, answers: [{ question: 'Licence?', answer: 'Rather not, and not sure', note: 'Any employer', settles: [gate] }] });
         const state = await check(id);
         expect(state.ask).toEqual([questions[1]]);
+        expect(state.answered).toEqual([{ requirement: gate, question: 'Licence?', answer: 'Rather not, and not sure', note: 'Any employer' }]);
+        expect(state.next).toMatch(/^Read `answered` \(information only.*doesn't clearly meet its requirement.*Call prepare_resume/);
         expect(JSON.stringify(state)).not.toContain('MARKER');
+
+        await call('react_to_job', { id, verdict: 'pass' });
+        expect((await check(id)).next).toMatch(/^Tell the user what is in `stop`.*Read `answered`/);
+
+        // A requirement the job now only prefers is left out.
+        await query(`UPDATE jobs SET analysis = jsonb_set(analysis, '{distilledJob,requirements,0,priority}', '"preferred"') WHERE id = $1`, [id]);
+        expect(await check(id)).not.toHaveProperty('answered');
     });
 });
 

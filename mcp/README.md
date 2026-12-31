@@ -69,7 +69,7 @@ The database needs these properties: `Name` (title), `Status` (status), `URL` (u
 | `save_skills` | Adds, corrects, renames or removes skills, with their level and the evidence for them. Several changes are saved together or not at all |
 | `save_resume_entries` | Adds resume entries or changes existing ones, including exact start and end dates for forms, which are never printed |
 | `save_courses` | Saves your university courses by term, or updates them when sent again. Courses still in progress and withdrawn ones are kept apart from completed ones, and a GPA is only stored if your school's document shows it |
-| `get_form_answers`, `save_form_answers` | Reads or saves your answers to standard application-form questions. They stay out of `get_profile`; Claude sees one in a job's resume or letter instructions only when it answers that job's question |
+| `get_form_answers`, `save_form_answers` | Reads or saves your answers to standard application-form questions. They stay out of `get_profile`; Claude sees one in `prepare_application` or a job's resume or letter instructions only when it answers that job's question |
 | `save_writing_preferences` | Sets how you want your cover letters written, the same box as in Settings |
 | `save_contact_details` | Sets the phone, email or website at the top of the resume |
 | `list_contact_messages` | Reads messages sent through the contact form |
@@ -77,7 +77,7 @@ The database needs these properties: `Name` (title), `Status` (status), `URL` (u
 | `list_jobs`, `get_job` | Finds and reads saved jobs, with your earlier applications to the same employer |
 | `save_job`, `update_job` | Saves a posting (no duplicates) or changes its status and details |
 | `prepare_scoring`, `save_score` | Gives Claude the scoring rules and evidence, then stores the score, the proof that answers each requirement (a story, resume entry, skill or course) with how strong it is, and the job's gaps: must-haves and required things your evidence doesn't show. Claude asks about them right away, and saved form answers or proof settle the ones they cover; a must-have always needs an answer |
-| `prepare_application` | Says where one application stands: reasons to stop (already applied, passed on, AI ban), deadline, what is done and left, every open question at once and the next step. It changes nothing |
+| `prepare_application` | Says where one application stands: reasons to stop (already applied, passed on, AI ban), deadline, what is done and left, every open question at once, your answers about its must-haves and required things (so one that doesn't clearly meet them gets raised) and the next step. It changes nothing |
 | `prepare_resume`, `save_tailored_resume` | Gives Claude the job and your evidence, led by the proof matched to each requirement, then stores a version of your resume for that job. Your main resume stays as it is |
 | `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, led by the same matched proof, then stores the letter |
 | `save_application_pdfs` | Saves a job's tailored resume and cover letter as PDF files in a folder you choose, the same as the app's Download button. For an employer that wants one document, `combined` puts the letter and then the resume in one file, which you can name. Needs Google Chrome |
