@@ -34,7 +34,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
-- **Corrected what sign-up and the privacy policy say about analytics and cookies**: sign-up said there were none, and the policy didn't name either.
+- **Corrected what sign-up and the privacy policy say about analytics and cookies**: sign-up said there were none, and the policy didn't name either. The policy also now covers contact messages, Google fonts, AI records and what deleting an account removes.
 - **Kept one-time codes in page addresses out of visitor statistics**: a password reset link's code was sent along with the page view.
 - **Left courses that don't fit the job out of cover letters**: a clerk job that said "plan" or "registration" could bring in every planning or GIS course.
 - **Stopped counting a passed skill interview as something you did**: "Verified via AI interview" was used as evidence in job scores and cover letters. The skill and its level still count.
