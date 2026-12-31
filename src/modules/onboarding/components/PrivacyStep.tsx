@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { ArrowLeft, Check, Shield, Lock, Zap } from 'lucide-react';
+import { ArrowLeft, BarChart3, Check, Shield, Lock, Zap } from 'lucide-react';
 
 
 export const PrivacyStep = ({ privacyAccepted, setPrivacyAccepted, setStep, handleNext }: any) => {
@@ -26,7 +26,7 @@ export const PrivacyStep = ({ privacyAccepted, setPrivacyAccepted, setStep, hand
                     {[
                         { icon: <Lock className="w-5 h-5 text-emerald-500" />, title: 'Secure Cloud Sync', desc: 'Your resume data is stored securely in your account and syncs across devices.', bg: 'bg-emerald-500/5' },
                         { icon: <Zap className="w-5 h-5 text-amber-500" />, title: 'AI Processing', desc: 'We send your resume and job content to Google Gemini for analysis. It is not used to train Google\'s models, and logs are reviewed only when needed for support, quality, refunds, or abuse reports.', bg: 'bg-amber-500/5' },
-                        { icon: <span className="font-black text-rose-500">X</span>, title: 'Zero Tracking', desc: 'No analytics. No cookies. No creepiness.', bg: 'bg-rose-500/5' }
+                        { icon: <BarChart3 className="w-5 h-5 text-rose-500" />, title: 'Anonymous Page Counts', desc: 'We count page views with Vercel Analytics, which sets no cookies and doesn\'t follow you to other sites.', bg: 'bg-rose-500/5' }
                     ].map((item, i) => (
                         <div key={i} className={`flex items-start gap-5 p-5 rounded-2xl border border-neutral-100 dark:border-neutral-800/50 ${item.bg}`}>
                             <div className="mt-1">{item.icon}</div>

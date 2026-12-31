@@ -126,7 +126,7 @@ export const Privacy: React.FC = () => {
                 <div className="relative max-w-3xl mx-auto">
                     <div className="relative z-10">
                         <p className="text-sm font-medium text-neutral-400 dark:text-neutral-500 mb-4 uppercase tracking-widest">
-                            Effective Date: December 22, 2026
+                            Effective Date: December 30, 2026
                         </p>
 
                         <div className="prose prose-neutral dark:prose-invert prose-lg md:prose-xl prose-headings:font-black prose-headings:tracking-tight prose-a:text-emerald-600 dark:prose-a:text-emerald-400 prose-a:no-underline hover:prose-a:underline">
@@ -141,13 +141,13 @@ export const Privacy: React.FC = () => {
                                     </h3>
                                     <div className="space-y-6">
                                         <p>
-                                            <strong>Account Information:</strong> When you create an account, we collect your name, email address, and authentication credentials. We use Neon for secure authentication and data management.
+                                            <strong>Account Information:</strong> When you create an account, we collect your name, email address, and authentication credentials. We use Neon for secure authentication and data management. Signing in sets a Neon cookie that keeps you signed in, and Navigator also saves some data in your browser&apos;s storage.
                                         </p>
                                         <p>
                                             <strong>User Content:</strong> We store the resumes, job descriptions, transcripts, and career goals you upload or generate. This data is associated with your account and is protected by Row Level Security (RLS) and encryption at rest.
                                         </p>
                                         <p>
-                                            <strong>Usage Data:</strong> We collect non-identifiable usage patterns, such as features used, time spent, and engagement with new designs. This data helps us prioritize improvements and ensure the tool remains intuitive.
+                                            <strong>Usage Data:</strong> We use Vercel Web Analytics to count page views, which helps us prioritize improvements. It may record the time, the page address (without anything after a ? or #), the address that referred you, your country, region and city, and your device and browser. It sets no cookies; Vercel tells visitors apart with a code made from each request and discards it after 24 hours. We also count the AI analyses on your account to apply plan limits.
                                         </p>
                                         <p>
                                             <strong>AI Quality and Safety Logs:</strong> Navigator keeps a record of AI prompts and responses in its own database. Google processes them to provide the Gemini API and may keep them for a limited time to detect abuse. Optional request logging in Google AI Studio is turned off. Navigator does not routinely review these records; we access them case-by-case when needed for a support request, complaint, refund, quality investigation, or abuse report. Do not submit information you are not comfortable sending to Google Gemini.
@@ -211,7 +211,7 @@ export const Privacy: React.FC = () => {
                                         <ul className="list-none space-y-4 pl-0">
                                             <li className="flex gap-4">
                                                 <div className="mt-2.5 w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                                                <span><strong>Sub-processors:</strong> Essential service providers like Neon (Database/Auth) and Google Cloud (AI Analysis).</span>
+                                                <span><strong>Sub-processors:</strong> Essential service providers like Neon (Database/Auth), Google Cloud (AI Analysis), and Vercel (Hosting/Analytics).</span>
                                             </li>
                                             <li className="flex gap-4">
                                                 <div className="mt-2.5 w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
