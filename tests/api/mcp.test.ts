@@ -79,14 +79,14 @@ const signIn = async (): Promise<OAuthTokens> => {
     return body;
 };
 const rpc = (method: string, params: object = {}) => ({ jsonrpc: '2.0', id: 1, method, params });
-const useMcp = (accessToken?: string, body: object = rpc('tools/list'), init: RequestInit = {}) => site(MCP, {
+const callMcp = (accessToken?: string, body: object = rpc('tools/list'), init: RequestInit = {}) => site(MCP, {
     method: 'POST', body: JSON.stringify(body), ...init,
     headers: {
         'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}), ...init.headers as Record<string, string>,
     },
 });
-const works = async (accessToken: string) => (await useMcp(accessToken)).status === 200;
+const works = async (accessToken: string) => (await callMcp(accessToken)).status === 200;
 
 /** Claude's side of signing in, as the MCP SDK does it. The user's part happens in `visit`. */
 const createProvider = (visit: (url: URL) => void) => {
@@ -180,7 +180,7 @@ describe('connecting', () => {
     });
 
     it('says where to sign in, and what it supports', async () => {
-        const res = await useMcp();
+        const res = await callMcp();
         expect(res.status).toBe(401);
         const metadataUrl = /resource_metadata="([^"]+)"/.exec(res.headers.get('WWW-Authenticate')!)![1];
         expect(metadataUrl).toBe(`${SITE}/.well-known/oauth-protected-resource/api/mcp`);
@@ -323,7 +323,7 @@ describe('using the tools', () => {
         const tokens = await signIn();
         const refused = async (value?: string) => {
             for (const body of [rpc('initialize'), rpc('tools/list'), rpc('tools/call', { name: 'list_contact_messages', arguments: {} })]) {
-                const res = await useMcp(value, body);
+                const res = await callMcp(value, body);
                 expect(res.status).toBe(401);
                 expect(await res.json()).toEqual({ error: 'invalid_token' });
             }
@@ -362,8 +362,8 @@ describe('using the tools', () => {
 
     it('refuses other sites and other methods', async () => {
         const { access_token } = await signIn();
-        expect((await useMcp(access_token, rpc('tools/list'), { headers: { Origin: 'https://evil.test' } })).status).toBe(403);
-        for (const method of ['GET', 'DELETE']) expect((await useMcp(access_token, undefined, { method, body: undefined })).status).toBe(405);
+        expect((await callMcp(access_token, rpc('tools/list'), { headers: { Origin: 'https://evil.test' } })).status).toBe(403);
+        for (const method of ['GET', 'DELETE']) expect((await callMcp(access_token, undefined, { method, body: undefined })).status).toBe(405);
     });
 
     it('keeps database details out of answers and logs', async () => {
@@ -372,10 +372,10 @@ describe('using the tools', () => {
         const working = driver.query.getMockImplementation()!;
         const failure = Object.assign(new Error(`relation ${HIDDEN}`), { code: 'XX000', detail: HIDDEN });
         driver.query.mockImplementation((text: string, params: unknown[]) => text.includes('contact_messages') ? Promise.reject(failure) : working(text, params));
-        const answer = await (await useMcp(access_token, rpc('tools/call', { name: 'list_contact_messages', arguments: {} }))).text();
+        const answer = await (await callMcp(access_token, rpc('tools/call', { name: 'list_contact_messages', arguments: {} }))).text();
         expect(answer).toContain('"isError":true');
         driver.query.mockRejectedValue(failure);
-        const down = await useMcp(access_token);
+        const down = await callMcp(access_token);
         expect(down.status).toBe(503);
         const others = await Promise.all([refresh('x'), redeem('x'), approve(ask(), 'allow'), token({ token: 'x' }, 'revoke')]);
         expect(others.map(result => result.status)).toEqual([503, 503, 503, 503]);
@@ -409,7 +409,7 @@ describe('cutting off access', () => {
     it('is off without its settings', async () => {
         const tokens = await signIn();
         const everything = async () => [
-            await useMcp(tokens.access_token), await site(`${SITE}/.well-known/oauth-protected-resource`), await site(`${SITE}/.well-known/oauth-authorization-server`),
+            await callMcp(tokens.access_token), await site(`${SITE}/.well-known/oauth-protected-resource`), await site(`${SITE}/.well-known/oauth-authorization-server`),
             await approve(ask(), 'allow'), await refresh(tokens.refresh_token!), await token({ token: 'x' }, 'revoke'),
         ].map(res => res.status);
         for (const [name, value] of [
