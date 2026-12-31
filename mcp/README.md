@@ -77,6 +77,7 @@ The database needs these properties: `Name` (title), `Status` (status), `URL` (u
 | `list_jobs`, `get_job` | Finds and reads saved jobs, with your earlier applications to the same employer |
 | `save_job`, `update_job` | Saves a posting (no duplicates) or changes its status and details |
 | `prepare_scoring`, `save_score` | Gives Claude the scoring rules and evidence, then stores the score, the proof that answers each requirement (a story, resume entry, skill or course) with how strong it is, and the job's gaps: must-haves and required things your evidence doesn't show. Claude asks about them right away, and saved form answers or proof settle the ones they cover; a must-have always needs an answer |
+| `prepare_application` | Says where one application stands: reasons to stop (already applied, passed on, AI ban), deadline, what is done and left, every open question at once and the next step. It changes nothing |
 | `prepare_resume`, `save_tailored_resume` | Gives Claude the job and your evidence, led by the proof matched to each requirement, then stores a version of your resume for that job. Your main resume stays as it is |
 | `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, led by the same matched proof, then stores the letter |
 | `save_application_pdfs` | Saves a job's tailored resume and cover letter as PDF files in a folder you choose, the same as the app's Download button. Needs Google Chrome |

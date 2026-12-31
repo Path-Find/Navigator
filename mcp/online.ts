@@ -25,7 +25,7 @@ export const handleMcpRequest = async (request: Request, { query, userId, env }:
     env: Record<string, string | undefined>;
 }): Promise<Response> => {
     const noPdfs = async (): Promise<never> => { throw new Error('PDFs can only be saved on a computer.'); };
-    const tools: Partial<ReturnType<typeof createTools>> = createTools(withoutDetails(query), noPdfs, applicationsLoader(env), userId);
+    const tools: Partial<ReturnType<typeof createTools>> = createTools(withoutDetails(query), noPdfs, applicationsLoader(env), userId, false);
     // Needs Google Chrome and a folder on the user's own computer.
     delete tools.save_application_pdfs;
     const server = createNavigatorServer(tools);

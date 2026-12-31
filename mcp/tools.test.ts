@@ -127,7 +127,7 @@ describe('form answers', () => {
         const { job } = await save();
         const outputs = [await call('prepare_scoring', { id: job.id })];
         await call('save_score', { id: job.id, job: parsed, result, questions: [] });
-        for (const name of ['get_job', 'prepare_resume', 'prepare_cover_letter'] as const) outputs.push(await call(name, { id: job.id }));
+        for (const name of ['get_job', 'prepare_application', 'prepare_resume', 'prepare_cover_letter'] as const) outputs.push(await call(name, { id: job.id }));
         outputs.push(await call('get_profile'), await call('start_interview'), await call('start_interview', { jobId: job.id }));
         for (const output of outputs) expect(JSON.stringify(output)).not.toMatch(/MARKER|formAnswers/);
         expect(JSON.stringify(await answers())).toContain('ANSWERMARKER');
@@ -261,9 +261,12 @@ describe('asking about gaps', () => {
         const saved = await score(job.id, [gateQuestion, skillQuestion]);
         expect(saved.openQuestions).toEqual([gateQuestion, skillQuestion]);
         expect(saved.next).toContain('before prepare_resume or prepare_cover_letter');
+        expect(saved.next).toContain('in one numbered list, in one message');
+        expect(saved.next).toMatch(new RegExp(`call prepare_application with id ${job.id}.*Then ask the user`));
         for (const brief of await briefs(job.id)) {
             expect(brief).toMatch(/^ASK FIRST/);
-            expect(brief).toContain(skillQuestion.question);
+            expect(brief).toContain('all in one numbered list, in one message');
+            expect(brief).toContain(`2. ${skillQuestion.question}`);
             expect(brief).not.toContain('save what they confirm with save_stories');
         }
     });
@@ -1499,6 +1502,124 @@ describe('cover letters', () => {
         expect(await call('get_job', { id: job.id })).toMatchObject({ coverLetter, coverLetterReview: { decision: 'Strong', strengths: [] } });
         await call('save_cover_letter', { id: job.id, text: 'New.', replace: true });
         expect((await call('get_job', { id: job.id })).coverLetter).toContain('New.');
+    });
+});
+
+describe('where an application stands', () => {
+    const gate = 'Valid G licence';
+    const skill = 'Microsoft Access';
+    const job2 = { ...parsed, requirements: [...parsed.requirements, { text: skill, category: 'skill', priority: 'required' }] };
+    const questions = [{ requirement: gate, question: 'Do you hold a G licence?' }, { requirement: skill, question: 'Have you used Microsoft Access?' }];
+    const added = async (extra = {}) => (await save(extra)).job.id as string;
+    const scored = async (asked: object[] = [], job: object = parsed, extra = {}) => {
+        const id = await added(extra);
+        await call('save_score', { id, job, result, questions: asked });
+        return id;
+    };
+    const writeBoth = async (id: string) => {
+        await call('save_tailored_resume', { id, summary: 'Route planner.' });
+        await call('save_cover_letter', { id, text: 'I plan routes.' });
+    };
+    const check = (id: string) => call('prepare_application', { id });
+
+    it('sends an unscored job to scoring, with its deadline unknown', async () => {
+        const id = await added();
+        const state = await check(id);
+        expect(state).toMatchObject({ stop: [], deadline: 'Unknown until the job is scored', done: [], ask: [], next: `Call prepare_scoring with id ${id}.` });
+        expect(state.left).toEqual(expect.arrayContaining(['Tailored resume', 'Cover letter']));
+        expect(state.formQuestions).toContain('get_form_answers');
+        await query('UPDATE jobs SET original_text = NULL, description = NULL');
+        expect((await check(id)).next).toContain('update_job');
+    });
+
+    it('lists every open question at once', async () => {
+        const id = await scored(questions, job2);
+        const state = await check(id);
+        expect(state.ask).toEqual(questions);
+        expect(state.left).toContain('Questions: 2 to ask');
+        expect(state.next).toMatch(/^First follow `formQuestions`.*Ask the user everything in `ask` and from that check in one numbered list, in one message/);
+        expect(state.next).toContain(`jobId ${id}`);
+        expect(state.next).toContain(`Call prepare_resume with id ${id}.`);
+    });
+
+    it('asks the must-haves of a job scored without a list, without a way to loop', async () => {
+        const id = await scored();
+        await query("UPDATE jobs SET analysis = analysis - 'questions'");
+        const state = await check(id);
+        expect(state.ask).toEqual([{ requirement: gate, question: `Do you meet this requirement: ${gate}?` }]);
+        expect(state.done).not.toContain('Questions: none open');
+        expect(state.next).toContain('without jobId');
+        expect(state.next).not.toContain('settles');
+        expect(state.next).toContain(`Call prepare_resume with id ${id}.`);
+    });
+
+    it('goes on to the letter, then the PDFs, and takes a score of 0 as scored', async () => {
+        const id = await added();
+        await call('save_score', { id, job: { ...parsed, requirements: [], applicationDeadline: '2027-01-15' }, result: { ...result, compatibilityScore: 0 }, questions: [] });
+        expect((await check(id)).next).toMatch(/^First follow `formQuestions`.*Call prepare_resume/);
+        await call('save_tailored_resume', { id, include: ['work-1'] });
+        const half = await check(id);
+        expect(half).toMatchObject({ deadline: '2027-01-15', next: `Call prepare_cover_letter with id ${id}.` });
+        expect(half.done).toEqual(['Score: 0', 'Questions: none open', 'Tailored resume']);
+
+        await call('save_cover_letter', { id, text: 'I plan routes.' });
+        const ready = await check(id);
+        expect(ready.done).toContain('Cover letter');
+        expect(ready.left).toEqual([expect.stringMatching(/^PDFs: saving them isn't recorded/)]);
+        expect(ready.next).toContain(`save_application_pdfs with id ${id}`);
+
+        const online = createTools(query, renderPdfs, undefined, ME, false).prepare_application;
+        const away = JSON.stringify(await online.run({ id }));
+        expect(away).toContain('on their computer');
+        expect(away).not.toContain('save_application_pdfs');
+    });
+
+    it('says to stop when they already applied or passed, and names earlier applications', async () => {
+        await added({ position: 'Scheduler', status: 'applied' });
+        const id = await scored();
+        await writeBoth(id);
+        await call('react_to_job', { id, verdict: 'pass', reason: 'Too far' });
+        await call('update_job', { id, status: 'applied' });
+        const state = await check(id);
+        expect(state.stop).toEqual(['Already applied: status applied.', 'The user passed on this job: Too far']);
+        expect(state.earlierApplications).toMatchObject([{ position: 'Scheduler' }]);
+        expect(state.next).toMatch(/^Tell the user what is in `stop` and ask whether to go on/);
+        expect(Object.keys(state)[0]).toBe('stop');
+    });
+
+    it('says to stop when the posting may ban AI-written applications', async () => {
+        const id = await added({ posting: `${POSTING}\nDo not use AI to write your application.` });
+        const state = await check(id);
+        expect(state.stop).toEqual([expect.stringMatching(/^STOP.*Do not use AI/)]);
+        expect(state.next).toContain('prepare_scoring');
+    });
+
+    it('takes an application from Notion, and says when Notion cannot be reached', async () => {
+        const url = 'https://jobs.example/view?jobId=7';
+        const id = await added({ url });
+        const load = vi.fn<LoadApplications>().mockResolvedValue([{ url, pageUrl: 'https://notion.example/page', status: 'Submitted', submitted: '2026-01-05', interview: null, decision: null }]);
+        const notion = createTools(query, renderPdfs, load).prepare_application;
+        expect(await notion.run({ id })).toMatchObject({
+            stop: ['Already applied: status Submitted, applied 2026-01-05.'],
+            job: { status: 'applied', notionStatus: 'Submitted', dateApplied: '2026-01-05' },
+        });
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        load.mockRejectedValue(new Error('Notion answered 503'));
+        expect(await notion.run({ id })).toMatchObject({ stop: [], notionNote: expect.stringContaining("Couldn't reach Notion") });
+        vi.restoreAllMocks();
+    });
+
+    it("refuses another user's job, and never returns a saved form answer", async () => {
+        const theirs = '33333333-3333-4333-8333-333333333333';
+        await query('INSERT INTO jobs (id, user_id) VALUES ($1, $2)', [theirs, OTHER]);
+        await expect(check(theirs)).rejects.toThrow('No job with that ID');
+        await expect(createTools(query, renderPdfs, undefined, OTHER).prepare_application.run({ id: theirs })).rejects.toThrow('no access');
+
+        const id = await scored(questions, job2);
+        await call('save_form_answers', { jobId: id, answers: [{ question: 'QUESTIONMARKER?', answer: 'ANSWERMARKER', note: 'NOTEMARKER', settles: [gate] }] });
+        const state = await check(id);
+        expect(state.ask).toEqual([questions[1]]);
+        expect(JSON.stringify(state)).not.toContain('MARKER');
     });
 });
 
