@@ -12,9 +12,11 @@ import type { ComponentProps } from 'react';
 type ResumeModule = typeof import('../src/modules/resume/components/ResumePreview');
 type LetterModule = typeof import('../src/modules/job/components/cover-letter/CoverLetterPreview');
 
-export type PdfDocument =
+export type PdfPart =
     | { kind: 'resume'; title: string; props: ComponentProps<ResumeModule['ResumePreview']> }
     | { kind: 'letter'; title: string; props: ComponentProps<LetterModule['CoverLetterPreview']> };
+/** `combined` is one file holding its parts in order, each starting on a new page. */
+export type PdfDocument = PdfPart | { kind: 'combined'; title: string; parts: PdfPart[] };
 export interface RenderedPdf {
     data: Uint8Array;
     pages: number;
@@ -54,22 +56,25 @@ const buildPages = async (documents: PdfDocument[]): Promise<string[]> => {
             const fontLink = (await readFile(path.join(REPO, 'index.html'), 'utf8')).match(/<link[^>]*href="https:\/\/fonts\.googleapis\.com\/css2[^>]*>/)?.[0];
             if (!fontLink) throw new Error('No font stylesheet found in index.html.');
 
+            const markup = (part: PdfPart): string => {
+                if (part.kind === 'resume') return renderToStaticMarkup(createElement(ResumePreview, part.props));
+                // The app prints what is inside the letter's outer box, not the box. React escapes ">" in attributes.
+                const box = renderToStaticMarkup(createElement(CoverLetterPreview, part.props));
+                return box.slice(box.indexOf('>') + 1, box.lastIndexOf('</div>'));
+            };
+
             return documents.map(document => {
-                let body: string;
-                if (document.kind === 'resume') {
-                    body = renderToStaticMarkup(createElement(ResumePreview, document.props));
-                } else {
-                    // The app prints what is inside the letter's outer box, not the box. React escapes ">" in attributes.
-                    const box = renderToStaticMarkup(createElement(CoverLetterPreview, document.props));
-                    body = box.slice(box.indexOf('>') + 1, box.lastIndexOf('</div>'));
-                }
+                // Each part sits in the box it has on its own, so it is laid out the same either way.
+                const body = (document.kind === 'combined' ? document.parts : [document])
+                    .map((part, index) => `<div class="print-container p-4"${index ? ' style="break-before: page"' : ''}>${markup(part)}</div>`)
+                    .join('');
                 const title = renderToStaticMarkup(createElement('title', null, document.title));
                 // No doctype: the app's print window has none either, and adding one changes the layout rules.
                 return `<html><head>${title}${fontLink}<style>${css}
                     @media print {
                         @page { margin: 1cm; size: auto; }
                         body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                    }</style></head><body class="bg-white"><div class="print-container p-4">${body}</div></body></html>`;
+                    }</style></head><body class="bg-white">${body}</body></html>`;
             });
         } finally {
             await vite.close();

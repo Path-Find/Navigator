@@ -51,7 +51,7 @@ import { isCurrentEntry } from '../src/modules/resume/utils/currentEntry';
 import type { CandidateEducationCourse, CandidateStory, CustomSkill, DistilledJob, ExperienceBlock, FormAnswer, JobAnalysis, JobQuestion, ResumeProfile, Transcript } from '../src/types';
 import { pdfFileName, refuseExisting, resolveOutputFolder, writePdf } from './pdfFiles';
 import { addStories, checkMatches, checkOrigin, courseLink, currentMatches, entryLink, formatMatches, isOriginMissing, provenRequirements, requirementKey, requirementMatch, shownIn, storyProof, type CurrentMatch, type Evidence, type StoryProof } from './proof';
-import type { PdfDocument, RenderPdfs } from './renderPdf';
+import type { PdfPart, RenderPdfs } from './renderPdf';
 import { formatUnfinished, missingFrom } from './unfinished';
 
 /** Runs one parameterised statement and returns its rows. */
@@ -1438,7 +1438,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                         : `Ask the user for the posting text and add it with update_job (id ${id}), since scoring needs it.`)
                     : !resumeDone ? `Call prepare_resume with id ${id}.`
                     : !letterDone ? `Call prepare_cover_letter with id ${id}.`
-                    : canSavePdfs ? `Ask which folder to use, then call save_application_pdfs with id ${id}.`
+                    : canSavePdfs ? `Ask which folder to use, then call save_application_pdfs with id ${id}. If the employer wants a single document, pass files: "combined".`
                     : 'Nothing is left to write here. Tell the user to save the PDFs on their computer.';
                 // The form's own questions are found before asking, so there is only one list.
                 const questionsFirst = ask.length
@@ -1636,15 +1636,18 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
         },
 
         save_application_pdfs: {
-            description: "Save a job's tailored resume and cover letter as PDF files, ready to upload to an application form. They look the same as Navigator's own downloads. Look at every page of each PDF before sending it or attaching it anywhere. Takes a few seconds, and needs Google Chrome.",
+            description: "Save a job's tailored resume and cover letter as PDF files, ready to upload to an application form. When the employer wants a single document, files: 'combined' makes one PDF, letter first. They look the same as Navigator's own downloads. Look at every page of each PDF before sending it or attaching it anywhere. Takes a few seconds, and needs Google Chrome.",
             annotations: { ...writes, destructiveHint: true },
             input: z.object({
                 id: jobId,
                 folder: text(1000).describe("Full path of the folder to save in, for example ~/Documents/Applications. Made if it doesn't exist. Can't be inside Navigator's code."),
-                files: z.enum(['both', 'resume', 'letter']).default('both'),
+                files: z.enum(['both', 'resume', 'letter', 'combined']).default('both').describe('"combined" is one PDF, the letter then the resume, each starting on a new page'),
+                fileName: text(60).optional().describe('Name for the combined file, when the employer asks for one, for example "Lee Sam Summer Student 2027". Punctuation and spaces become dashes, and .pdf is added.'),
                 overwrite: z.boolean().default(false).describe('Replace files with the same name. Only when the user has agreed.'),
             }),
-            run: async ({ id, folder, files, overwrite }: { id: string; folder: string; files: 'both' | 'resume' | 'letter'; overwrite: boolean }) => {
+            run: async ({ id, folder, files, fileName, overwrite }: { id: string; folder: string; files: 'both' | 'resume' | 'letter' | 'combined'; fileName?: string; overwrite: boolean }) => {
+                const combined = files === 'combined';
+                if (fileName && !combined) throw new Error('fileName is only for files: "combined". The separate files are named for you.');
                 const me = await owner();
                 const [row, resumes] = await Promise.all([getJob(me.id, id), getResumes(me.id)]);
                 const wantsResume = files !== 'letter';
@@ -1672,7 +1675,7 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                 const role = posted?.roleTitle || job.position;
                 const company = posted?.companyName || job.company;
 
-                const documents: PdfDocument[] = [];
+                const documents: PdfPart[] = [];
                 if (wantsResume) {
                     documents.push({
                         kind: 'resume',
@@ -1702,15 +1705,31 @@ export function createTools(query: Query, renderPdfs: RenderPdfs, loadApplicatio
                 }
 
                 const target = await resolveOutputFolder(folder);
-                const paths = documents.map(({ kind }) =>
-                    path.join(target, pdfFileName(name, kind === 'resume' ? 'Resume' : 'Cover Letter', company, role)));
+                // A chosen name is cleaned like any other, so it can't leave the folder or stop being a PDF.
+                const names = combined
+                    ? [fileName ? pdfFileName(fileName.replace(/\.pdf$/i, '')) : pdfFileName(name, 'Cover Letter and Resume', company, role)]
+                    : documents.map(({ kind }) => pdfFileName(name, kind === 'resume' ? 'Resume' : 'Cover Letter', company, role));
+                const paths = names.map(file => path.join(target, file));
                 if (!overwrite) await refuseExisting(paths);
-                const rendered = await renderPdfs(documents);
+
+                let kinds: string[] = documents.map(({ kind }) => kind);
+                let rendered;
+                let partPages = {};
+                if (combined) {
+                    const parts = [...documents].reverse();
+                    // The parts are printed alone too, only to count their pages.
+                    const [letter, resumeAlone, whole] = await renderPdfs([...parts, { kind: 'combined', title: names[0].replace(/\.pdf$/, ''), parts }]);
+                    kinds = ['combined'];
+                    rendered = [whole];
+                    partPages = { letterPages: letter.pages, resumePages: resumeAlone.pages };
+                } else {
+                    rendered = await renderPdfs(documents);
+                }
                 for (const [index, { data }] of rendered.entries()) await writePdf(paths[index], data, overwrite);
 
-                const wrongFont = documents.filter((_, index) => rendered[index].fontMissing).map(({ kind }) => kind);
+                const wrongFont = kinds.filter((_, index) => rendered[index].fontMissing).map(kind => kind === 'combined' ? 'combined PDF' : kind);
                 return {
-                    saved: documents.map(({ kind }, index) => ({ kind, path: paths[index], pages: rendered[index].pages })),
+                    saved: kinds.map((kind, index) => ({ kind, path: paths[index], pages: rendered[index].pages, ...partPages })),
                     ...(wrongFont.length ? { warning: `The Inter font didn't load, so the ${wrongFont.join(' and ')} uses a different font from Navigator's own download. Check the internet connection and save again with overwrite: true.` } : {}),
                 };
             },

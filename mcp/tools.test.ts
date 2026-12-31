@@ -1567,6 +1567,7 @@ describe('where an application stands', () => {
         expect(ready.done).toContain('Cover letter');
         expect(ready.left).toEqual([expect.stringMatching(/^PDFs: saving them isn't recorded/)]);
         expect(ready.next).toContain(`save_application_pdfs with id ${id}`);
+        expect(ready.next).toContain('files: "combined"');
 
         const online = createTools(query, renderPdfs, undefined, ME, false).prepare_application;
         const away = JSON.stringify(await online.run({ id }));
@@ -1683,6 +1684,42 @@ describe('application PDFs', () => {
         expect(await readFile(file, 'utf8')).toBe('resume');
         expect(await readFile(elsewhere, 'utf8')).toBe('mine');
         expect(await readdir(folder)).toHaveLength(2);
+    });
+
+    it('saves one file with the letter first, and counts the pages of each part', async () => {
+        const id = await ready();
+        renderPdfs.mockImplementation(async documents => documents.map((document, index) =>
+            ({ data: Buffer.from(document.kind), pages: [1, 2, 3][index], fontMissing: false })));
+        const { saved } = await call('save_application_pdfs', { id, folder, files: 'combined' });
+        const file = path.join(folder, 'Sam-Lee-Cover-Letter-and-Resume-Metro-Transit-Planner.pdf');
+        expect(saved).toEqual([{ kind: 'combined', path: file, pages: 3, letterPages: 1, resumePages: 2 }]);
+        expect(await readFile(file, 'utf8')).toBe('combined');
+        expect(await readdir(folder)).toHaveLength(1);
+        const combined = renderPdfs.mock.calls[0][0][2];
+        expect(combined).toMatchObject({ kind: 'combined', parts: [{ kind: 'letter' }, { kind: 'resume' }] });
+    });
+
+    it('takes a name for the combined file that stays a PDF in the folder', async () => {
+        const id = await ready();
+        const saveAs = async (fileName: string, extra = {}) =>
+            (await call('save_application_pdfs', { id, folder, files: 'combined', fileName, ...extra })).saved[0].path;
+        expect(await saveAs('Lee, Sam, Summer Student 2027')).toBe(path.join(folder, 'Lee-Sam-Summer-Student-2027.pdf'));
+        expect(await saveAs('../../outside.PDF')).toBe(path.join(folder, 'outside.pdf'));
+        expect(await saveAs('/etc/run.sh')).toBe(path.join(folder, 'etc-run-sh.pdf'));
+        await expect(saveAs('outside')).rejects.toThrow('already exists');
+        expect(await saveAs('outside', { overwrite: true })).toBe(path.join(folder, 'outside.pdf'));
+        expect(await readdir(folder)).toHaveLength(3);
+        await expect(call('save_application_pdfs', { id, folder, fileName: 'Mine' })).rejects.toThrow('only for files: "combined"');
+    });
+
+    it('needs both parts for one file', async () => {
+        const { job: { id } } = await save();
+        await call('save_score', { id, job: parsed, result, questions: [] });
+        const combined = () => call('save_application_pdfs', { id, folder, files: 'combined' });
+        await expect(combined()).rejects.toThrow('no tailored resume');
+        await call('save_tailored_resume', { id, summary: 'Route planner.' });
+        await expect(combined()).rejects.toThrow('no cover letter');
+        expect(renderPdfs).not.toHaveBeenCalled();
     });
 
     it('says what is missing before starting Chrome', async () => {

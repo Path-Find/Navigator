@@ -80,7 +80,7 @@ The database needs these properties: `Name` (title), `Status` (status), `URL` (u
 | `prepare_application` | Says where one application stands: reasons to stop (already applied, passed on, AI ban), deadline, what is done and left, every open question at once and the next step. It changes nothing |
 | `prepare_resume`, `save_tailored_resume` | Gives Claude the job and your evidence, led by the proof matched to each requirement, then stores a version of your resume for that job. Your main resume stays as it is |
 | `prepare_cover_letter`, `save_cover_letter` | Gives Claude the writing rules and evidence, led by the same matched proof, then stores the letter |
-| `save_application_pdfs` | Saves a job's tailored resume and cover letter as PDF files in a folder you choose, the same as the app's Download button. Needs Google Chrome |
+| `save_application_pdfs` | Saves a job's tailored resume and cover letter as PDF files in a folder you choose, the same as the app's Download button. For an employer that wants one document, `combined` puts the letter and then the resume in one file, which you can name. Needs Google Chrome |
 
 There is no tool to delete a job, a course or a resume entry. An entry can be hidden instead, and a course can be deleted on the app's Transcript page.
 

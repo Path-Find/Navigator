@@ -7,6 +7,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 ## [Unreleased]
 ### Added
 
+- **Save the letter and resume as one PDF**: some employers ask for a single document, and you can name the file the way they want.
 - **Let Claude check where an application stands**: it says what is done, what is left and any reason to stop, and asks all its questions at once instead of one at a time.
 - **Saved form answers**: see, edit and delete the answers Claude saved, under Application Preferences.
 - **Let Claude correct your skills list**: it can add, fix or remove skills once you agree, and a removed one isn't brought back by a browser's saved copy.
