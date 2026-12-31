@@ -60,6 +60,8 @@ describe('useAcademicLogic', () => {
             delete mockStorage[key];
         }
         mockStorage['NAVIGATOR_TARGET_CREDITS'] = 20.0;
+        // A real load waits for the session, so it can fail during a later test and add to its error count.
+        vi.spyOn(Storage, 'getTranscript').mockReturnValue(new Promise(() => {}));
     });
 
     it('initializes with default values', () => {
