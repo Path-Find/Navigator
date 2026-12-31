@@ -32,6 +32,7 @@ See [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md) for earlier history.
 
 ### Fixed
 
+- **Kept one-time codes in page addresses out of visitor statistics**: a password reset link's code was sent along with the page view.
 - **Left courses that don't fit the job out of cover letters**: a clerk job that said "plan" or "registration" could bring in every planning or GIS course.
 - **Stopped counting a passed skill interview as something you did**: "Verified via AI interview" was used as evidence in job scores and cover letters. The skill and its level still count.
 - **Kept what you save while Claude is scoring the same job**: a note, reaction, tailored resume or answered question saved at that moment was lost.
