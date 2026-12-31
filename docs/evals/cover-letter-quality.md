@@ -45,7 +45,7 @@ A letter without its JD is **not** a valid pair for this eval. A letter produced
 - Prefer `logs.metadata` for tokens; `daily_usage.token_count` has been stuck at 0.
 - Pair from `logs` via `prompt_text` + `response_text` when exporting generation history.
 
-**Owner account (this machine’s eval target):** email `rhanna@live.com` unless the user says otherwise. Resolve `user_id` from `neon_auth.user` / `profiles`.
+**Owner account (this machine’s eval target):** the owner's own account; ask which one if it isn't clear. Resolve `user_id` from `neon_auth.user` / `profiles`.
 
 ---
 
