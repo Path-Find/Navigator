@@ -170,7 +170,7 @@ export const Privacy: React.FC = () => {
                                             </li>
                                             <li className="flex gap-4">
                                                 <div className="mt-2.5 w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                                                <span><strong>To improve the Service:</strong> Using aggregated, anonymous data to optimize our AI prompts and UI design.</span>
+                                                <span><strong>To improve the Service:</strong> Using page-view counts to decide what to improve.</span>
                                             </li>
                                             <li className="flex gap-4">
                                                 <div className="mt-2.5 w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
